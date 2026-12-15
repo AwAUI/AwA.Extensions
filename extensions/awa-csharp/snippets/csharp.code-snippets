@@ -1,0 +1,576 @@
+{
+  "File-Scoped Namespace": {
+    "prefix": "ns",
+    "body": [
+      "namespace ${1:MyApp};",
+      "",
+      "$0"
+    ],
+    "description": "C# 10+ file-scoped namespace declaration"
+  },
+  "Block Namespace": {
+    "prefix": "nsb",
+    "body": [
+      "namespace ${1:MyApp}",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Block-scoped namespace declaration"
+  },
+  "Public Class": {
+    "prefix": "class",
+    "body": [
+      "public sealed class ${1:${TM_FILENAME_BASE}}",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Public sealed class declaration"
+  },
+  "Public Interface": {
+    "prefix": "iclass",
+    "body": [
+      "public interface I${1:Service}",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Public interface declaration"
+  },
+  "Public Record": {
+    "prefix": "rec",
+    "body": [
+      "public sealed record ${1:${TM_FILENAME_BASE}}(${2:string Name});$0"
+    ],
+    "description": "Positional sealed record declaration"
+  },
+  "Readonly Record Struct": {
+    "prefix": "recs",
+    "body": [
+      "public readonly record struct ${1:${TM_FILENAME_BASE}}(${2:int Value});$0"
+    ],
+    "description": "Readonly positional record struct"
+  },
+  "Readonly Struct": {
+    "prefix": "struct",
+    "body": [
+      "public readonly struct ${1:${TM_FILENAME_BASE}}",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Readonly struct declaration"
+  },
+  "Enum Declaration": {
+    "prefix": "enum",
+    "body": [
+      "public enum ${1:${TM_FILENAME_BASE}}",
+      "{",
+      "    ${2:None} = 0,",
+      "    $0",
+      "}"
+    ],
+    "description": "Public enum declaration"
+  },
+  "C# 15 Union Type": {
+    "prefix": "union",
+    "body": [
+      "public union ${1:Result}(${2:Ok}, ${3:Error});",
+      "",
+      "public sealed record ${2:Ok}(${4:string Value});",
+      "public sealed record ${3:Error}(${5:string Message});$0"
+    ],
+    "description": "C# 15 union type declaration with case records"
+  },
+  "C# 15 Closed Record Hierarchy": {
+    "prefix": "closed",
+    "body": [
+      "public abstract closed record ${1:Node};",
+      "public sealed record ${2:Leaf}(${3:string Text}) : ${1:Node};",
+      "public sealed record ${4:Branch}(IReadOnlyList<${1:Node}> Children) : ${1:Node};$0"
+    ],
+    "description": "C# 15 closed record hierarchy for exhaustive pattern matching"
+  },
+  "C# 14/15 Extension Block": {
+    "prefix": "extblock",
+    "body": [
+      "public static class ${1:Target}Extensions",
+      "{",
+      "    extension(${2:string} ${3:source})",
+      "    {",
+      "        public ${4:bool} ${5:IsPresent} => !string.IsNullOrWhiteSpace(${3:source});$0",
+      "    }",
+      "}"
+    ],
+    "description": "C# 14/15 extension member block"
+  },
+  "Auto Property": {
+    "prefix": "prop",
+    "body": [
+      "public ${1:string} ${2:Name} { get; set; } = ${3:string.Empty};$0"
+    ],
+    "description": "Auto-implemented get/set property"
+  },
+  "Read-Only Property": {
+    "prefix": "propg",
+    "body": [
+      "public ${1:string} ${2:Name} { get; }$0"
+    ],
+    "description": "Get-only auto-implemented property"
+  },
+  "Required Init Property": {
+    "prefix": "propr",
+    "body": [
+      "public required ${1:string} ${2:Name} { get; init; }$0"
+    ],
+    "description": "C# 11+ required init-only property"
+  },
+  "Full Property with field Keyword": {
+    "prefix": "propf",
+    "body": [
+      "public ${1:string} ${2:Name}",
+      "{",
+      "    get => field;",
+      "    set => field = value ?? throw new ArgumentNullException(nameof(value));",
+      "}$0"
+    ],
+    "description": "C# 14+ field-backed property"
+  },
+  "Constructor": {
+    "prefix": "ctor",
+    "body": [
+      "public ${1:${TM_FILENAME_BASE}}(${2})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Class constructor"
+  },
+  "DI Constructor with Null Checks": {
+    "prefix": "di",
+    "body": [
+      "private readonly ${1:IService} _${2:service};",
+      "",
+      "public ${3:${TM_FILENAME_BASE}}(${1:IService} ${2:service})",
+      "{",
+      "    _${2:service} = ${2:service} ?? throw new ArgumentNullException(nameof(${2:service}));",
+      "    $0",
+      "}"
+    ],
+    "description": "Dependency injection constructor with null guard"
+  },
+  "Synchronous Method": {
+    "prefix": "method",
+    "body": [
+      "public ${1:void} ${2:Execute}(${3})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Public method declaration"
+  },
+  "Async Task<T> Method with CancellationToken": {
+    "prefix": "amethod",
+    "body": [
+      "public async Task<${1:string}> ${2:LoadAsync}(${3}CancellationToken cancellationToken = default)",
+      "{",
+      "    cancellationToken.ThrowIfCancellationRequested();",
+      "    $0",
+      "}"
+    ],
+    "description": "Async Task<T> method with CancellationToken parameter"
+  },
+  "Async ValueTask<T> Method": {
+    "prefix": "avmethod",
+    "body": [
+      "public async ValueTask<${1:bool}> ${2:TryRunAsync}(CancellationToken cancellationToken = default)",
+      "{",
+      "    cancellationToken.ThrowIfCancellationRequested();",
+      "    $0",
+      "    return true;",
+      "}"
+    ],
+    "description": "Async ValueTask<T> method"
+  },
+  "Try Catch": {
+    "prefix": "try",
+    "body": [
+      "try",
+      "{",
+      "    $1",
+      "}",
+      "catch (${2:Exception} ex)",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Try/catch block"
+  },
+  "Try Catch Finally": {
+    "prefix": "tryf",
+    "body": [
+      "try",
+      "{",
+      "    $1",
+      "}",
+      "catch (${2:Exception} ex)",
+      "{",
+      "    $3",
+      "}",
+      "finally",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Try/catch/finally block"
+  },
+  "Using Declaration": {
+    "prefix": "using",
+    "body": [
+      "using var ${1:resource} = ${2:CreateResource()};",
+      "$0"
+    ],
+    "description": "C# 8+ using declaration"
+  },
+  "Await Using Declaration": {
+    "prefix": "ausing",
+    "body": [
+      "await using var ${1:resource} = ${2:CreateResourceAsync()};",
+      "$0"
+    ],
+    "description": "Async await using declaration"
+  },
+  "Switch Statement": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value})",
+      "{",
+      "    case ${2:Pattern}:",
+      "        $3",
+      "        break;",
+      "    default:",
+      "        $0",
+      "        break;",
+      "}"
+    ],
+    "description": "Switch statement"
+  },
+  "Switch Expression": {
+    "prefix": "switche",
+    "body": [
+      "var ${1:result} = ${2:value} switch",
+      "{",
+      "    ${3:Pattern} => ${4:Value},",
+      "    _ => ${5:DefaultValue},",
+      "};$0"
+    ],
+    "description": "C# 8+ switch expression"
+  },
+  "Foreach Loop": {
+    "prefix": "foreach",
+    "body": [
+      "foreach (var ${1:item} in ${2:collection})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Foreach iteration loop"
+  },
+  "Await Foreach Loop": {
+    "prefix": "aforeach",
+    "body": [
+      "await foreach (var ${1:item} in ${2:stream}.WithCancellation(cancellationToken))",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Async stream await foreach loop"
+  },
+  "For Loop": {
+    "prefix": "for",
+    "body": [
+      "for (int ${1:i} = 0; ${1:i} < ${2:length}; ${1:i}++)",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Standard indexed for loop"
+  },
+  "Reverse For Loop": {
+    "prefix": "forr",
+    "body": [
+      "for (int ${1:i} = ${2:length} - 1; ${1:i} >= 0; ${1:i}--)",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Reverse indexed for loop"
+  },
+  "LINQ Query Pipeline": {
+    "prefix": "linq",
+    "body": [
+      "var ${1:results} = ${2:items}",
+      "    .Where(${3:x} => ${4:true})",
+      "    .Select(${3:x} => ${5:x})",
+      "    .ToList();$0"
+    ],
+    "description": "Fluent LINQ Where/Select/ToList pipeline"
+  },
+  "xUnit Fact": {
+    "prefix": "fact",
+    "body": [
+      "[Fact]",
+      "public void ${1:ShouldDoSomething}()",
+      "{",
+      "    // Arrange",
+      "    $2",
+      "",
+      "    // Act",
+      "    $3",
+      "",
+      "    // Assert",
+      "    Assert.True(${4:true});$0",
+      "}"
+    ],
+    "description": "xUnit synchronous [Fact] test method"
+  },
+  "xUnit Async Fact": {
+    "prefix": "afact",
+    "body": [
+      "[Fact]",
+      "public async Task ${1:ShouldDoSomethingAsync}()",
+      "{",
+      "    // Arrange",
+      "    $2",
+      "",
+      "    // Act",
+      "    $3",
+      "",
+      "    // Assert",
+      "    Assert.True(${4:true});$0",
+      "}"
+    ],
+    "description": "xUnit asynchronous [Fact] test method"
+  },
+  "xUnit Theory": {
+    "prefix": "theory",
+    "body": [
+      "[Theory]",
+      "[InlineData(${1:\"input\"}, ${2:true})]",
+      "public void ${3:ShouldHandleInputs}(${4:string input}, ${5:bool expected})",
+      "{",
+      "    $0",
+      "    Assert.Equal(expected, ${6:true});",
+      "}"
+    ],
+    "description": "xUnit parameterized [Theory] test method"
+  },
+  "XML Documentation Block": {
+    "prefix": "xmldoc",
+    "body": [
+      "/// <summary>",
+      "/// ${1:Summary description.}",
+      "/// </summary>",
+      "/// <param name=\"${2:value}\">${3:Parameter description.}</param>",
+      "/// <returns>${4:Return value description.}</returns>$0"
+    ],
+    "description": "Structured C# XML documentation comment"
+  },
+  "Region Block": {
+    "prefix": "region",
+    "body": [
+      "#region ${1:Section}",
+      "",
+      "$0",
+      "",
+      "#endregion"
+    ],
+    "description": "Preprocessor #region / #endregion folding block"
+  },
+  "ArgumentNullException.ThrowIfNull": {
+    "prefix": "nullcheck",
+    "body": [
+      "ArgumentNullException.ThrowIfNull(${1:argument});$0"
+    ],
+    "description": ".NET 6+ ArgumentNullException.ThrowIfNull guard"
+  },
+  "ArgumentException.ThrowIfNullOrWhiteSpace": {
+    "prefix": "wsguard",
+    "body": [
+      "ArgumentException.ThrowIfNullOrWhiteSpace(${1:value});$0"
+    ],
+    "description": ".NET 8+ ArgumentException.ThrowIfNullOrWhiteSpace guard"
+  },
+  "Lock Statement (.NET 9+ System.Threading.Lock)": {
+    "prefix": "lock",
+    "body": [
+      "private readonly Lock _gate = new();",
+      "",
+      "lock (_gate)",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Modern .NET 9+ Lock synchronization block"
+  },
+  "IDisposable Pattern": {
+    "prefix": "disp",
+    "body": [
+      "private bool _disposed;",
+      "",
+      "public void Dispose()",
+      "{",
+      "    if (_disposed)",
+      "        return;",
+      "",
+      "    _disposed = true;",
+      "    $0",
+      "    GC.SuppressFinalize(this);",
+      "}"
+    ],
+    "description": "Sealed class IDisposable implementation"
+  },
+  "IAsyncDisposable Pattern": {
+    "prefix": "adisp",
+    "body": [
+      "private bool _disposed;",
+      "",
+      "public async ValueTask DisposeAsync()",
+      "{",
+      "    if (_disposed)",
+      "        return;",
+      "",
+      "    _disposed = true;",
+      "    $0",
+      "    GC.SuppressFinalize(this);",
+      "}"
+    ],
+    "description": "IAsyncDisposable implementation"
+  },
+  "ASP.NET Core Minimal API Endpoint": {
+    "prefix": "minimalapi",
+    "body": [
+      "app.MapGet(\"/${1:api/v1/items}\", async (CancellationToken ct) =>",
+      "{",
+      "    $0",
+      "    return Results.Ok(new { status = \"ok\" });",
+      "})",
+      ".WithName(\"${2:GetItems}\");"
+    ],
+    "description": "ASP.NET Core Minimal API MapGet endpoint"
+  },
+  "AwAUI Component Template": {
+    "prefix": "awacomp",
+    "body": [
+      "using AwAUI.Components;",
+      "",
+      "namespace ${1:MyApp.Components};",
+      "",
+      "/// <summary>",
+      "/// ${2:AwAUI interactive component.}",
+      "/// </summary>",
+      "public partial class ${3:${TM_FILENAME_BASE}} : ComponentBase",
+      "{",
+      "    [Parameter]",
+      "    public string Title { get; set; } = \"${4:Hello AwAUI}\";",
+      "",
+      "    private int _count;",
+      "",
+      "    private void Increment()",
+      "    {",
+      "        _count++;",
+      "        StateHasChanged();",
+      "    }",
+      "$0",
+      "}"
+    ],
+    "description": "AwAUI desktop UI component code-behind template"
+  },
+  "System.Text.Json Source Generator Context": {
+    "prefix": "jsonctx",
+    "body": [
+      "[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]",
+      "[JsonSerializable(typeof(${1:MyDto}))]",
+      "internal partial class ${2:AppJsonContext} : JsonSerializerContext;",
+      "$0"
+    ],
+    "description": "AOT-safe System.Text.Json source generation context"
+  },
+  "LoggerMessage Source Generator": {
+    "prefix": "logmsg",
+    "body": [
+      "[LoggerMessage(Level = LogLevel.${1:Information}, Message = \"${2:Processed item {ItemId}}\")]",
+      "private static partial void Log${3:Processed}(ILogger logger, ${4:string itemId});$0"
+    ],
+    "description": "High-performance compile-time [LoggerMessage] method"
+  },
+  "GeneratedRegex Source Generator": {
+    "prefix": "genregex",
+    "body": [
+      "[GeneratedRegex(@\"${1:pattern}\", RegexOptions.CultureInvariant)]",
+      "private static partial Regex ${2:MatchPatternRegex}();$0"
+    ],
+    "description": "Compile-time [GeneratedRegex] helper"
+  },
+  "Collection Expression with Capacity (C# 15)": {
+    "prefix": "colwith",
+    "body": [
+      "List<${1:string}> ${2:items} = [with(capacity: ${3:16}), $0];"
+    ],
+    "description": "C# 15 collection expression with capacity argument"
+  },
+  "Singleton Lazy Pattern": {
+    "prefix": "singleton",
+    "body": [
+      "private static readonly Lazy<${1:${TM_FILENAME_BASE}}> _instance = new(static () => new ${1:${TM_FILENAME_BASE}}());",
+      "public static ${1:${TM_FILENAME_BASE}} Instance => _instance.Value;$0"
+    ],
+    "description": "Thread-safe Lazy<T> singleton"
+  },
+  "Custom Exception": {
+    "prefix": "exc",
+    "body": [
+      "public sealed class ${1:${TM_FILENAME_BASE}} : Exception",
+      "{",
+      "    public ${1:${TM_FILENAME_BASE}}(string message) : base(message) { }",
+      "    public ${1:${TM_FILENAME_BASE}}(string message, Exception innerException) : base(message, innerException) { }",
+      "}$0"
+    ],
+    "description": "Custom sealed Exception subclass"
+  },
+  "Console Main Async": {
+    "prefix": "maina",
+    "body": [
+      "public static async Task<int> Main(string[] args)",
+      "{",
+      "    $0",
+      "    return 0;",
+      "}"
+    ],
+    "description": "Async entry point returning exit code"
+  },
+  "Null Coalescing Assignment": {
+    "prefix": "nca",
+    "body": [
+      "${1:target} ??= ${2:defaultValue};$0"
+    ],
+    "description": "Null-coalescing assignment operator"
+  },
+  "Stopwatch Timing Block": {
+    "prefix": "sw",
+    "body": [
+      "var started = Stopwatch.GetTimestamp();",
+      "$0",
+      "var elapsed = Stopwatch.GetElapsedTime(started);"
+    ],
+    "description": "Allocation-free Stopwatch.GetTimestamp / GetElapsedTime measurement"
+  },
+  "Equality Comparison Helper": {
+    "prefix": "eqstr",
+    "body": [
+      "string.Equals(${1:left}, ${2:right}, StringComparison.OrdinalIgnoreCase)$0"
+    ],
+    "description": "OrdinalIgnoreCase string equality check"
+  }
+}

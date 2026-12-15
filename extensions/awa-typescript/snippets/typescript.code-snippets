@@ -1,0 +1,310 @@
+{
+  "Export Function": {
+    "prefix": "tsfn",
+    "body": [
+      "export function ${1:name}(${2:param}: ${3:string}): ${4:void} {",
+      "  $0",
+      "}"
+    ],
+    "description": "Exported typed TypeScript function"
+  },
+  "Export Async Function": {
+    "prefix": "tsafn",
+    "body": [
+      "export async function ${1:fetchData}(${2:id}: ${3:string}): Promise<${4:unknown}> {",
+      "  $0",
+      "}"
+    ],
+    "description": "Exported async TypeScript function returning Promise"
+  },
+  "Typed Arrow Function": {
+    "prefix": "tsarrow",
+    "body": [
+      "const ${1:handler} = (${2:value}: ${3:string}): ${4:void} => {",
+      "  $0",
+      "};"
+    ],
+    "description": "Typed arrow function expression"
+  },
+  "Interface Declaration": {
+    "prefix": "tsiface",
+    "body": [
+      "export interface ${1:${TM_FILENAME_BASE}} {",
+      "  readonly ${2:id}: ${3:string};",
+      "  $0",
+      "}"
+    ],
+    "description": "Exported TypeScript interface"
+  },
+  "Discriminated Union Type": {
+    "prefix": "tsunion",
+    "body": [
+      "export type ${1:Result}<T, E = Error> =",
+      "  | { readonly ok: true; readonly value: T }",
+      "  | { readonly ok: false; readonly error: E };$0"
+    ],
+    "description": "Discriminated union Result<T, E> type"
+  },
+  "TypeScript Class with Private Field": {
+    "prefix": "tsclass",
+    "body": [
+      "export class ${1:${TM_FILENAME_BASE}} {",
+      "  #${2:state}: ${3:string};",
+      "",
+      "  constructor(${2:state}: ${3:string}) {",
+      "    this.#${2:state} = ${2:state};",
+      "  }",
+      "",
+      "  $0",
+      "}"
+    ],
+    "description": "TypeScript class using ES private #field"
+  },
+  "TS 5.x Satisfies Const Object": {
+    "prefix": "tssatisfies",
+    "body": [
+      "export const ${1:config} = {",
+      "  ${2:key}: ${3:'value'},",
+      "} as const satisfies Record<string, ${4:string}>;$0"
+    ],
+    "description": "TypeScript 5.x satisfies operator with as const"
+  },
+  "TS 5.2 Explicit Resource Management (using)": {
+    "prefix": "tsusing",
+    "body": [
+      "using ${1:resource} = ${2:acquireResource()};",
+      "$0"
+    ],
+    "description": "TypeScript 5.2+ using Disposable resource declaration"
+  },
+  "TS 5.2 Async Explicit Resource Management": {
+    "prefix": "tsausing",
+    "body": [
+      "await using ${1:connection} = await ${2:openConnection()};",
+      "$0"
+    ],
+    "description": "TypeScript 5.2+ await using AsyncDisposable declaration"
+  },
+  "TS 5.0 Const Type Parameter": {
+    "prefix": "tsconsttp",
+    "body": [
+      "export function ${1:defineRoutes}<const T extends readonly string[]>(${2:routes}: T): T {",
+      "  return ${2:routes};",
+      "}$0"
+    ],
+    "description": "TypeScript 5.0+ const type parameter generic function"
+  },
+  "Type Guard Predicate": {
+    "prefix": "tsguard",
+    "body": [
+      "export function is${1:Target}(value: unknown): value is ${1:Target} {",
+      "  return typeof value === 'object' && value !== null && '${2:id}' in value;",
+      "}$0"
+    ],
+    "description": "Custom TypeScript type guard function"
+  },
+  "Assertion Function": {
+    "prefix": "tsassert",
+    "body": [
+      "export function assert${1:Defined}<T>(value: T | null | undefined, message = '${2:Value is required}'): asserts value is T {",
+      "  if (value === null || value === undefined) {",
+      "    throw new Error(message);",
+      "  }",
+      "}$0"
+    ],
+    "description": "TypeScript assertion function (asserts value is T)"
+  },
+  "Exhaustive Switch Never Check": {
+    "prefix": "tsnever",
+    "body": [
+      "function assertNever(value: never): never {",
+      "  throw new Error(\\`Unhandled discriminated union member: \\${JSON.stringify(value)}\\`);",
+      "}$0"
+    ],
+    "description": "Exhaustiveness helper using never"
+  },
+  "Const Enum Replacement Object": {
+    "prefix": "tsconstenum",
+    "body": [
+      "export const ${1:Status} = {",
+      "  ${2:Idle}: '${3:idle}',",
+      "  ${4:Running}: '${5:running}',",
+      "} as const;",
+      "export type ${1:Status} = (typeof ${1:Status})[keyof typeof ${1:Status}];$0"
+    ],
+    "description": "Erasable const object + union type alternative to enum"
+  },
+  "Import Type": {
+    "prefix": "tsimpt",
+    "body": [
+      "import type { ${2:TypeName} } from '${1:./types}';$0"
+    ],
+    "description": "Type-only ESM import"
+  },
+  "Export Type Re-export": {
+    "prefix": "tsexpt",
+    "body": [
+      "export type { ${2:TypeName} } from '${1:./types}';$0"
+    ],
+    "description": "Type-only ESM re-export"
+  },
+  "React Functional Component (TSX)": {
+    "prefix": "tsrfc",
+    "body": [
+      "export interface ${1:${TM_FILENAME_BASE}}Props {",
+      "  ${2:title}: string;",
+      "}",
+      "",
+      "export function ${1:${TM_FILENAME_BASE}}({ ${2:title} }: ${1:${TM_FILENAME_BASE}}Props) {",
+      "  return (",
+      "    <section>",
+      "      <h2>{${2:title}}</h2>",
+      "      $0",
+      "    </section>",
+      "  );",
+      "}"
+    ],
+    "description": "Typed React functional component with props interface"
+  },
+  "React useState Hook": {
+    "prefix": "tsusestate",
+    "body": [
+      "const [${1:state}, set${1/(.*)/${1:/capitalize}/}] = useState<${2:string}>(${3:''});$0"
+    ],
+    "description": "Typed React useState hook"
+  },
+  "React useEffect Hook": {
+    "prefix": "tsuseeffect",
+    "body": [
+      "useEffect(() => {",
+      "  $0",
+      "  return () => {",
+      "    // cleanup",
+      "  };",
+      "}, [${1:deps}]);"
+    ],
+    "description": "React useEffect with cleanup function"
+  },
+  "React useMemo Hook": {
+    "prefix": "tsusememo",
+    "body": [
+      "const ${1:memoized} = useMemo(() => {",
+      "  return $0;",
+      "}, [${2:deps}]);"
+    ],
+    "description": "React useMemo hook"
+  },
+  "React useCallback Hook": {
+    "prefix": "tsusecallback",
+    "body": [
+      "const ${1:onAction} = useCallback((${2:arg}: ${3:string}) => {",
+      "  $0",
+      "}, [${4:deps}]);"
+    ],
+    "description": "React useCallback hook"
+  },
+  "React useRef Hook": {
+    "prefix": "tsuseref",
+    "body": [
+      "const ${1:elementRef} = useRef<${2:HTMLDivElement} | null>(null);$0"
+    ],
+    "description": "Typed React useRef hook"
+  },
+  "Node.js ESM Read JSON File": {
+    "prefix": "tsreadjson",
+    "body": [
+      "import { readFile } from 'node:fs/promises';",
+      "",
+      "const raw = await readFile(${1:filePath}, 'utf8');",
+      "const ${2:data} = JSON.parse(raw) as ${3:Record<string, unknown>};$0"
+    ],
+    "description": "Read and parse JSON with node:fs/promises"
+  },
+  "Node.js HTTP Server": {
+    "prefix": "tshttp",
+    "body": [
+      "import { createServer } from 'node:http';",
+      "",
+      "const server = createServer((req, res) => {",
+      "  res.writeHead(200, { 'content-type': 'application/json' });",
+      "  res.end(JSON.stringify({ ok: true, url: req.url }));",
+      "});",
+      "",
+      "server.listen(${1:3000}, () => {",
+      "  console.log('Listening on http://localhost:${1:3000}');",
+      "});$0"
+    ],
+    "description": "Minimal Node.js HTTP JSON server"
+  },
+  "Typed Fetch with AbortSignal": {
+    "prefix": "tsfetch",
+    "body": [
+      "const response = await fetch(${1:url}, {",
+      "  signal: AbortSignal.timeout(${2:10_000}),",
+      "  headers: { accept: 'application/json' },",
+      "});",
+      "if (!response.ok) {",
+      "  throw new Error(\\`HTTP \\${response.status}: \\${response.statusText}\\`);",
+      "}",
+      "const ${3:payload} = (await response.json()) as ${4:unknown};$0"
+    ],
+    "description": "Typed native fetch with AbortSignal.timeout"
+  },
+  "Vitest Suite & Test": {
+    "prefix": "tsvitest",
+    "body": [
+      "import { describe, expect, it } from 'vitest';",
+      "",
+      "describe('${1:SuiteName}', () => {",
+      "  it('${2:should work as expected}', () => {",
+      "    $0",
+      "    expect(true).toBe(true);",
+      "  });",
+      "});"
+    ],
+    "description": "Vitest describe/it test file scaffold"
+  },
+  "Test Describe Block": {
+    "prefix": "tsdesc",
+    "body": [
+      "describe('${1:feature}', () => {",
+      "  $0",
+      "});"
+    ],
+    "description": "Vitest/Jest describe block"
+  },
+  "Async Test Case": {
+    "prefix": "tsait",
+    "body": [
+      "it('${1:handles async behavior}', async () => {",
+      "  $0",
+      "});"
+    ],
+    "description": "Async Vitest/Jest it() test case"
+  },
+  "Node Test Runner Case": {
+    "prefix": "tsnodetest",
+    "body": [
+      "import assert from 'node:assert/strict';",
+      "import test from 'node:test';",
+      "",
+      "test('${1:works}', async () => {",
+      "  $0",
+      "  assert.ok(true);",
+      "});"
+    ],
+    "description": "Built-in node:test test case"
+  },
+  "Try Catch Unknown Error": {
+    "prefix": "tstry",
+    "body": [
+      "try {",
+      "  $0",
+      "} catch (error: unknown) {",
+      "  const message = error instanceof Error ? error.message : String(error);",
+      "  console.error(message);",
+      "}"
+    ],
+    "description": "Strict TypeScript try/catch narrowing unknown error"
+  }
+}

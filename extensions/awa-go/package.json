@@ -1,0 +1,685 @@
+{
+  "name": "go",
+  "displayName": "AwA Go (gopls & Delve)",
+  "description": "100% open-source MIT Go, gopls, Delve (dlv) & Go Modules companion extension for AwA.Code and VS Code: gopls serve LSP preset, go.mod/go.work parser, Go AST-lite Add Struct Tags (json snake_case) & cursor Test/Benchmark/Fuzz runner, go test/build/run/vet/mod tidy/gofmt commands, awa-delve debugger schema & launch.json generator, Go & go.mod TextMate grammars, 30 idiomatic Go snippets, and read-only Go Doctor.",
+  "version": "0.1.0",
+  "publisher": "awacode",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Linters",
+    "Debuggers",
+    "Snippets",
+    "Formatters",
+    "Other"
+  ],
+  "keywords": [
+    "go",
+    "golang",
+    "gopls",
+    "gomod",
+    "gosum",
+    "delve",
+    "dlv",
+    "gofmt",
+    "staticcheck",
+    "golangci-lint",
+    "testing",
+    "struct-tags"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:go",
+    "onLanguage:gomod",
+    "onLanguage:gosum",
+    "workspaceContains:**/go.mod",
+    "workspaceContains:**/go.work",
+    "workspaceContains:**/*.go",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:awa-delve",
+    "onCommand:awacode.go.testAll",
+    "onCommand:awacode.go.testPackage",
+    "onCommand:awacode.go.testAtCursor",
+    "onCommand:awacode.go.build",
+    "onCommand:awacode.go.run",
+    "onCommand:awacode.go.vet",
+    "onCommand:awacode.go.modTidy",
+    "onCommand:awacode.go.formatFile",
+    "onCommand:awacode.go.addStructTags",
+    "onCommand:awacode.go.inspectModule",
+    "onCommand:awacode.go.generateLaunchJson",
+    "onCommand:awacode.go.doctor"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "go",
+        "aliases": [
+          "Go",
+          "go",
+          "golang"
+        ],
+        "extensions": [
+          ".go"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "gomod",
+        "aliases": [
+          "Go Module",
+          "go.mod",
+          "gomod"
+        ],
+        "filenames": [
+          "go.mod",
+          "go.work"
+        ],
+        "extensions": [
+          ".mod"
+        ],
+        "configuration": "./gomod-language-configuration.json"
+      },
+      {
+        "id": "gosum",
+        "aliases": [
+          "Go Checksum",
+          "go.sum",
+          "gosum"
+        ],
+        "filenames": [
+          "go.sum",
+          "go.work.sum"
+        ],
+        "extensions": [
+          ".sum"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "go",
+        "scopeName": "source.go",
+        "path": "./syntaxes/go.tmLanguage.json"
+      },
+      {
+        "language": "gomod",
+        "scopeName": "go.mod",
+        "path": "./syntaxes/gomod.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "go",
+        "path": "./snippets/go.code-snippets"
+      }
+    ],
+    "configurationDefaults": {
+      "[go]": {
+        "editor.insertSpaces": false,
+        "editor.tabSize": 4
+      }
+    },
+    "configuration": {
+      "title": "AwA Go (gopls & Delve)",
+      "properties": {
+        "awacode.go.goPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 go 可执行文件绝对路径（留空则自动探测） / Custom absolute path to the `go` binary (auto-detected when empty)."
+        },
+        "awacode.go.goroot": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "覆盖 GOROOT 路径 / Override GOROOT for Go toolchain invocations."
+        },
+        "awacode.go.gopath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "覆盖 GOPATH 路径 / Override GOPATH for Go toolchain invocations."
+        },
+        "awacode.go.gopls.path": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 gopls 语言服务器路径 / Custom absolute path to `gopls`."
+        },
+        "awacode.go.gopls.staticcheck": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "在 gopls 中启用 staticcheck 静态分析 / Enable staticcheck analyzers inside gopls."
+        },
+        "awacode.go.gopls.usePlaceholders": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "gopls 补全时启用函数参数占位符 / Enable completion placeholders for function parameters in gopls."
+        },
+        "awacode.go.gopls.inlayHints.parameterNames": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：显示函数调用参数名 / Enable gopls inlay hints for parameter names."
+        },
+        "awacode.go.gopls.inlayHints.assignVariableTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：显示短变量声明 := 推断类型 / Enable gopls inlay hints for variable types in assign statements."
+        },
+        "awacode.go.test.flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "-v"
+          ],
+          "scope": "resource",
+          "description": "传递给 go test 的默认参数 / Additional default flags passed to `go test`."
+        },
+        "awacode.go.test.race": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "运行 go test 时启用竞态检测器 (-race) / Enable `-race` detector when running `go test`."
+        },
+        "awacode.go.test.timeout": {
+          "type": "string",
+          "default": "30s",
+          "scope": "resource",
+          "description": "go test 超时时长（如 30s、2m） / Default timeout passed to `go test -timeout`."
+        },
+        "awacode.go.lint.tool": {
+          "type": "string",
+          "enum": [
+            "go-vet",
+            "staticcheck",
+            "golangci-lint"
+          ],
+          "default": "go-vet",
+          "scope": "resource",
+          "description": "Go 代码静态检查工具 / Preferred Go linter (`go-vet`, `staticcheck`, or `golangci-lint`)."
+        },
+        "awacode.go.format.tool": {
+          "type": "string",
+          "enum": [
+            "gofmt",
+            "goimports"
+          ],
+          "default": "gofmt",
+          "scope": "resource",
+          "description": "Go 代码格式化工具 / Formatting tool used by `awacode.go.formatFile` (`gofmt` or `goimports`)."
+        },
+        "awacode.go.structTags.defaultStyle": {
+          "type": "string",
+          "enum": [
+            "snake_case",
+            "camelCase",
+            "pascalCase",
+            "kebab-case"
+          ],
+          "default": "snake_case",
+          "scope": "resource",
+          "description": "Add Struct Tags 默认字段命名风格 / Default case style when generating Go struct tags."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "awa-go",
+        "owner": "awa-go",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\s*(.+?\\.go):(\\d+)(?::(\\d+))?:\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "awa-go",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "test",
+              "build",
+              "run",
+              "vet",
+              "mod-tidy",
+              "fmt",
+              "generate"
+            ],
+            "description": "Go toolchain subcommand to run."
+          },
+          "package": {
+            "type": "string",
+            "description": "Go package pattern (e.g. `./...` or `./cmd/server`)."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional CLI arguments passed to `go`."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory for the task."
+          }
+        }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "awa-delve",
+        "label": "Go Debugger (Delve / dlv)",
+        "languages": [
+          "go"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "debug",
+                  "test",
+                  "exec"
+                ],
+                "default": "auto",
+                "description": "Delve launch mode (`auto`, `debug`, `test`, or `exec`)."
+              },
+              "program": {
+                "type": "string",
+                "default": "${fileDirname}",
+                "description": "Path to Go package directory, `.go` file, or precompiled binary."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Command-line arguments passed to the debugged Go program."
+              },
+              "buildFlags": {
+                "type": "string",
+                "default": "",
+                "description": "Additional flags passed to `go build` / `dlv debug` (e.g. `-tags=integration`)."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Working directory for the target Go process."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Environment variables for the debuggee."
+              },
+              "dlvToolPath": {
+                "type": "string",
+                "description": "Optional absolute path to the `dlv` executable."
+              },
+              "showLog": {
+                "type": "boolean",
+                "default": false,
+                "description": "Show verbose Delve DAP logs."
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "remote"
+                ],
+                "default": "local",
+                "description": "Attach to a local process ID or a remote headless `dlv` server."
+              },
+              "processId": {
+                "type": "number",
+                "description": "Local Go process ID to attach to (when mode is `local`)."
+              },
+              "host": {
+                "type": "string",
+                "default": "127.0.0.1",
+                "description": "Remote headless Delve server host."
+              },
+              "port": {
+                "type": "number",
+                "default": 2345,
+                "description": "Remote headless Delve server port."
+              },
+              "substitutePath": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Path mappings between local and remote Go source trees."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "Go: Launch Package (Delve)",
+            "type": "awa-delve",
+            "request": "launch",
+            "mode": "auto",
+            "program": "${fileDirname}",
+            "args": [],
+            "env": {}
+          },
+          {
+            "name": "Go: Debug Current Test Package (Delve)",
+            "type": "awa-delve",
+            "request": "launch",
+            "mode": "test",
+            "program": "${fileDirname}",
+            "args": []
+          },
+          {
+            "name": "Go: Attach Remote Delve",
+            "type": "awa-delve",
+            "request": "attach",
+            "mode": "remote",
+            "host": "127.0.0.1",
+            "port": 2345
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "AwA Go: Launch Package (dlv)",
+            "description": "Compile and debug the active Go package with Delve",
+            "body": {
+              "name": "${1:Go: Launch Package}",
+              "type": "awa-delve",
+              "request": "launch",
+              "mode": "auto",
+              "program": "${2:${fileDirname}}",
+              "args": [],
+              "env": {}
+            }
+          },
+          {
+            "label": "AwA Go: Debug Test Package (dlv)",
+            "description": "Run and debug Go tests in a package with Delve",
+            "body": {
+              "name": "${1:Go: Debug Test}",
+              "type": "awa-delve",
+              "request": "launch",
+              "mode": "test",
+              "program": "${2:${fileDirname}}",
+              "args": [
+                "-test.run",
+                "${3:^TestName$}"
+              ]
+            }
+          },
+          {
+            "label": "AwA Go: Launch Prebuilt Executable (dlv)",
+            "description": "Debug a precompiled Go binary using Delve exec mode",
+            "body": {
+              "name": "${1:Go: Exec Binary}",
+              "type": "awa-delve",
+              "request": "launch",
+              "mode": "exec",
+              "program": "${2:${workspaceFolder}/bin/app}",
+              "args": []
+            }
+          },
+          {
+            "label": "AwA Go: Attach to Remote Headless Delve",
+            "description": "Attach to a remote `dlv dap` / headless Delve server",
+            "body": {
+              "name": "${1:Go: Remote Attach}",
+              "type": "awa-delve",
+              "request": "attach",
+              "mode": "remote",
+              "host": "${2:127.0.0.1}",
+              "port": 2345
+            }
+          }
+        ]
+      }
+    ],
+    "awacode": {
+      "languageServers": {
+        "gopls": {
+          "displayName": "Go Language Server (gopls)",
+          "languages": [
+            "go",
+            "gomod"
+          ],
+          "command": "gopls",
+          "executableHint": "gopls",
+          "args": [
+            "serve"
+          ],
+          "rootMarkers": [
+            "go.work",
+            "go.mod",
+            "go.sum"
+          ],
+          "recommendedEnv": [
+            "GOPATH",
+            "GOROOT",
+            "GOBIN",
+            "GOPROXY",
+            "PATH"
+          ],
+          "priority": 100
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "awacode.go.testAll",
+        "title": "Go: Test All Packages (go test ./...)",
+        "shortTitle": "运行全部测试",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.testPackage",
+        "title": "Go: Test Current Package (go test .)",
+        "shortTitle": "测试当前包",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.testAtCursor",
+        "title": "Go: Run Test at Cursor (运行光标处测试)",
+        "shortTitle": "运行光标处测试",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.build",
+        "title": "Go: Build Workspace (go build ./...)",
+        "shortTitle": "构建项目",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.run",
+        "title": "Go: Run Current File / Package (go run)",
+        "shortTitle": "运行 Go 程序",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.vet",
+        "title": "Go: Vet Workspace (go vet ./...)",
+        "shortTitle": "静态检查 (go vet)",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.modTidy",
+        "title": "Go: Mod Tidy (go mod tidy)",
+        "shortTitle": "整理模块依赖 (mod tidy)",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.formatFile",
+        "title": "Go: Format Current File (gofmt)",
+        "shortTitle": "格式化当前文件",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.addStructTags",
+        "title": "Go: Add Struct Tags (自动生成 json Struct Tags)",
+        "shortTitle": "生成 Struct Tags",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.inspectModule",
+        "title": "Go: Inspect go.mod / go.work (查看模块与依赖信息)",
+        "shortTitle": "查看 Go 模块信息",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.generateLaunchJson",
+        "title": "Go: Generate Delve launch.json (生成调试配置)",
+        "shortTitle": "生成 Delve launch.json",
+        "category": "Go"
+      },
+      {
+        "command": "awacode.go.doctor",
+        "title": "Go: Run Go Doctor (工具链与 gopls / dlv 诊断)",
+        "shortTitle": "Go Doctor",
+        "category": "Go"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "awacode.go.toolsSubmenu",
+        "label": "Go 工具与测试"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "submenu": "awacode.go.toolsSubmenu",
+          "when": "editorLangId == go || editorLangId == gomod",
+          "group": "1_modification@10"
+        }
+      ],
+      "awacode.go.toolsSubmenu": [
+        {
+          "command": "awacode.go.testAtCursor",
+          "group": "1_test@1"
+        },
+        {
+          "command": "awacode.go.testPackage",
+          "group": "1_test@2"
+        },
+        {
+          "command": "awacode.go.testAll",
+          "group": "1_test@3"
+        },
+        {
+          "command": "awacode.go.addStructTags",
+          "group": "2_refactor@1"
+        },
+        {
+          "command": "awacode.go.formatFile",
+          "group": "2_refactor@2"
+        },
+        {
+          "command": "awacode.go.build",
+          "group": "3_build@1"
+        },
+        {
+          "command": "awacode.go.run",
+          "group": "3_build@2"
+        },
+        {
+          "command": "awacode.go.vet",
+          "group": "3_build@3"
+        },
+        {
+          "command": "awacode.go.modTidy",
+          "group": "4_module@1"
+        },
+        {
+          "command": "awacode.go.inspectModule",
+          "group": "4_module@2"
+        },
+        {
+          "command": "awacode.go.doctor",
+          "group": "5_diag@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "awacode.go.testAtCursor",
+          "when": "editorLangId == go"
+        },
+        {
+          "command": "awacode.go.addStructTags",
+          "when": "editorLangId == go"
+        },
+        {
+          "command": "awacode.go.formatFile",
+          "when": "editorLangId == go"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "awacode.go.addStructTags",
+        "key": "shift+alt+j",
+        "when": "editorTextFocus && editorLangId == go"
+      },
+      {
+        "command": "awacode.go.testAtCursor",
+        "key": "ctrl+shift+alt+g",
+        "mac": "cmd+shift+alt+g",
+        "when": "editorTextFocus && editorLangId == go"
+      },
+      {
+        "command": "awacode.go.testAll",
+        "key": "ctrl+shift+alt+t",
+        "mac": "cmd+shift+alt+t",
+        "when": "editorLangId == go || editorLangId == gomod"
+      }
+    ]
+  }
+}

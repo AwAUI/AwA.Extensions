@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+
+# Temporary build / packaging files
+artifacts/*.tmp
+artifacts/*.stage/
+*.log
+coverage/
+.nyc_output/

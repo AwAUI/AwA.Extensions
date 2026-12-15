@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="AwA Python">
+  <defs>
+    <linearGradient id="pyBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="pyGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="pyGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#pyBg)"/>
+  <rect x="6" y="6" width="116" height="58" rx="26" fill="url(#pyGlow)"/>
+  <path d="M63 28C48 28 49 34.5 49 34.5L49 42H64V45H42C42 45 32 43.8 32 59.5C32 75.2 40.8 74.5 40.8 74.5H46V67C46 67 45.7 58.2 54.6 58.2H71.2C71.2 58.2 79 58.3 79 50.6V37.2C79 37.2 80.2 28 63 28ZM55.5 33.4C57.3 33.4 58.8 34.9 58.8 36.7C58.8 38.5 57.3 40 55.5 40C53.7 40 52.2 38.5 52.2 36.7C52.2 34.9 53.7 33.4 55.5 33.4Z" fill="#EFF6FF"/>
+  <path d="M65 92C80 92 79 85.5 79 85.5L79 78H64V75H86C86 75 96 76.2 96 60.5C96 44.8 87.2 45.5 87.2 45.5H82V53C82 53 82.3 61.8 73.4 61.8H56.8C56.8 61.8 49 61.7 49 69.4V82.8C49 82.8 47.8 92 65 92ZM72.5 86.6C70.7 86.6 69.2 85.1 69.2 83.3C69.2 81.5 70.7 80 72.5 80C74.3 80 75.8 81.5 75.8 83.3C75.8 85.1 74.3 86.6 72.5 86.6Z" fill="url(#pyGold)"/>
+  <text x="64" y="111" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#FEF3C7">AWA PY</text>
+</svg>

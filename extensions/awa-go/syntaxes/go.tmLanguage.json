@@ -1,0 +1,309 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Go",
+  "scopeName": "source.go",
+  "fileTypes": [
+    "go"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#package-declaration"
+    },
+    {
+      "include": "#import-declaration"
+    },
+    {
+      "include": "#function-declaration"
+    },
+    {
+      "include": "#type-declaration"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#function-calls"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.directive.go",
+          "match": "//(go:(?:build|embed|generate|linkname|noescape|noinline|nosplit|norace|wasmimport|cgo_\\w+)|line\\b|\\+build\\b).*$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.go"
+            }
+          }
+        },
+        {
+          "name": "comment.line.double-slash.go",
+          "begin": "//",
+          "end": "$"
+        },
+        {
+          "name": "comment.block.go",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "package-declaration": {
+      "match": "^\\s*(package)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.package.go"
+        },
+        "2": {
+          "name": "entity.name.namespace.go"
+        }
+      }
+    },
+    "import-declaration": {
+      "patterns": [
+        {
+          "match": "\\b(import)\\s+(?:([A-Za-z_][A-Za-z0-9_]*|\\.|_)\\s+)?(\"[^\"]*\")",
+          "captures": {
+            "1": {
+              "name": "keyword.import.go"
+            },
+            "2": {
+              "name": "entity.name.namespace.go"
+            },
+            "3": {
+              "name": "string.quoted.double.go"
+            }
+          }
+        },
+        {
+          "match": "\\b(import)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.import.go"
+            }
+          }
+        }
+      ]
+    },
+    "function-declaration": {
+      "patterns": [
+        {
+          "match": "\\b(func)\\s*(\\([^)]*\\))\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(\\[[^\\]]*\\])?\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.function.go"
+            },
+            "2": {
+              "name": "meta.receiver.go"
+            },
+            "3": {
+              "name": "entity.name.function.method.go"
+            },
+            "4": {
+              "name": "meta.type.parameters.go"
+            }
+          }
+        },
+        {
+          "match": "\\b(func)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\[[^\\]]*\\])?\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.function.go"
+            },
+            "2": {
+              "name": "entity.name.function.go"
+            },
+            "3": {
+              "name": "meta.type.parameters.go"
+            }
+          }
+        }
+      ]
+    },
+    "type-declaration": {
+      "match": "\\b(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s*\\[[^\\]]*\\])?\\s+(struct|interface)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.type.go"
+        },
+        "2": {
+          "name": "entity.name.type.go"
+        },
+        "3": {
+          "name": "keyword.struct-or-interface.go"
+        }
+      }
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.raw.go",
+          "begin": "`",
+          "end": "`",
+          "patterns": [
+            {
+              "name": "meta.struct-tag.go",
+              "match": "([A-Za-z_][A-Za-z0-9_]*):(\"[^\"]*\")",
+              "captures": {
+                "1": {
+                  "name": "entity.other.attribute-name.tag.go"
+                },
+                "2": {
+                  "name": "string.quoted.double.tag-value.go"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.go",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.go",
+              "match": "\\\\(?:[abfnrtv\\\\'\"]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{3})"
+            },
+            {
+              "name": "constant.other.placeholder.go",
+              "match": "%(?:\\[[0-9]+\\])?[+#\\- 0]*(?:\\*|[0-9]+)?(?:\\.(?:\\*|[0-9]+))?[vTtbcdoOqxXUeEfFgGspw%]"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.rune.go",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.go",
+              "match": "\\\\(?:[abfnrtv\\\\'\"]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{3})"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.go",
+          "match": "\\b0[xX][0-9a-fA-F_]+(?:\\.[0-9a-fA-F_]*)?(?:[pP][+-]?[0-9_]+)?i?\\b"
+        },
+        {
+          "name": "constant.numeric.binary.go",
+          "match": "\\b0[bB][01_]+i?\\b"
+        },
+        {
+          "name": "constant.numeric.octal.go",
+          "match": "\\b0[oO][0-7_]+i?\\b"
+        },
+        {
+          "name": "constant.numeric.float.go",
+          "match": "\\b(?:[0-9][0-9_]*\\.[0-9_]*(?:[eE][+-]?[0-9_]+)?|\\.[0-9][0-9_]*(?:[eE][+-]?[0-9_]+)?|[0-9][0-9_]*[eE][+-]?[0-9_]+)i?\\b"
+        },
+        {
+          "name": "constant.numeric.integer.go",
+          "match": "\\b[0-9][0-9_]*i?\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.go",
+          "match": "\\b(?:break|case|continue|default|defer|else|fallthrough|for|go|goto|if|range|return|select|switch)\\b"
+        },
+        {
+          "name": "keyword.declaration.go",
+          "match": "\\b(?:chan|const|func|import|interface|map|package|struct|type|var)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.go",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.nil.go",
+          "match": "\\b(?:nil|iota)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.go",
+          "match": "\\b(?:any|bool|byte|comparable|complex64|complex128|error|float32|float64|int|int8|int16|int32|int64|rune|string|uint|uint8|uint16|uint32|uint64|uintptr)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.go",
+          "match": "\\b(?:append|cap|clear|close|complex|copy|delete|imag|len|make|max|min|new|panic|print|println|real|recover)\\b(?=\\s*\\()"
+        }
+      ]
+    },
+    "function-calls": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.call.go"
+        }
+      }
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.channel.go",
+          "match": "<-"
+        },
+        {
+          "name": "keyword.operator.ellipsis.go",
+          "match": "\\.\\.\\."
+        },
+        {
+          "name": "keyword.operator.assignment.go",
+          "match": ":=|<<=|>>=|&\\^=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|="
+        },
+        {
+          "name": "keyword.operator.comparison.go",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.go",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.arithmetic.go",
+          "match": "\\+\\+|--|&\\^|<<|>>|\\+|-|\\*|/|%|&|\\||\\^"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,611 @@
+{
+  "name": "typescript",
+  "displayName": "AwA TypeScript & JavaScript",
+  "description": "100% open-source MIT TypeScript 5.x, JavaScript, TSX/JSX & Node companion extension for AwA.Code and VS Code: typescript-language-server preset, NPM Scripts Explorer TreeView with lockfile package-manager detection (npm/pnpm/yarn/bun), pure TS/JS AST-lite refactorings (Organize Imports, Convert to Arrow Function, Toggle Async/Await), Vitest/Jest/Node test discovery & runner, tsc --noEmit typecheck, tsconfig scaffolding, live Status Bar, TS 5.x & JS TextMate grammars, 30 snippets, and TypeScript Doctor.",
+  "version": "0.1.0",
+  "publisher": "awacode",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Linters",
+    "Snippets",
+    "Formatters",
+    "Other"
+  ],
+  "keywords": [
+    "typescript",
+    "javascript",
+    "tsx",
+    "jsx",
+    "node",
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+    "tsc",
+    "typescript-language-server",
+    "vitest",
+    "jest",
+    "react"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "workspaceContains:**/package.json",
+    "workspaceContains:**/tsconfig.json",
+    "onView:awacode.typescript.npmScripts",
+    "onCommand:awacode.typescript.doctor",
+    "onCommand:awacode.typescript.refreshScripts",
+    "onCommand:awacode.typescript.runNpmScript",
+    "onCommand:awacode.typescript.typecheck",
+    "onCommand:awacode.typescript.organizeImports",
+    "onCommand:awacode.typescript.convertToArrowFunction",
+    "onCommand:awacode.typescript.toggleAsyncAwait",
+    "onCommand:awacode.typescript.scaffoldTsConfig",
+    "onCommand:awacode.typescript.discoverTests",
+    "onCommand:awacode.typescript.runAllTests",
+    "onCommand:awacode.typescript.runTestAtCursor",
+    "onCommand:awacode.typescript.selectPackageManager",
+    "onCommand:awacode.typescript.inspectDependencies",
+    "onCommand:awacode.typescript.openTsConfig",
+    "onCommand:awacode.typescript.showOutput"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "typescript",
+        "aliases": [
+          "TypeScript",
+          "ts"
+        ],
+        "extensions": [
+          ".ts",
+          ".mts",
+          ".cts"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "typescriptreact",
+        "aliases": [
+          "TypeScript JSX",
+          "TypeScript React",
+          "tsx"
+        ],
+        "extensions": [
+          ".tsx"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "javascript",
+        "aliases": [
+          "JavaScript",
+          "javascript",
+          "js"
+        ],
+        "extensions": [
+          ".js",
+          ".mjs",
+          ".cjs",
+          ".es6"
+        ],
+        "firstLine": "^#!\\s*/.*\\b(node|bun|deno)\\b",
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "javascriptreact",
+        "aliases": [
+          "JavaScript JSX",
+          "JavaScript React",
+          "jsx"
+        ],
+        "extensions": [
+          ".jsx"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "typescript",
+        "scopeName": "source.ts",
+        "path": "./syntaxes/typescript.tmLanguage.json"
+      },
+      {
+        "language": "typescriptreact",
+        "scopeName": "source.tsx",
+        "path": "./syntaxes/typescript.tmLanguage.json"
+      },
+      {
+        "language": "javascript",
+        "scopeName": "source.js",
+        "path": "./syntaxes/javascript.tmLanguage.json"
+      },
+      {
+        "language": "javascriptreact",
+        "scopeName": "source.jsx",
+        "path": "./syntaxes/javascript.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "typescript",
+        "path": "./snippets/typescript.code-snippets"
+      },
+      {
+        "language": "typescriptreact",
+        "path": "./snippets/typescript.code-snippets"
+      },
+      {
+        "language": "javascript",
+        "path": "./snippets/typescript.code-snippets"
+      },
+      {
+        "language": "javascriptreact",
+        "path": "./snippets/typescript.code-snippets"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "awacode.typescript.npmScripts",
+          "name": "NPM 脚本",
+          "contextualTitle": "NPM 脚本"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[typescript]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      },
+      "[typescriptreact]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      },
+      "[javascript]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      },
+      "[javascriptreact]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
+    },
+    "configuration": {
+      "title": "AwA TypeScript & JavaScript",
+      "properties": {
+        "awacode.typescript.tsdk": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "TypeScript SDK (node_modules/typescript/lib) 路径 / Specifies the folder path to the tsserver and lib*.d.ts files."
+        },
+        "awacode.typescript.packageManager": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "npm",
+            "pnpm",
+            "yarn",
+            "bun"
+          ],
+          "enumDescriptions": [
+            "自动探测 lockfile 与 package.json (Auto-detect from lockfiles)",
+            "npm",
+            "pnpm",
+            "yarn",
+            "bun"
+          ],
+          "default": "auto",
+          "scope": "resource",
+          "description": "工作区包管理器选择 / Select the Node package manager used to run NPM scripts (auto, npm, pnpm, yarn, or bun)."
+        },
+        "awacode.typescript.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 typescript-language-server 可执行文件路径 / Custom absolute path to typescript-language-server."
+        },
+        "awacode.typescript.server.trace": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "description": "TypeScript 语言服务器 LSP 通信日志级别 / Trace communication with typescript-language-server."
+        },
+        "awacode.typescript.inlayHints.parameterNames.enabled": {
+          "type": "string",
+          "enum": [
+            "none",
+            "literals",
+            "all"
+          ],
+          "default": "literals",
+          "scope": "window",
+          "description": "内嵌提示：函数调用参数名称显示策略 / Enable/disable inlay hints for parameter names (none, literals, all)."
+        },
+        "awacode.typescript.inlayHints.parameterTypes.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：启用函数参数推断类型提示 / Enable inlay hints for inferred parameter types."
+        },
+        "awacode.typescript.inlayHints.variableTypes.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：启用变量推断类型提示 / Enable inlay hints for inferred variable types."
+        },
+        "awacode.typescript.inlayHints.functionLikeReturnTypes.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：启用函数返回值推断类型提示 / Enable inlay hints for implicit function return types."
+        },
+        "awacode.typescript.inlayHints.propertyDeclarationTypes.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "内嵌提示：启用类属性声明类型提示 / Enable inlay hints for implicit class property types."
+        },
+        "awacode.typescript.format.semicolons": {
+          "type": "string",
+          "enum": [
+            "ignore",
+            "insert",
+            "remove"
+          ],
+          "default": "insert",
+          "scope": "resource",
+          "description": "格式化与重构分号风格 / Controls handling of optional semicolons (ignore, insert, remove)."
+        },
+        "awacode.typescript.format.singleQuote": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "整理导入与生成代码时优先使用单引号 / Prefer single quotes in organized imports and generated snippets."
+        },
+        "awacode.typescript.preferences.importModuleSpecifier": {
+          "type": "string",
+          "enum": [
+            "shortest",
+            "relative",
+            "non-relative",
+            "project-relative"
+          ],
+          "default": "shortest",
+          "scope": "resource",
+          "description": "自动导入模块路径风格 / Preferred path style for auto imports."
+        },
+        "awacode.typescript.testRunner": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "vitest",
+            "jest",
+            "node"
+          ],
+          "default": "auto",
+          "scope": "resource",
+          "description": "测试运行器选择 (auto / vitest / jest / node) / Test runner used for running discovered TS/JS tests."
+        },
+        "awacode.typescript.organizeImportsOnSave": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "保存 TS/JS 文件时自动整理导入 / Automatically organize ESM imports on save."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "awa-tsc",
+        "owner": "awa-typescript",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^([^\\s].*?)(?:\\((\\d+),(\\d+)\\)|:(\\d+):(\\d+))\\s*[:-]?\\s*(error|warning)\\s+(TS\\d+)\\s*:\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 6,
+          "code": 7,
+          "message": 8
+        }
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "awa-npm",
+        "required": [
+          "script"
+        ],
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The npm script from package.json to run."
+          },
+          "packageManager": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "npm",
+              "pnpm",
+              "yarn",
+              "bun"
+            ],
+            "description": "Package manager override."
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative path to the package folder containing package.json."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional arguments passed to the script."
+          }
+        }
+      }
+    ],
+    "awacode": {
+      "languageServers": {
+        "typescript-language-server": {
+          "displayName": "TypeScript Language Server (typescript-language-server)",
+          "languages": [
+            "typescript",
+            "typescriptreact",
+            "javascript",
+            "javascriptreact"
+          ],
+          "executableHint": "typescript-language-server",
+          "args": [
+            "--stdio"
+          ],
+          "rootMarkers": [
+            "tsconfig.json",
+            "jsconfig.json",
+            "package.json",
+            "pnpm-workspace.yaml"
+          ],
+          "recommendedEnv": [
+            "PATH",
+            "NODE_PATH"
+          ],
+          "priority": 100
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "awacode.typescript.doctor",
+        "title": "Run TypeScript & Node Doctor (环境与 LSP 诊断)",
+        "shortTitle": "TypeScript Doctor",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.refreshScripts",
+        "title": "Refresh NPM Scripts (刷新 NPM 脚本)",
+        "shortTitle": "刷新脚本",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.runNpmScript",
+        "title": "Run NPM Script (运行 NPM 脚本)",
+        "shortTitle": "运行脚本",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.typecheck",
+        "title": "Run TypeScript Typecheck (tsc --noEmit)",
+        "shortTitle": "类型检查 (tsc)",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.organizeImports",
+        "title": "Organize Imports (整理并去重导入语句)",
+        "shortTitle": "整理导入",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.convertToArrowFunction",
+        "title": "Convert Function to Arrow Function (转换为箭头函数)",
+        "shortTitle": "转换为箭头函数",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.toggleAsyncAwait",
+        "title": "Toggle Async / Promise Signature (切换异步函数签名)",
+        "shortTitle": "切换 Async/Promise",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.scaffoldTsConfig",
+        "title": "Scaffold tsconfig.json (生成标准 tsconfig.json)",
+        "shortTitle": "生成 tsconfig.json",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.discoverTests",
+        "title": "Discover TS/JS Tests (扫描 Vitest/Jest/Node 测试)",
+        "shortTitle": "扫描测试",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.runAllTests",
+        "title": "Run All TS/JS Tests (运行全部测试)",
+        "shortTitle": "运行全部测试",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.runTestAtCursor",
+        "title": "Run Test at Cursor (运行光标处测试)",
+        "shortTitle": "运行当前测试",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.selectPackageManager",
+        "title": "Select Package Manager (切换包管理器 npm/pnpm/yarn/bun)",
+        "shortTitle": "切换包管理器",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.inspectDependencies",
+        "title": "Inspect Package Dependencies (查看工作区依赖详情)",
+        "shortTitle": "查看依赖详情",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.openTsConfig",
+        "title": "Open tsconfig.json (打开 tsconfig.json)",
+        "shortTitle": "打开 tsconfig.json",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.typescript.showOutput",
+        "title": "Show TypeScript Output Log (显示输出日志)",
+        "shortTitle": "显示输出日志",
+        "category": "TypeScript"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "awacode.typescript.refactorSubmenu",
+        "label": "TypeScript 重构与工具"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "awacode.typescript.refreshScripts",
+          "when": "view == awacode.typescript.npmScripts",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.typescript.selectPackageManager",
+          "when": "view == awacode.typescript.npmScripts",
+          "group": "navigation@2"
+        },
+        {
+          "command": "awacode.typescript.typecheck",
+          "when": "view == awacode.typescript.npmScripts",
+          "group": "navigation@3"
+        },
+        {
+          "command": "awacode.typescript.doctor",
+          "when": "view == awacode.typescript.npmScripts",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "awacode.typescript.runNpmScript",
+          "when": "view == awacode.typescript.npmScripts && viewItem == awaNpmScript",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.typescript.inspectDependencies",
+          "when": "view == awacode.typescript.npmScripts && viewItem == awaNpmPackage",
+          "group": "1_info@1"
+        },
+        {
+          "command": "awacode.typescript.openTsConfig",
+          "when": "view == awacode.typescript.npmScripts && viewItem == awaNpmPackage",
+          "group": "2_open@1"
+        },
+        {
+          "command": "awacode.typescript.typecheck",
+          "when": "view == awacode.typescript.npmScripts && viewItem == awaNpmPackage",
+          "group": "3_check@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "awacode.typescript.refactorSubmenu",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact",
+          "group": "1_modification@10"
+        }
+      ],
+      "awacode.typescript.refactorSubmenu": [
+        {
+          "command": "awacode.typescript.organizeImports",
+          "group": "1_imports@1"
+        },
+        {
+          "command": "awacode.typescript.convertToArrowFunction",
+          "group": "2_refactor@1"
+        },
+        {
+          "command": "awacode.typescript.toggleAsyncAwait",
+          "group": "2_refactor@2"
+        },
+        {
+          "command": "awacode.typescript.runTestAtCursor",
+          "group": "3_test@1"
+        },
+        {
+          "command": "awacode.typescript.typecheck",
+          "group": "4_check@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "awacode.typescript.organizeImports",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        },
+        {
+          "command": "awacode.typescript.convertToArrowFunction",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        },
+        {
+          "command": "awacode.typescript.toggleAsyncAwait",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        },
+        {
+          "command": "awacode.typescript.runTestAtCursor",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "awacode.typescript.organizeImports",
+        "key": "shift+alt+o",
+        "when": "editorTextFocus && (editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact)"
+      },
+      {
+        "command": "awacode.typescript.typecheck",
+        "key": "ctrl+shift+alt+k",
+        "mac": "cmd+shift+alt+k",
+        "when": "editorLangId == typescript || editorLangId == typescriptreact"
+      },
+      {
+        "command": "awacode.typescript.runAllTests",
+        "key": "ctrl+shift+alt+t",
+        "mac": "cmd+shift+alt+t",
+        "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+      }
+    ]
+  }
+}

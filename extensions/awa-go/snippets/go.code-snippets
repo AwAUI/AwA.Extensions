@@ -1,0 +1,335 @@
+{
+  "Main Package": {
+    "prefix": "main",
+    "body": [
+      "package main",
+      "",
+      "import (",
+      "\t\"fmt\"",
+      ")",
+      "",
+      "func main() {",
+      "\tfmt.Println(\"${1:hello from Go}\")",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go main package with entry point"
+  },
+  "Package Declaration": {
+    "prefix": "pkg",
+    "body": [
+      "package ${1:${TM_DIRECTORY/.*[\\\/](.*)$/$1/}}",
+      "",
+      "$0"
+    ],
+    "description": "Go package declaration"
+  },
+  "Function Declaration": {
+    "prefix": "func",
+    "body": [
+      "func ${1:name}(${2:params}) ${3:error} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go function declaration"
+  },
+  "Method Declaration": {
+    "prefix": "meth",
+    "body": [
+      "func (${1:r} *${2:Receiver}) ${3:Name}(${4:params}) ${5:error} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go pointer receiver method declaration"
+  },
+  "If Error Return": {
+    "prefix": "iferr",
+    "body": [
+      "if err != nil {",
+      "\treturn ${1:err}",
+      "}",
+      "$0"
+    ],
+    "description": "Idiomatic Go error check and return"
+  },
+  "If Error Return Value and Error": {
+    "prefix": "iferrv",
+    "body": [
+      "if err != nil {",
+      "\treturn ${1:nil}, ${2:err}",
+      "}",
+      "$0"
+    ],
+    "description": "Idiomatic Go error check returning zero value and error"
+  },
+  "Wrap Error with fmt.Errorf": {
+    "prefix": "errw",
+    "body": [
+      "if err != nil {",
+      "\treturn fmt.Errorf(\"${1:operation failed}: %w\", err)",
+      "}",
+      "$0"
+    ],
+    "description": "Wrap and return error using fmt.Errorf with %w"
+  },
+  "Struct Declaration": {
+    "prefix": "struct",
+    "body": [
+      "type ${1:Name} struct {",
+      "\t${2:ID} ${3:string}",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go struct type declaration"
+  },
+  "Struct with JSON Tags": {
+    "prefix": "structjson",
+    "body": [
+      "type ${1:User} struct {",
+      "\tID        string `json:\"id\"`",
+      "\tName      string `json:\"name\"`",
+      "\tCreatedAt int64  `json:\"created_at,omitempty\"`",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go struct with idiomatic JSON struct tags"
+  },
+  "Interface Declaration": {
+    "prefix": "iface",
+    "body": [
+      "type ${1:Reader} interface {",
+      "\t${2:Read}(${3:ctx context.Context}) (${4:[]byte}, error)",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go interface declaration"
+  },
+  "Unit Test Function": {
+    "prefix": "test",
+    "body": [
+      "func Test${1:Feature}(t *testing.T) {",
+      "\tgot := ${2:actual}",
+      "\twant := ${3:expected}",
+      "\tif got != want {",
+      "\t\tt.Fatalf(\"got %v, want %v\", got, want)",
+      "\t}",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go unit test function"
+  },
+  "Benchmark Function": {
+    "prefix": "tbench",
+    "body": [
+      "func Benchmark${1:Feature}(b *testing.B) {",
+      "\tb.ReportAllocs()",
+      "\tfor i := 0; i < b.N; i++ {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "Go benchmark function with allocation reporting"
+  },
+  "Fuzz Test Function": {
+    "prefix": "tfuzz",
+    "body": [
+      "func Fuzz${1:Parser}(f *testing.F) {",
+      "\tf.Add(${2:\"seed\"})",
+      "\tf.Fuzz(func(t *testing.T, input ${3:string}) {",
+      "\t\t$0",
+      "\t})",
+      "}"
+    ],
+    "description": "Go fuzz test function"
+  },
+  "Table-Driven Test": {
+    "prefix": "ttable",
+    "body": [
+      "func Test${1:Feature}(t *testing.T) {",
+      "\ttests := []struct {",
+      "\t\tname  string",
+      "\t\tinput ${2:string}",
+      "\t\twant  ${3:string}",
+      "\t}{",
+      "\t\t{name: \"${4:basic}\", input: ${5:\"\"}, want: ${6:\"\"}},",
+      "\t}",
+      "",
+      "\tfor _, tc := range tests {",
+      "\t\tt.Run(tc.name, func(t *testing.T) {",
+      "\t\t\tgot := ${7:fn(tc.input)}",
+      "\t\t\tif got != tc.want {",
+      "\t\t\t\tt.Fatalf(\"got %v, want %v\", got, tc.want)",
+      "\t\t\t}",
+      "\t\t\t$0",
+      "\t\t})",
+      "\t}",
+      "}"
+    ],
+    "description": "Idiomatic Go table-driven test with t.Run subtests"
+  },
+  "Goroutine Anonymous Function": {
+    "prefix": "goroutine",
+    "body": [
+      "go func(${1:arg} ${2:string}) {",
+      "\t$0",
+      "}(${3:val})"
+    ],
+    "description": "Launch a goroutine with an anonymous function"
+  },
+  "WaitGroup Worker Pattern": {
+    "prefix": "wg",
+    "body": [
+      "var wg sync.WaitGroup",
+      "wg.Add(1)",
+      "go func() {",
+      "\tdefer wg.Done()",
+      "\t$0",
+      "}()",
+      "wg.Wait()"
+    ],
+    "description": "sync.WaitGroup goroutine coordination pattern"
+  },
+  "Select Statement": {
+    "prefix": "select",
+    "body": [
+      "select {",
+      "case ${1:msg} := <-${2:ch}:",
+      "\t$0",
+      "case <-ctx.Done():",
+      "\treturn ctx.Err()",
+      "}"
+    ],
+    "description": "Go select with context cancellation"
+  },
+  "Defer Closure": {
+    "prefix": "defer",
+    "body": [
+      "defer func() {",
+      "\t$0",
+      "}()"
+    ],
+    "description": "Deferred cleanup closure"
+  },
+  "HTTP Handler Function": {
+    "prefix": "http",
+    "body": [
+      "func ${1:handleRequest}(w http.ResponseWriter, r *http.Request) {",
+      "\tw.Header().Set(\"Content-Type\", \"application/json\")",
+      "\tw.WriteHeader(http.StatusOK)",
+      "\t$0",
+      "}"
+    ],
+    "description": "net/http handler function"
+  },
+  "HTTP Server with Timeouts": {
+    "prefix": "httpserver",
+    "body": [
+      "srv := &http.Server{",
+      "\tAddr:              \"${1::8080}\",",
+      "\tHandler:           ${2:mux},",
+      "\tReadHeaderTimeout: 5 * time.Second,",
+      "\tReadTimeout:       15 * time.Second,",
+      "\tWriteTimeout:      15 * time.Second,",
+      "\tIdleTimeout:       60 * time.Second,",
+      "}",
+      "$0"
+    ],
+    "description": "Production-safe net/http.Server with explicit timeouts"
+  },
+  "Context With Timeout": {
+    "prefix": "ctx",
+    "body": [
+      "ctx, cancel := context.WithTimeout(${1:context.Background()}, ${2:5}*time.Second)",
+      "defer cancel()",
+      "$0"
+    ],
+    "description": "Create cancellable context with timeout"
+  },
+  "Context Background": {
+    "prefix": "ctxbg",
+    "body": [
+      "ctx := context.Background()",
+      "$0"
+    ],
+    "description": "Background context variable"
+  },
+  "For Range Loop": {
+    "prefix": "forr",
+    "body": [
+      "for ${1:i}, ${2:v} := range ${3:items} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Go for-range loop"
+  },
+  "Switch Statement": {
+    "prefix": "switch",
+    "body": [
+      "switch ${1:v} {",
+      "case ${2:val}:",
+      "\t$0",
+      "default:",
+      "}"
+    ],
+    "description": "Go switch statement"
+  },
+  "Type Switch Statement": {
+    "prefix": "typeswitch",
+    "body": [
+      "switch v := ${1:x}.(type) {",
+      "case ${2:string}:",
+      "\t$0",
+      "default:",
+      "\t_ = v",
+      "}"
+    ],
+    "description": "Go type switch statement"
+  },
+  "Make Map": {
+    "prefix": "map",
+    "body": [
+      "${1:m} := make(map[${2:string}]${3:any}, ${4:16})",
+      "$0"
+    ],
+    "description": "Allocate a Go map with initial capacity"
+  },
+  "Make Channel": {
+    "prefix": "chan",
+    "body": [
+      "${1:ch} := make(chan ${2:struct{}}, ${3:1})",
+      "$0"
+    ],
+    "description": "Create a Go buffered channel"
+  },
+  "Structured Log (slog)": {
+    "prefix": "slog",
+    "body": [
+      "slog.Info(\"${1:event}\", slog.String(\"${2:key}\", ${3:val}))$0"
+    ],
+    "description": "Go standard library log/slog structured info log"
+  },
+  "JSON Unmarshal": {
+    "prefix": "jsonunmarshal",
+    "body": [
+      "var ${1:payload} ${2:Payload}",
+      "if err := json.Unmarshal(${3:data}, &${1:payload}); err != nil {",
+      "\treturn fmt.Errorf(\"unmarshal ${1:payload}: %w\", err)",
+      "}",
+      "$0"
+    ],
+    "description": "Decode JSON bytes into a struct with error wrapping"
+  },
+  "Generic Function": {
+    "prefix": "generic",
+    "body": [
+      "func ${1:Map}[T ${2:any}, U ${3:any}](items []T, fn func(T) U) []U {",
+      "\tout := make([]U, len(items))",
+      "\tfor i, item := range items {",
+      "\t\tout[i] = fn(item)",
+      "\t}",
+      "\treturn out",
+      "}$0"
+    ],
+    "description": "Go generic function with type parameters"
+  }
+}

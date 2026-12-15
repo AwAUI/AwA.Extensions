@@ -1,0 +1,332 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "C#",
+  "scopeName": "source.cs",
+  "fileTypes": [
+    "cs",
+    "csx",
+    "cake"
+  ],
+  "patterns": [
+    { "include": "#preprocessor" },
+    { "include": "#xml-doc-comment" },
+    { "include": "#comments" },
+    { "include": "#raw-interpolated-string" },
+    { "include": "#raw-string" },
+    { "include": "#interpolated-verbatim-string" },
+    { "include": "#interpolated-string" },
+    { "include": "#verbatim-string" },
+    { "include": "#string-literal" },
+    { "include": "#char-literal" },
+    { "include": "#attributes" },
+    { "include": "#namespace-declaration" },
+    { "include": "#using-directive" },
+    { "include": "#extension-block" },
+    { "include": "#type-declaration" },
+    { "include": "#collection-with" },
+    { "include": "#keywords" },
+    { "include": "#primitive-types" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#method-call" },
+    { "include": "#generic-type" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "preprocessor": {
+      "patterns": [
+        {
+          "name": "meta.preprocessor.cs",
+          "begin": "^\\s*(#)\\s*(if|elif|else|endif|region|endregion|nullable|pragma|define|undef|warning|error|line|r|load)\\b",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.preprocessor.cs" },
+            "2": { "name": "keyword.preprocessor.cs" }
+          },
+          "end": "$",
+          "patterns": [
+            {
+              "name": "keyword.other.nullable.cs",
+              "match": "\\b(enable|disable|restore|warnings|annotations)\\b"
+            },
+            {
+              "name": "entity.name.section.region.cs",
+              "match": "[^\\r\\n]+"
+            }
+          ]
+        }
+      ]
+    },
+    "xml-doc-comment": {
+      "name": "comment.block.documentation.cs",
+      "begin": "(///)(?!/)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.comment.cs" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "name": "meta.tag.xml.cs",
+          "begin": "(</?)([a-zA-Z_][\\w.-]*)",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.tag.cs" },
+            "2": { "name": "entity.name.tag.xml.cs" }
+          },
+          "end": "(/?>)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.tag.cs" }
+          },
+          "patterns": [
+            {
+              "name": "entity.other.attribute-name.xml.cs",
+              "match": "\\b[a-zA-Z_][\\w.-]*(?=\\s*=)"
+            },
+            {
+              "name": "string.quoted.double.xml.cs",
+              "match": "\"[^\"]*\""
+            }
+          ]
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.cs",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "captures": {
+            "0": { "name": "punctuation.definition.comment.cs" }
+          }
+        },
+        {
+          "name": "comment.line.double-slash.cs",
+          "match": "//.*$",
+          "captures": {
+            "0": { "name": "comment.line.double-slash.cs" }
+          }
+        }
+      ]
+    },
+    "raw-interpolated-string": {
+      "name": "string.quoted.triple.interpolated.cs",
+      "begin": "(\\$+)(\"{3,})",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.interpolated.cs" },
+        "2": { "name": "punctuation.definition.string.begin.cs" }
+      },
+      "end": "(\\2)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.string.end.cs" }
+      },
+      "patterns": [
+        { "include": "#interpolation-expression" }
+      ]
+    },
+    "raw-string": {
+      "name": "string.quoted.triple.cs",
+      "begin": "(\"{3,})",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.cs" }
+      },
+      "end": "(\\1)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.string.end.cs" }
+      }
+    },
+    "interpolated-verbatim-string": {
+      "name": "string.quoted.double.interpolated.verbatim.cs",
+      "begin": "(\\$@|@\\$)(\")",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.interpolated.cs" },
+        "2": { "name": "punctuation.definition.string.begin.cs" }
+      },
+      "end": "\"(?!\")",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.cs" }
+      },
+      "patterns": [
+        { "name": "constant.character.escape.cs", "match": "\"\"|\\{\\{|\\}\\}" },
+        { "include": "#interpolation-expression" }
+      ]
+    },
+    "interpolated-string": {
+      "name": "string.quoted.double.interpolated.cs",
+      "begin": "(\\$)(\")",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.interpolated.cs" },
+        "2": { "name": "punctuation.definition.string.begin.cs" }
+      },
+      "end": "\"",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.cs" }
+      },
+      "patterns": [
+        { "name": "constant.character.escape.cs", "match": "\\\\(?:.|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{1,4})|\\{\\{|\\}\\}" },
+        { "include": "#interpolation-expression" }
+      ]
+    },
+    "interpolation-expression": {
+      "name": "meta.interpolation.cs",
+      "begin": "\\{(?!\\{)",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.interpolation.begin.cs" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.interpolation.end.cs" }
+      },
+      "patterns": [
+        {
+          "name": "constant.other.format-specifier.cs",
+          "match": "(?<=:)[^}]+(?=\\})"
+        },
+        { "include": "$self" }
+      ]
+    },
+    "verbatim-string": {
+      "name": "string.quoted.double.verbatim.cs",
+      "begin": "@\"",
+      "end": "\"(?!\")",
+      "patterns": [
+        { "name": "constant.character.escape.cs", "match": "\"\"" }
+      ]
+    },
+    "string-literal": {
+      "name": "string.quoted.double.cs",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.cs", "match": "\\\\(?:.|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{1,4})" }
+      ]
+    },
+    "char-literal": {
+      "name": "string.quoted.single.cs",
+      "match": "'(?:\\\\(?:.|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{1,4})|[^'\\\\])'"
+    },
+    "attributes": {
+      "name": "meta.attribute.cs",
+      "begin": "(?<!\\w)\\[(?!\\s*with\\s*\\()(?=(?:\\s*(?:assembly|module|field|event|method|param|property|return|type)\\s*:)?\\s*[A-Z_@][\\w.]*)",
+      "end": "\\]",
+      "patterns": [
+        {
+          "name": "keyword.other.attribute-target.cs",
+          "match": "\\b(assembly|module|field|event|method|param|property|return|type)(?=\\s*:)"
+        },
+        {
+          "name": "entity.name.type.attribute.cs",
+          "match": "\\b([A-Z_][\\w]*)(?=\\s*(?:\\(|,|\\]|<))"
+        },
+        { "include": "$self" }
+      ]
+    },
+    "namespace-declaration": {
+      "match": "\\b(namespace)\\s+([A-Za-z_@][\\w.]*)",
+      "captures": {
+        "1": { "name": "keyword.other.namespace.cs" },
+        "2": { "name": "entity.name.namespace.cs" }
+      }
+    },
+    "using-directive": {
+      "match": "\\b(?:(global)\\s+)?(using)\\s+(?:(static)\\s+)?(?:([A-Za-z_@][\\w]*)\\s*=\\s*)?([A-Za-z_@][\\w.<>, ?\\[\\]]*)(?=\\s*;)",
+      "captures": {
+        "1": { "name": "storage.modifier.global.cs" },
+        "2": { "name": "keyword.other.using.cs" },
+        "3": { "name": "storage.modifier.static.cs" },
+        "4": { "name": "entity.name.type.alias.cs" },
+        "5": { "name": "entity.name.namespace.cs" }
+      }
+    },
+    "extension-block": {
+      "match": "\\b(extension)(?=\\s*(?:<[^>]+>\\s*)?\\()",
+      "captures": {
+        "1": { "name": "keyword.other.extension.cs" }
+      }
+    },
+    "type-declaration": {
+      "match": "\\b(class|struct|interface|enum|record\\s+struct|record\\s+class|record|union|delegate)\\s+([A-Za-z_@][\\w]*)",
+      "captures": {
+        "1": { "name": "storage.type.cs" },
+        "2": { "name": "entity.name.type.cs" }
+      }
+    },
+    "collection-with": {
+      "match": "(?<=\\[)\\s*(with)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "keyword.other.collection-expression.cs" }
+      }
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.cs",
+          "match": "\\b(if|else|switch|case|default|for|foreach|while|do|break|continue|return|yield|throw|try|catch|finally|using|await|lock|checked|unchecked|fixed|goto|when)\\b"
+        },
+        {
+          "name": "keyword.operator.expression.cs",
+          "match": "\\b(is|as|new|typeof|sizeof|nameof|stackalloc|with|and|or|not|in|out|ref)\\b"
+        },
+        {
+          "name": "storage.modifier.cs",
+          "match": "\\b(public|private|protected|internal|static|readonly|const|volatile|extern|virtual|override|abstract|sealed|partial|async|unsafe|safe|file|required|scoped|closed|global|params|managed|unmanaged)\\b"
+        },
+        {
+          "name": "keyword.other.accessor.cs",
+          "match": "\\b(get|set|init|add|remove|field|value|where|allows|notnull|class|struct|record|interface|enum|union|delegate|event|operator|implicit|explicit|namespace|from|select|group|into|orderby|join|let|ascending|descending|on|equals|by)\\b"
+        },
+        {
+          "name": "variable.language.cs",
+          "match": "\\b(this|base)\\b"
+        }
+      ]
+    },
+    "primitive-types": {
+      "name": "keyword.type.cs",
+      "match": "\\b(bool|byte|sbyte|char|decimal|double|float|int|uint|long|ulong|short|ushort|object|string|void|var|dynamic|nint|nuint)\\b"
+    },
+    "constants": {
+      "name": "constant.language.cs",
+      "match": "\\b(true|false|null)\\b"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.cs",
+          "match": "\\b0[xX][0-9a-fA-F_]+(?:[uU][lL]?|[lL][uU]?)?\\b"
+        },
+        {
+          "name": "constant.numeric.binary.cs",
+          "match": "\\b0[bB][01_]+(?:[uU][lL]?|[lL][uU]?)?\\b"
+        },
+        {
+          "name": "constant.numeric.float.cs",
+          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*(?:[eE][+-]?[0-9_]+)?[fFdDmM]?\\b"
+        },
+        {
+          "name": "constant.numeric.decimal.cs",
+          "match": "\\b[0-9][0-9_]*(?:[eE][+-]?[0-9_]+)?(?:[uU][lL]?|[lL][uU]?|[fFdDmM])?\\b"
+        }
+      ]
+    },
+    "method-call": {
+      "match": "\\b([A-Za-z_@][\\w]*)(?=\\s*(?:<[^;{}()]+>)?\\s*\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.cs" }
+      }
+    },
+    "generic-type": {
+      "match": "\\b([A-Z][A-Za-z0-9_]*)(?=\\s*<)",
+      "captures": {
+        "1": { "name": "entity.name.type.generic.cs" }
+      }
+    },
+    "operators": {
+      "name": "keyword.operator.cs",
+      "match": "=>|\\?\\?=|\\?\\?|\\?\\.|\\.\\.|==|!=|<=|>=|&&|\\|\\||<<|>>|>>>|\\+\\+|--|[+\\-*/%&|^~!<>?=:]"
+    },
+    "punctuation": {
+      "name": "punctuation.cs",
+      "match": "[{}()\\[\\];,.]"
+    }
+  }
+}

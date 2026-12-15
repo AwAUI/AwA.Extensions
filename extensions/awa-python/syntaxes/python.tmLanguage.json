@@ -1,0 +1,296 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Python",
+  "scopeName": "source.python",
+  "fileTypes": [
+    "py",
+    "pyi",
+    "pyw",
+    "rpy",
+    "cpy"
+  ],
+  "patterns": [
+    { "include": "#shebang" },
+    { "include": "#comments" },
+    { "include": "#fstrings" },
+    { "include": "#strings" },
+    { "include": "#decorators" },
+    { "include": "#type-statement" },
+    { "include": "#class-definition" },
+    { "include": "#function-definition" },
+    { "include": "#match-case" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#builtins" },
+    { "include": "#numbers" },
+    { "include": "#magic-names" },
+    { "include": "#type-annotations" },
+    { "include": "#function-call" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "shebang": {
+      "name": "comment.line.shebang.python",
+      "match": "^#!.*$"
+    },
+    "comments": {
+      "name": "comment.line.number-sign.python",
+      "match": "#.*$"
+    },
+    "fstrings": {
+      "patterns": [
+        {
+          "name": "string.interpolated.triple.double.python",
+          "begin": "([fF][rR]?|[rR][fF])(\"\"\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" },
+            "2": { "name": "punctuation.definition.string.begin.python" }
+          },
+          "end": "\"\"\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.python" }
+          },
+          "patterns": [
+            { "include": "#fstring-interpolation" },
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.interpolated.triple.single.python",
+          "begin": "([fF][rR]?|[rR][fF])(''')",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" },
+            "2": { "name": "punctuation.definition.string.begin.python" }
+          },
+          "end": "'''",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.python" }
+          },
+          "patterns": [
+            { "include": "#fstring-interpolation" },
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.interpolated.double.python",
+          "begin": "([fF][rR]?|[rR][fF])(\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" },
+            "2": { "name": "punctuation.definition.string.begin.python" }
+          },
+          "end": "\"|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.python" }
+          },
+          "patterns": [
+            { "include": "#fstring-interpolation" },
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.interpolated.single.python",
+          "begin": "([fF][rR]?|[rR][fF])(')",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" },
+            "2": { "name": "punctuation.definition.string.begin.python" }
+          },
+          "end": "'|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.python" }
+          },
+          "patterns": [
+            { "include": "#fstring-interpolation" },
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "fstring-interpolation": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.brace.python",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "meta.fstring.interpolation.python",
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": { "name": "punctuation.section.embedded.begin.python" }
+          },
+          "end": "(?:(![rsa])?(?::([^}]+))?)?(\\})",
+          "endCaptures": {
+            "1": { "name": "storage.modifier.conversion.python" },
+            "2": { "name": "constant.other.format-spec.python" },
+            "3": { "name": "punctuation.section.embedded.end.python" }
+          },
+          "patterns": [
+            { "include": "$self" }
+          ]
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.docstring.multi.python",
+          "begin": "([rRbBuU]{0,2})(\"\"\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" },
+            "2": { "name": "punctuation.definition.string.begin.python" }
+          },
+          "end": "\"\"\"",
+          "patterns": [
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.docstring.multi.python",
+          "begin": "([rRbBuU]{0,2})(''')",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" },
+            "2": { "name": "punctuation.definition.string.begin.python" }
+          },
+          "end": "'''",
+          "patterns": [
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.double.python",
+          "begin": "([rRbBuU]{0,2})(\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" }
+          },
+          "end": "\"|$",
+          "patterns": [
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.python",
+          "begin": "([rRbBuU]{0,2})(')",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.python" }
+          },
+          "end": "'|$",
+          "patterns": [
+            { "name": "constant.character.escape.python", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "decorators": {
+      "name": "meta.function.decorator.python",
+      "match": "^\\s*(@)([A-Za-z_][\\w.]*)",
+      "captures": {
+        "1": { "name": "punctuation.definition.decorator.python" },
+        "2": { "name": "entity.name.function.decorator.python" }
+      }
+    },
+    "type-statement": {
+      "name": "meta.type-alias.python",
+      "match": "^\\s*(type)\\s+([A-Za-z_][\\w]*)(\\[[^\\]]+\\])?\\s*(=)",
+      "captures": {
+        "1": { "name": "storage.type.type-alias.python" },
+        "2": { "name": "entity.name.type.alias.python" },
+        "3": { "name": "meta.generic-parameters.python" },
+        "4": { "name": "keyword.operator.assignment.python" }
+      }
+    },
+    "class-definition": {
+      "name": "meta.class.python",
+      "match": "\\b(class)\\s+([A-Za-z_][\\w]*)(\\[[^\\]]+\\])?",
+      "captures": {
+        "1": { "name": "storage.type.class.python" },
+        "2": { "name": "entity.name.type.class.python" },
+        "3": { "name": "meta.generic-parameters.python" }
+      }
+    },
+    "function-definition": {
+      "name": "meta.function.python",
+      "match": "\\b(?:(async)\\s+)?(def)\\s+([A-Za-z_][\\w]*)(\\[[^\\]]+\\])?",
+      "captures": {
+        "1": { "name": "storage.modifier.async.python" },
+        "2": { "name": "storage.type.function.python" },
+        "3": { "name": "entity.name.function.python" },
+        "4": { "name": "meta.generic-parameters.python" }
+      }
+    },
+    "match-case": {
+      "match": "^\\s*(match|case)\\b(?=\\s+[^:=])",
+      "captures": {
+        "1": { "name": "keyword.control.flow.pattern-matching.python" }
+      }
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.flow.python",
+          "match": "\\b(if|elif|else|for|while|break|continue|return|yield|try|except|finally|raise|with|as|pass|assert|del|import|from|global|nonlocal|async|await)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.python",
+          "match": "\\b(and|or|not|in|is)\\b"
+        },
+        {
+          "name": "storage.type.function.lambda.python",
+          "match": "\\blambda\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.python",
+          "match": "\\b(True|False|None|Ellipsis|NotImplemented)\\b"
+        },
+        {
+          "name": "variable.language.special.self.python",
+          "match": "\\b(self|cls)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.type.python",
+          "match": "\\b(int|float|str|bool|bytes|bytearray|list|dict|set|frozenset|tuple|object|type|range|slice|complex|memoryview|Any|Optional|Union|Callable|Iterable|Iterator|Sequence|Mapping|MutableMapping|Protocol|TypedDict|Literal|Final|ClassVar|Self|Never|NoReturn|TypeVar|ParamSpec|Generic|Annotated)\\b"
+        },
+        {
+          "name": "support.function.builtin.python",
+          "match": "\\b(abs|aiter|all|anext|any|ascii|bin|breakpoint|callable|chr|classmethod|compile|delattr|dir|divmod|enumerate|eval|exec|filter|format|getattr|globals|hasattr|hash|help|hex|id|input|isinstance|issubclass|iter|len|locals|map|max|min|next|oct|open|ord|pow|print|property|repr|reversed|round|setattr|sorted|staticmethod|sum|super|vars|zip|__import__)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.python",
+      "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\\d[\\d_]*\\.?\\d[\\d_]*|\\.[\\d_]+)(?:[eE][+-]?\\d[\\d_]*)?[jJ]?)\\b"
+    },
+    "magic-names": {
+      "name": "support.function.magic.python",
+      "match": "\\b__[a-zA-Z0-9_]+__\\b"
+    },
+    "type-annotations": {
+      "match": "(->)\\s*([A-Za-z_][\\w.\\[\\]|, ]*)",
+      "captures": {
+        "1": { "name": "punctuation.separator.annotation.result.python" },
+        "2": { "name": "entity.name.type.annotation.python" }
+      }
+    },
+    "function-call": {
+      "match": "\\b([A-Za-z_][\\w]*)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.python" }
+      }
+    },
+    "operators": {
+      "name": "keyword.operator.python",
+      "match": ":=|->|//|\\*\\*|<<|>>|==|!=|<=|>=|[+\\-*/%@&|^~<>!=]"
+    },
+    "punctuation": {
+      "name": "punctuation.separator.python",
+      "match": "[{}\\[\\]().,:;]"
+    }
+  }
+}

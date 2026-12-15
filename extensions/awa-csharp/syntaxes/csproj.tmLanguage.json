@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "MSBuild / .NET Project / Solution XML",
+  "scopeName": "text.xml.msbuild",
+  "fileTypes": [
+    "csproj",
+    "fsproj",
+    "vbproj",
+    "props",
+    "targets",
+    "slnx"
+  ],
+  "patterns": [
+    { "include": "#xml-comment" },
+    { "include": "#xml-prolog" },
+    { "include": "#msbuild-expression" },
+    { "include": "#tag" }
+  ],
+  "repository": {
+    "xml-comment": {
+      "name": "comment.block.xml.msbuild",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    "xml-prolog": {
+      "name": "meta.tag.preprocessor.xml.msbuild",
+      "begin": "<\\?xml",
+      "end": "\\?>"
+    },
+    "msbuild-expression": {
+      "patterns": [
+        {
+          "name": "variable.other.property.msbuild",
+          "match": "\\$\\([A-Za-z_][\\w.:-]*\\)"
+        },
+        {
+          "name": "variable.other.item.msbuild",
+          "match": "@\\([A-Za-z_][\\w.:-]*\\)"
+        },
+        {
+          "name": "variable.other.metadata.msbuild",
+          "match": "%\\([A-Za-z_][\\w.:-]*\\)"
+        }
+      ]
+    },
+    "tag": {
+      "name": "meta.tag.xml.msbuild",
+      "begin": "(</?)(Project|Solution|Folder|PropertyGroup|ItemGroup|PackageReference|PackageVersion|ProjectReference|GlobalPackageReference|Target|UsingTask|Import|Choose|When|Otherwise|TargetFramework|TargetFrameworks|RootNamespace|AssemblyName|OutputType|LangVersion|Nullable|ImplicitUsings|ManagePackageVersionsCentrally|[A-Za-z_][\\w.-]*)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.xml.msbuild" },
+        "2": { "name": "entity.name.tag.xml.msbuild" }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.xml.msbuild" }
+      },
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.xml.msbuild",
+          "match": "\\b(Sdk|Include|Update|Remove|Exclude|Version|VersionOverride|Condition|Path|Name|Type|PrivateAssets|IncludeAssets|ExcludeAssets|Label|DependsOnTargets|BeforeTargets|AfterTargets|[A-Za-z_][\\w.-]*)(?=\\s*=)"
+        },
+        {
+          "name": "string.quoted.double.xml.msbuild",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "include": "#msbuild-expression" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.xml.msbuild",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "include": "#msbuild-expression" }
+          ]
+        }
+      ]
+    }
+  }
+}

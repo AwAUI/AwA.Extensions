@@ -1,0 +1,1333 @@
+{
+  "name": "csharp",
+  "displayName": "AwA C# (.NET & Roslyn — Dev Kit Edition)",
+  "description": "100% open-source MIT C# Dev Kit parity for AwA.Code and VS Code: .NET Project & Solution Scaffolding Wizard, standard .editorconfig generator, Solution Explorer TreeView with project.assets.json dependency/analyzer graph & per-project actions, Test Explorer & TRX runner with stack-frame jump + CodeLens (xUnit/NUnit/MSTest), NuGet v3 search & CPM manager, zero-config F5 netcoredbg & launchSettings.json, Hot Reload, full Roslyn Inlay Hints settings, 3-piece live Status Bar, C# 1..15/Razor/AwAUI grammars, 53 snippets, and 8 AST-lite refactorings.",
+  "version": "0.3.0",
+  "publisher": "awacode",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Linters",
+    "Debuggers",
+    "Snippets",
+    "Formatters",
+    "Other"
+  ],
+  "keywords": [
+    "csharp",
+    "c#",
+    "dotnet",
+    ".net",
+    "roslyn",
+    "csharp-ls",
+    "devkit",
+    "msbuild",
+    "slnx",
+    "csproj",
+    "editorconfig",
+    "nuget",
+    "xunit",
+    "nunit",
+    "mstest",
+    "razor",
+    "blazor",
+    "awaui",
+    "netcoredbg",
+    "hot-reload"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:csharp",
+    "onLanguage:msbuild",
+    "onLanguage:sln",
+    "onLanguage:razor",
+    "onLanguage:awaui",
+    "workspaceContains:**/*.slnx",
+    "workspaceContains:**/*.sln",
+    "workspaceContains:**/*.csproj",
+    "onView:awacode.csharp.solutionExplorer",
+    "onView:awacode.csharp.testExplorer",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:awa-coreclr",
+    "onCommand:awacode.csharp.organizeUsings",
+    "onCommand:awacode.csharp.convertNamespaceStyle",
+    "onCommand:awacode.csharp.generateConstructor",
+    "onCommand:awacode.csharp.generateXmlDoc",
+    "onCommand:awacode.csharp.extractInterface",
+    "onCommand:awacode.csharp.implementInterface",
+    "onCommand:awacode.csharp.addMissingUsing",
+    "onCommand:awacode.csharp.toggleAsyncMethod",
+    "onCommand:awacode.csharp.newItem",
+    "onCommand:awacode.csharp.newProject",
+    "onCommand:awacode.csharp.newSolution",
+    "onCommand:awacode.csharp.addProjectToSolution",
+    "onCommand:awacode.csharp.removeProjectFromSolution",
+    "onCommand:awacode.csharp.generateEditorConfig",
+    "onCommand:awacode.csharp.selectSolution",
+    "onCommand:awacode.csharp.inspectSolution",
+    "onCommand:awacode.csharp.selectConfiguration",
+    "onCommand:awacode.csharp.generateAssets",
+    "onCommand:awacode.csharp.dotnetBuild",
+    "onCommand:awacode.csharp.dotnetTest",
+    "onCommand:awacode.csharp.dotnetRestore",
+    "onCommand:awacode.csharp.dotnetClean",
+    "onCommand:awacode.csharp.dotnetFormat",
+    "onCommand:awacode.csharp.addPackage",
+    "onCommand:awacode.csharp.addProjectReference",
+    "onCommand:awacode.csharp.doctor",
+    "onCommand:awacode.csharp.selectLanguageServer",
+    "onCommand:awacode.csharp.inspectPackages",
+    "onCommand:awacode.csharp.solutionExplorer.refresh",
+    "onCommand:awacode.csharp.solutionExplorer.openFile",
+    "onCommand:awacode.csharp.solutionExplorer.openProjectFile",
+    "onCommand:awacode.csharp.solutionExplorer.buildProject",
+    "onCommand:awacode.csharp.solutionExplorer.rebuildProject",
+    "onCommand:awacode.csharp.solutionExplorer.cleanProject",
+    "onCommand:awacode.csharp.solutionExplorer.runProject",
+    "onCommand:awacode.csharp.test.discover",
+    "onCommand:awacode.csharp.test.runAll",
+    "onCommand:awacode.csharp.test.runProject",
+    "onCommand:awacode.csharp.test.runAtCursor",
+    "onCommand:awacode.csharp.test.runFailed",
+    "onCommand:awacode.csharp.test.debugAtCursor",
+    "onCommand:awacode.csharp.test.goToTest",
+    "onCommand:awacode.csharp.test.openStackFrame",
+    "onCommand:awacode.csharp.nuget.searchAndInstall",
+    "onCommand:awacode.csharp.nuget.checkOutdated",
+    "onCommand:awacode.csharp.nuget.removePackage",
+    "onCommand:awacode.csharp.setStartupProject",
+    "onCommand:awacode.csharp.selectLaunchProfile",
+    "onCommand:awacode.csharp.hotReload",
+    "onCommand:awacode.csharp.manageTools"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "csharp",
+        "aliases": [
+          "C#",
+          "csharp"
+        ],
+        "extensions": [
+          ".cs",
+          ".csx",
+          ".cake"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "msbuild",
+        "aliases": [
+          "MSBuild",
+          "C# Project",
+          "slnx"
+        ],
+        "extensions": [
+          ".csproj",
+          ".fsproj",
+          ".vbproj",
+          ".props",
+          ".targets",
+          ".slnx"
+        ],
+        "filenames": [
+          "Directory.Build.props",
+          "Directory.Build.targets",
+          "Directory.Packages.props"
+        ],
+        "configuration": "./msbuild-language-configuration.json"
+      },
+      {
+        "id": "sln",
+        "aliases": [
+          "Visual Studio Solution",
+          "sln"
+        ],
+        "extensions": [
+          ".sln"
+        ]
+      },
+      {
+        "id": "razor",
+        "aliases": [
+          "Razor",
+          "Blazor",
+          "cshtml"
+        ],
+        "extensions": [
+          ".razor",
+          ".cshtml"
+        ],
+        "configuration": "./markup-language-configuration.json"
+      },
+      {
+        "id": "awaui",
+        "aliases": [
+          "AwAUI",
+          "AwAUI Markup"
+        ],
+        "extensions": [
+          ".awaui"
+        ],
+        "configuration": "./markup-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "csharp",
+        "scopeName": "source.cs",
+        "path": "./syntaxes/csharp.tmLanguage.json"
+      },
+      {
+        "language": "msbuild",
+        "scopeName": "text.xml.msbuild",
+        "path": "./syntaxes/csproj.tmLanguage.json"
+      },
+      {
+        "language": "sln",
+        "scopeName": "source.sln",
+        "path": "./syntaxes/sln.tmLanguage.json"
+      },
+      {
+        "language": "razor",
+        "scopeName": "text.html.cshtml",
+        "path": "./syntaxes/razor.tmLanguage.json"
+      },
+      {
+        "language": "awaui",
+        "scopeName": "text.html.awaui",
+        "path": "./syntaxes/awaui.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "csharp",
+        "path": "./snippets/csharp.code-snippets"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "awacode-csharp-testing",
+          "title": "C# 测试",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "awacode.csharp.solutionExplorer",
+          "name": "C# 项目详细信息",
+          "contextualTitle": "C# 解决方案"
+        }
+      ],
+      "awacode-csharp-testing": [
+        {
+          "id": "awacode.csharp.testExplorer",
+          "name": "C# 测试资源管理器",
+          "contextualTitle": "C# 测试"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[csharp]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.formatOnType": true
+      }
+    },
+    "configuration": {
+      "title": "AwA C# (.NET & Roslyn)",
+      "properties": {
+        "awacode.csharp.server.backend": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "roslyn",
+            "csharp-ls",
+            "custom"
+          ],
+          "enumDescriptions": [
+            "自动选择：优先使用 Roslyn Language Server，缺失时回退至 csharp-ls / Auto-detect Roslyn first, fallback to csharp-ls",
+            "Microsoft Roslyn Language Server (Microsoft.CodeAnalysis.LanguageServer)",
+            "开源轻量级 csharp-ls (dotnet tool)",
+            "自定义语言服务器路径 / Custom executable specified by awacode.csharp.server.path"
+          ],
+          "default": "auto",
+          "scope": "window",
+          "description": "C# 语言服务器后端选择 / Select the C# language server backend (auto, roslyn, csharp-ls, or custom)."
+        },
+        "awacode.csharp.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 C# LSP 可执行文件绝对路径 / Absolute path to a custom C# language server executable."
+        },
+        "awacode.csharp.server.trace": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "description": "C# 语言服务器 LSP 通信日志级别 / Trace communication between editor and C# language server."
+        },
+        "awacode.csharp.defaultSolution": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "工作区默认解决方案路径 (.slnx 或 .sln) / Default solution file (.slnx or .sln) for this workspace."
+        },
+        "awacode.csharp.startupProject": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "F5 调试与热重载默认启动项目 (.csproj) / Default startup project (.csproj) used for F5 debugging and Hot Reload."
+        },
+        "awacode.csharp.buildConfiguration": {
+          "type": "string",
+          "enum": [
+            "Debug",
+            "Release"
+          ],
+          "default": "Debug",
+          "scope": "resource",
+          "description": "默认 .NET 构建配置 (Debug / Release) / Default MSBuild configuration for build and test commands."
+        },
+        "awacode.csharp.targetFramework": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "可选目标框架筛选 (如 net11.0、net10.0) / Optional TargetFramework (TFM) filter passed to dotnet build/test."
+        },
+        "awacode.csharp.useFileScopedNamespaces": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "新建 C# 文件时默认使用文件范围命名空间 (namespace Foo;) / Prefer C# 10+ file-scoped namespaces when scaffolding new files."
+        },
+        "awacode.csharp.sortSystemUsingsFirst": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "整理 using 时优先将 System.* 命名空间排在最前 / Sort System.* using directives before third-party and workspace namespaces."
+        },
+        "awacode.csharp.removeUnusedUsingsOnOrganize": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "执行整理 using 时自动移除可确定未使用的 using 指令 / Remove provably unused using directives during Organize Usings."
+        },
+        "awacode.csharp.insertXmlDocHeaders": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "新建类型模板时自动插入 XML 文档注释头 / Insert /// <summary> XML documentation headers in scaffolded C# files."
+        },
+        "awacode.csharp.generateNullChecksInConstructors": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "生成构造函数时为引用类型参数添加 ArgumentNullException.ThrowIfNull 检查 / Emit ArgumentNullException.ThrowIfNull guards in generated constructors."
+        },
+        "awacode.csharp.enableCodeLensReferences": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "启用类型与成员的引用计数 CodeLens / Enable CodeLens reference counts for C# types and members."
+        },
+        "awacode.csharp.testing.enableCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "在 xUnit/NUnit/MSTest 测试类与方法上方显示 ▶ 运行测试 / 🐞 调试测试 CodeLens / Show Run & Debug Test CodeLenses."
+        },
+        "awacode.csharp.enableInlayHintsForParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "为方法参数显示内嵌名称提示 / Enable inlay hints for C# method parameter names."
+        },
+        "awacode.csharp.enableInlayHintsForTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "为 var 变量与 Lambda 表达式显示内嵌类型提示 / Enable inlay hints for inferred C# types (var, lambdas, tuples)."
+        },
+        "awacode.csharp.inlayHints.enableInlayHintsForParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Roslyn 内嵌提示：启用参数名称提示 / Roslyn Inlay Hints: enable parameter name hints."
+        },
+        "awacode.csharp.inlayHints.enableInlayHintsForLiteralParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Roslyn 内嵌提示：为字面量参数显示参数名 / Roslyn Inlay Hints: show parameter name hints for literal arguments."
+        },
+        "awacode.csharp.inlayHints.enableInlayHintsForObjectCreationParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Roslyn 内嵌提示：为对象创建表达式参数显示参数名 / Roslyn Inlay Hints: show parameter name hints for object creation arguments."
+        },
+        "awacode.csharp.inlayHints.enableInlayHintsForTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Roslyn 内嵌提示：启用推断类型提示 / Roslyn Inlay Hints: enable inferred type hints."
+        },
+        "awacode.csharp.inlayHints.enableInlayHintsForImplicitVariableTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Roslyn 内嵌提示：为 var 隐式类型变量显示类型提示 / Roslyn Inlay Hints: show inferred types for var variables."
+        },
+        "awacode.csharp.inlayHints.enableInlayHintsForLambdaParameterTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Roslyn 内嵌提示：为 Lambda 表达式参数显示类型提示 / Roslyn Inlay Hints: show inferred types for lambda parameters."
+        },
+        "awacode.csharp.enableRoslynAnalyzers": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "启用 Roslyn 分析器与代码质量诊断 / Enable Roslyn analyzers and code-style diagnostics."
+        },
+        "awacode.csharp.formatOnSave": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "保存 C# 文件时自动整理/格式化 / Automatically run C# formatting on save."
+        },
+        "awacode.csharp.dotnetPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "dotnet CLI 可执行文件绝对路径（留空则自动探测） / Absolute path to the dotnet executable (auto-detected when empty)."
+        },
+        "awacode.csharp.netcoredbgPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "netcoredbg 调试适配器绝对路径（留空则自动探测 ~/.awacode/tools/netcoredbg 与 PATH） / Absolute path to netcoredbg for CoreCLR debugging."
+        },
+        "awacode.csharp.nuget.searchUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "可选自定义 NuGet v3 Search API 地址（留空使用 nuget.org） / Optional custom NuGet v3 search query endpoint URL."
+        },
+        "awacode.csharp.nuget.flatContainerUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "可选自定义 NuGet v3 FlatContainer 地址（留空使用 nuget.org） / Optional custom NuGet v3 flatcontainer base URL."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "awa-msCompile",
+        "owner": "awa-csharp",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\s*([^\\s(][^(]*?)\\((\\d+),(\\d+)(?:,(\\d+),(\\d+))?\\):\\s+(error|warning|info)\\s+([A-Za-z]+\\d+)\\s*:\\s*(.+?)(?:\\s*\\[(.+)\\])?$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "endLine": 4,
+          "endColumn": 5,
+          "severity": 6,
+          "code": 7,
+          "message": 8
+        }
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "awa-dotnet",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "build",
+              "test",
+              "restore",
+              "clean",
+              "run",
+              "watch",
+              "format",
+              "publish"
+            ],
+            "description": "dotnet subcommand to execute"
+          },
+          "project": {
+            "type": "string",
+            "description": "Relative or absolute path to .slnx, .sln, or .csproj"
+          },
+          "configuration": {
+            "type": "string",
+            "enum": [
+              "Debug",
+              "Release"
+            ],
+            "description": "Build configuration"
+          },
+          "framework": {
+            "type": "string",
+            "description": "Optional target framework moniker (e.g. net11.0)"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional CLI arguments"
+          }
+        }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "awa-coreclr",
+        "label": ".NET Core / CoreCLR (netcoredbg)",
+        "languages": [
+          "csharp"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to compiled .NET assembly (.dll) or apphost executable.",
+                "default": "${workspaceFolder}/bin/Debug/net11.0/${workspaceFolderBasename}.dll"
+              },
+              "projectPath": {
+                "type": "string",
+                "description": "Optional .csproj path for zero-config launch resolution."
+              },
+              "launchProfile": {
+                "type": "string",
+                "description": "Optional profile name from Properties/launchSettings.json."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Command-line arguments passed to the target process."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Working directory for the target process."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Environment variables for the debuggee."
+              },
+              "stopAtEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Break immediately at Main entry point."
+              },
+              "justMyCode": {
+                "type": "boolean",
+                "default": true,
+                "description": "Step only into user code."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "internalConsole",
+                "description": "Console host for debugged application output."
+              }
+            }
+          },
+          "attach": {
+            "required": [
+              "processId"
+            ],
+            "properties": {
+              "processId": {
+                "type": "string",
+                "description": "Target .NET process ID to attach to.",
+                "default": "${command:pickProcess}"
+              },
+              "justMyCode": {
+                "type": "boolean",
+                "default": true,
+                "description": "Step only into user code."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": ".NET Launch (netcoredbg)",
+            "type": "awa-coreclr",
+            "request": "launch",
+            "preLaunchTask": "dotnet: build",
+            "program": "${workspaceFolder}/bin/Debug/net11.0/${workspaceFolderBasename}.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "stopAtEntry": false
+          },
+          {
+            "name": ".NET Attach (netcoredbg)",
+            "type": "awa-coreclr",
+            "request": "attach",
+            "processId": "${command:pickProcess}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "AwA C#: Launch .NET Console / Desktop App (netcoredbg)",
+            "description": "Launch a compiled .NET Core/11 assembly with netcoredbg",
+            "body": {
+              "name": "${1:.NET Launch}",
+              "type": "awa-coreclr",
+              "request": "launch",
+              "preLaunchTask": "dotnet: build",
+              "program": "${workspaceFolder}/bin/Debug/${2:net11.0}/${3:App}.dll",
+              "args": [],
+              "cwd": "${workspaceFolder}",
+              "stopAtEntry": false
+            }
+          },
+          {
+            "label": "AwA C#: Attach to .NET Process (netcoredbg)",
+            "description": "Attach netcoredbg to a running .NET process",
+            "body": {
+              "name": "${1:.NET Attach}",
+              "type": "awa-coreclr",
+              "request": "attach",
+              "processId": "${command:pickProcess}"
+            }
+          }
+        ]
+      }
+    ],
+    "awacode": {
+      "languageServers": {
+        "roslyn": {
+          "displayName": "C# Language Server (Roslyn)",
+          "languages": [
+            "csharp"
+          ],
+          "executableHint": "Microsoft.CodeAnalysis.LanguageServer",
+          "args": [
+            "--stdio"
+          ],
+          "rootMarkers": [
+            "*.slnx",
+            "*.sln",
+            "*.csproj",
+            "global.json"
+          ],
+          "recommendedEnv": [
+            "DOTNET_ROOT",
+            "PATH"
+          ],
+          "priority": 100
+        },
+        "csharp-ls": {
+          "displayName": "C# Language Server (csharp-ls)",
+          "languages": [
+            "csharp"
+          ],
+          "executableHint": "csharp-ls",
+          "args": [],
+          "rootMarkers": [
+            "*.slnx",
+            "*.sln",
+            "*.csproj",
+            "global.json"
+          ],
+          "recommendedEnv": [
+            "DOTNET_ROOT",
+            "PATH"
+          ],
+          "priority": 80
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "awacode.csharp.organizeUsings",
+        "title": "Organize Usings (整理 using 指令)",
+        "shortTitle": "整理 using 指令",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.convertNamespaceStyle",
+        "title": "Convert Namespace Style (切换文件/块级命名空间)",
+        "shortTitle": "切换命名空间风格",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.generateConstructor",
+        "title": "Generate Constructor (生成构造函数)",
+        "shortTitle": "生成构造函数",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.generateXmlDoc",
+        "title": "Generate XML Documentation Comment (生成 XML 文档注释)",
+        "shortTitle": "生成 XML 文档注释",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.extractInterface",
+        "title": "Extract Interface (提取接口)",
+        "shortTitle": "提取接口",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.implementInterface",
+        "title": "Implement Interface (实现接口成员)",
+        "shortTitle": "实现接口成员",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.addMissingUsing",
+        "title": "Add Missing Using (添加缺失的 using)",
+        "shortTitle": "添加缺失的 using",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.toggleAsyncMethod",
+        "title": "Toggle Async / Sync Method (切换异步/同步方法)",
+        "shortTitle": "切换异步/同步方法",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.newItem",
+        "title": "New C# Item... (新建 C# 项...)",
+        "shortTitle": "新建 C# 文件",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.newProject",
+        "title": "从 dotnet 模板新建项目... (New .NET Project...)",
+        "shortTitle": "从 dotnet 模板新建项目...",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.newSolution",
+        "title": "新建解决方案 (.slnx / .sln)...",
+        "shortTitle": "新建解决方案...",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.addProjectToSolution",
+        "title": "添加项目到解决方案... (Add Project to Solution)",
+        "shortTitle": "添加项目到解决方案...",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.removeProjectFromSolution",
+        "title": "从解决方案移除项目... (Remove Project from Solution)",
+        "shortTitle": "从解决方案移除项目",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.generateEditorConfig",
+        "title": "生成标准 .editorconfig (Generate C# .editorconfig)",
+        "shortTitle": "生成标准 .editorconfig",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.selectSolution",
+        "title": "Select Active Solution... (选择活动解决方案...)",
+        "shortTitle": "切换解决方案",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.inspectSolution",
+        "title": "Inspect Solution & Projects (查看解决方案与项目详情)",
+        "shortTitle": "查看解决方案与项目详情",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.selectConfiguration",
+        "title": "Select Build Configuration / TFM (选择构建配置与目标框架)",
+        "shortTitle": "选择构建配置与目标框架",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.generateAssets",
+        "title": "Generate Build & Debug Assets (.vscode)",
+        "shortTitle": "生成构建与调试配置",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.dotnetBuild",
+        "title": "Build Solution / Project (dotnet build)",
+        "shortTitle": "构建解决方案",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.dotnetTest",
+        "title": "Run Tests (dotnet test)",
+        "shortTitle": "运行测试 (dotnet test)",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.dotnetRestore",
+        "title": "Restore Packages (dotnet restore)",
+        "shortTitle": "还原包 (dotnet restore)",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.dotnetClean",
+        "title": "Clean Outputs (dotnet clean)",
+        "shortTitle": "清理构建 (dotnet clean)",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.dotnetFormat",
+        "title": "Format Code (dotnet format)",
+        "shortTitle": "格式化代码 (dotnet format)",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.addPackage",
+        "title": "添加 NuGet 包 (Add NuGet Package...)",
+        "shortTitle": "添加 NuGet 包",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.addProjectReference",
+        "title": "添加项目引用 (Add Project Reference...)",
+        "shortTitle": "添加项目引用",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.doctor",
+        "title": "Run C# & .NET Doctor (环境与 LSP 诊断)",
+        "shortTitle": "C# Doctor",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.selectLanguageServer",
+        "title": "Select C# Language Server Backend (选择语言服务器后端)",
+        "shortTitle": "选择语言服务器后端",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.inspectPackages",
+        "title": "Inspect Solution NuGet Packages (查看解决方案 NuGet 包)",
+        "shortTitle": "查看解决方案 NuGet 包",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.refresh",
+        "title": "Refresh Solution Explorer (刷新 C# 解决方案)",
+        "shortTitle": "刷新",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.openFile",
+        "title": "Open File from Solution Explorer",
+        "shortTitle": "打开文件",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.openProjectFile",
+        "title": "打开 .csproj (Open Project File)",
+        "shortTitle": "打开 .csproj",
+        "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.buildProject",
+        "title": "构建此项目 (Build Project)",
+        "shortTitle": "构建此项目",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.rebuildProject",
+        "title": "重新生成 (Rebuild Project)",
+        "shortTitle": "重新生成",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.cleanProject",
+        "title": "清理 (Clean Project)",
+        "shortTitle": "清理",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solutionExplorer.runProject",
+        "title": "运行此项目 (Run Project)",
+        "shortTitle": "运行此项目",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.test.discover",
+        "title": "Discover C# Tests (扫描 C# 测试)",
+        "shortTitle": "刷新测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.runAll",
+        "title": "Run All C# Tests (运行所有测试)",
+        "shortTitle": "运行全部测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.runProject",
+        "title": "Run Project Tests (运行项目测试)",
+        "shortTitle": "运行项目测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.runAtCursor",
+        "title": "Run Test at Cursor (运行光标处测试)",
+        "shortTitle": "运行测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.runFailed",
+        "title": "Run Failed Tests (重新运行失败测试)",
+        "shortTitle": "重跑失败测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.debugAtCursor",
+        "title": "Debug Test at Cursor (调试光标处测试)",
+        "shortTitle": "调试测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.goToTest",
+        "title": "Go to Test Source (跳转到测试代码)",
+        "shortTitle": "跳转到测试",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.test.openStackFrame",
+        "title": "跳转到失败测试堆栈帧 (Open Failed Test Stack Frame)",
+        "shortTitle": "跳转到堆栈帧",
+        "category": "C# Test"
+      },
+      {
+        "command": "awacode.csharp.nuget.searchAndInstall",
+        "title": "NuGet: Search & Install Package... (搜索并安装 NuGet 包)",
+        "shortTitle": "搜索 NuGet 包...",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.nuget.checkOutdated",
+        "title": "NuGet: Check Outdated Packages (检查过期 NuGet 包)",
+        "shortTitle": "检查过期包",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.nuget.removePackage",
+        "title": "NuGet: Remove Package... (移除 NuGet 包)",
+        "shortTitle": "移除 NuGet 包",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.setStartupProject",
+        "title": "设为启动项目 (Set Startup Project)",
+        "shortTitle": "设为启动项目",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.selectLaunchProfile",
+        "title": "管理启动配置文件 (Select Launch Profile)",
+        "shortTitle": "管理启动配置文件",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.hotReload",
+        "title": "Start .NET Hot Reload (dotnet watch run)",
+        "shortTitle": "启动热重载",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.manageTools",
+        "title": "Manage Open-Source C# Tooling (管理 C# 工具链)",
+        "shortTitle": "管理 C# 工具链",
+        "category": "C#"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "awacode.csharp.refactorSubmenu",
+        "label": "C# 重构与生成"
+      },
+      {
+        "id": "awacode.csharp.projectSubmenu",
+        "label": "C# 项目与 .NET"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "awacode.csharp.solutionExplorer.refresh",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.csharp.selectSolution",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "navigation@2"
+        },
+        {
+          "command": "awacode.csharp.dotnetBuild",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "navigation@3"
+        },
+        {
+          "command": "awacode.csharp.doctor",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "navigation@4"
+        },
+        {
+          "command": "awacode.csharp.newProject",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "1_scaffold@1"
+        },
+        {
+          "command": "awacode.csharp.newSolution",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "1_scaffold@2"
+        },
+        {
+          "command": "awacode.csharp.addProjectToSolution",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "1_scaffold@3"
+        },
+        {
+          "command": "awacode.csharp.generateEditorConfig",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "2_config@1"
+        },
+        {
+          "command": "awacode.csharp.test.discover",
+          "when": "view == awacode.csharp.testExplorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.csharp.test.runAll",
+          "when": "view == awacode.csharp.testExplorer",
+          "group": "navigation@2"
+        },
+        {
+          "command": "awacode.csharp.test.runFailed",
+          "when": "view == awacode.csharp.testExplorer",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "awacode.csharp.solutionExplorer.buildProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "1_build@1"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.rebuildProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "1_build@2"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.cleanProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "1_build@3"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.runProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "2_run@1"
+        },
+        {
+          "command": "awacode.csharp.setStartupProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "2_run@2"
+        },
+        {
+          "command": "awacode.csharp.selectLaunchProfile",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "2_run@3"
+        },
+        {
+          "command": "awacode.csharp.test.runProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "2_run@4"
+        },
+        {
+          "command": "awacode.csharp.addPackage",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "3_nuget@1"
+        },
+        {
+          "command": "awacode.csharp.nuget.searchAndInstall",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "3_nuget@2"
+        },
+        {
+          "command": "awacode.csharp.addProjectReference",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "3_nuget@3"
+        },
+        {
+          "command": "awacode.csharp.newItem",
+          "when": "view == awacode.csharp.solutionExplorer && (viewItem == awaCSharpProject || viewItem == csharpDirectory)",
+          "group": "4_files@1"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.openProjectFile",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "5_open@1"
+        },
+        {
+          "command": "awacode.csharp.removeProjectFromSolution",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "6_solution@1"
+        },
+        {
+          "command": "awacode.csharp.addProjectToSolution",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == csharpSolution",
+          "group": "1_solution@1"
+        },
+        {
+          "command": "awacode.csharp.newProject",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == csharpSolution",
+          "group": "1_solution@2"
+        },
+        {
+          "command": "awacode.csharp.test.runAtCursor",
+          "when": "view == awacode.csharp.testExplorer && (viewItem == csharpTestClassNode || viewItem == csharpTestMethodNode || viewItem == csharpTestFailedMethodNode)",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.csharp.test.debugAtCursor",
+          "when": "view == awacode.csharp.testExplorer && (viewItem == csharpTestClassNode || viewItem == csharpTestMethodNode || viewItem == csharpTestFailedMethodNode)",
+          "group": "inline@2"
+        },
+        {
+          "command": "awacode.csharp.test.openStackFrame",
+          "when": "view == awacode.csharp.testExplorer && (viewItem == csharpTestFailedMethodNode || viewItem == csharpTestStackFrameNode)",
+          "group": "1_diag@1"
+        },
+        {
+          "command": "awacode.csharp.test.goToTest",
+          "when": "view == awacode.csharp.testExplorer && (viewItem == csharpTestClassNode || viewItem == csharpTestMethodNode || viewItem == csharpTestFailedMethodNode)",
+          "group": "2_nav@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "awacode.csharp.refactorSubmenu",
+          "when": "editorLangId == csharp",
+          "group": "1_modification@10"
+        },
+        {
+          "submenu": "awacode.csharp.projectSubmenu",
+          "when": "editorLangId == csharp",
+          "group": "1_modification@11"
+        }
+      ],
+      "awacode.csharp.refactorSubmenu": [
+        {
+          "command": "awacode.csharp.organizeUsings",
+          "group": "1_usings@1"
+        },
+        {
+          "command": "awacode.csharp.addMissingUsing",
+          "group": "1_usings@2"
+        },
+        {
+          "command": "awacode.csharp.convertNamespaceStyle",
+          "group": "2_structure@1"
+        },
+        {
+          "command": "awacode.csharp.generateConstructor",
+          "group": "2_structure@2"
+        },
+        {
+          "command": "awacode.csharp.generateXmlDoc",
+          "group": "2_structure@3"
+        },
+        {
+          "command": "awacode.csharp.extractInterface",
+          "group": "3_types@1"
+        },
+        {
+          "command": "awacode.csharp.implementInterface",
+          "group": "3_types@2"
+        },
+        {
+          "command": "awacode.csharp.toggleAsyncMethod",
+          "group": "3_types@3"
+        }
+      ],
+      "awacode.csharp.projectSubmenu": [
+        {
+          "command": "awacode.csharp.newItem",
+          "group": "1_scaffold@1"
+        },
+        {
+          "command": "awacode.csharp.newProject",
+          "group": "1_scaffold@2"
+        },
+        {
+          "command": "awacode.csharp.newSolution",
+          "group": "1_scaffold@3"
+        },
+        {
+          "command": "awacode.csharp.generateEditorConfig",
+          "group": "1_scaffold@4"
+        },
+        {
+          "command": "awacode.csharp.inspectSolution",
+          "group": "2_solution@1"
+        },
+        {
+          "command": "awacode.csharp.inspectPackages",
+          "group": "2_solution@2"
+        },
+        {
+          "command": "awacode.csharp.dotnetBuild",
+          "group": "3_cli@1"
+        },
+        {
+          "command": "awacode.csharp.test.runAtCursor",
+          "group": "3_cli@2"
+        },
+        {
+          "command": "awacode.csharp.nuget.searchAndInstall",
+          "group": "4_nuget@1"
+        },
+        {
+          "command": "awacode.csharp.nuget.checkOutdated",
+          "group": "4_nuget@2"
+        },
+        {
+          "command": "awacode.csharp.doctor",
+          "group": "5_diag@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "awacode.csharp.organizeUsings",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.convertNamespaceStyle",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.generateConstructor",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.generateXmlDoc",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.extractInterface",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.implementInterface",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.addMissingUsing",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.toggleAsyncMethod",
+          "when": "editorLangId == csharp"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.openFile",
+          "when": "false"
+        },
+        {
+          "command": "awacode.csharp.test.goToTest",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "awacode.csharp.organizeUsings",
+        "key": "shift+alt+o",
+        "when": "editorTextFocus && editorLangId == csharp"
+      },
+      {
+        "command": "awacode.csharp.generateXmlDoc",
+        "key": "ctrl+alt+/",
+        "mac": "cmd+alt+/",
+        "when": "editorTextFocus && editorLangId == csharp"
+      },
+      {
+        "command": "awacode.csharp.addMissingUsing",
+        "key": "ctrl+alt+u",
+        "mac": "cmd+alt+u",
+        "when": "editorTextFocus && editorLangId == csharp"
+      },
+      {
+        "command": "awacode.csharp.newItem",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "editorTextFocus && editorLangId == csharp"
+      },
+      {
+        "command": "awacode.csharp.convertNamespaceStyle",
+        "key": "ctrl+alt+s",
+        "mac": "cmd+alt+s",
+        "when": "editorTextFocus && editorLangId == csharp"
+      },
+      {
+        "command": "awacode.csharp.dotnetBuild",
+        "key": "ctrl+shift+alt+b",
+        "mac": "cmd+shift+alt+b",
+        "when": "editorLangId == csharp"
+      },
+      {
+        "command": "awacode.csharp.dotnetTest",
+        "key": "ctrl+shift+alt+t",
+        "mac": "cmd+shift+alt+t",
+        "when": "editorLangId == csharp"
+      }
+    ]
+  }
+}

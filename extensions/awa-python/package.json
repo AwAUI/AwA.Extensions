@@ -1,0 +1,745 @@
+{
+  "name": "python",
+  "displayName": "AwA Python & Pytest",
+  "description": "100% open-source MIT Python 3.12+, Pyright, Pytest & debugpy companion extension for AwA.Code and VS Code: pyright-langserver preset, Virtual Environment & Interpreter Detector (.venv/venv/conda/pyenv/uv/system) with workspaceState persistence and live Status Bar, Environments & Dependencies Explorer TreeView, Pytest/Unittest Test Explorer TreeView with parametrize discovery, awa-debugpy DebugConfigurationProvider, PEP 8/isort Import Organizer, Type Annotation Stub generator, pyproject.toml scaffolding, Python 3.12+ grammar, 30 snippets, and Python Doctor.",
+  "version": "0.1.0",
+  "publisher": "awacode",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Linters",
+    "Debuggers",
+    "Snippets",
+    "Formatters",
+    "Other"
+  ],
+  "keywords": [
+    "python",
+    "python3",
+    "pyright",
+    "pyright-langserver",
+    "pytest",
+    "unittest",
+    "venv",
+    "virtualenv",
+    "uv",
+    "conda",
+    "pyenv",
+    "debugpy",
+    "ruff",
+    "black",
+    "fastapi",
+    "pyproject"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:python",
+    "workspaceContains:**/pyproject.toml",
+    "workspaceContains:**/requirements.txt",
+    "workspaceContains:**/*.py",
+    "onView:awacode.python.environments",
+    "onView:awacode.python.testExplorer",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:awa-debugpy",
+    "onCommand:awacode.python.doctor",
+    "onCommand:awacode.python.selectInterpreter",
+    "onCommand:awacode.python.refreshEnvironments",
+    "onCommand:awacode.python.discoverTests",
+    "onCommand:awacode.python.runAllTests",
+    "onCommand:awacode.python.runTestAtCursor",
+    "onCommand:awacode.python.runFailedTests",
+    "onCommand:awacode.python.debugCurrentFile",
+    "onCommand:awacode.python.organizeImports",
+    "onCommand:awacode.python.addTypeAnnotationsStub",
+    "onCommand:awacode.python.createVirtualEnv",
+    "onCommand:awacode.python.inspectDependencies",
+    "onCommand:awacode.python.generatePyprojectToml",
+    "onCommand:awacode.python.showOutput",
+    "onCommand:awacode.python.goToTest"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "python",
+        "aliases": [
+          "Python",
+          "py",
+          "python3"
+        ],
+        "extensions": [
+          ".py",
+          ".pyi",
+          ".pyw",
+          ".rpy",
+          ".cpy"
+        ],
+        "filenames": [
+          "SConstruct",
+          "SConscript"
+        ],
+        "firstLine": "^#!\\s*/.*\\bpython[0-9.-]*\\b",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "python",
+        "scopeName": "source.python",
+        "path": "./syntaxes/python.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "python",
+        "path": "./snippets/python.code-snippets"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "awacode-python-testing",
+          "title": "Python 测试",
+          "icon": "beaker.svg"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "awacode.python.environments",
+          "name": "Python 环境与依赖",
+          "contextualTitle": "Python 环境与依赖"
+        }
+      ],
+      "awacode-python-testing": [
+        {
+          "id": "awacode.python.testExplorer",
+          "name": "Python 测试资源管理器",
+          "contextualTitle": "Python 测试"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[python]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true
+      }
+    },
+    "configuration": {
+      "title": "AwA Python & Pytest",
+      "properties": {
+        "awacode.python.defaultInterpreterPath": {
+          "type": "string",
+          "default": "python3",
+          "scope": "resource",
+          "description": "默认 Python 解释器路径 / Default Python interpreter path used when no workspace virtual environment is selected."
+        },
+        "awacode.python.analysis.typeCheckingMode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "basic",
+            "standard",
+            "strict"
+          ],
+          "default": "basic",
+          "scope": "resource",
+          "description": "Pyright 类型检查严格级别 / Type checking strictness for pyright-langserver (off, basic, standard, strict)."
+        },
+        "awacode.python.analysis.autoImportCompletions": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "启用自动导入补全 / Enable auto-import completions in Python files."
+        },
+        "awacode.python.analysis.diagnosticMode": {
+          "type": "string",
+          "enum": [
+            "openFilesOnly",
+            "workspace"
+          ],
+          "default": "openFilesOnly",
+          "scope": "resource",
+          "description": "Pyright 诊断范围 / Analyze open files only or the entire workspace."
+        },
+        "awacode.python.testing.pytestEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "启用 pytest 测试发现与运行 / Enable pytest test discovery and execution."
+        },
+        "awacode.python.testing.unittestEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "启用标准库 unittest 测试发现与运行 / Enable standard library unittest discovery and execution."
+        },
+        "awacode.python.testing.pytestArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "传递给 pytest 的附加命令行参数 / Additional CLI arguments passed to pytest."
+        },
+        "awacode.python.testing.cwd": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "运行 Python 测试的工作目录 / Optional working directory for running Python tests."
+        },
+        "awacode.python.formatting.provider": {
+          "type": "string",
+          "enum": [
+            "ruff",
+            "black",
+            "autopep8",
+            "none"
+          ],
+          "default": "ruff",
+          "scope": "resource",
+          "description": "Python 代码格式化工具 / Formatting provider (ruff, black, autopep8, or none)."
+        },
+        "awacode.python.inlayHints.variableTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：启用变量推断类型提示 / Enable inlay hints for inferred Python variable types."
+        },
+        "awacode.python.inlayHints.functionReturnTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：启用函数返回类型提示 / Enable inlay hints for inferred Python function return types."
+        },
+        "awacode.python.inlayHints.callArgumentNames": {
+          "type": "string",
+          "enum": [
+            "off",
+            "partial",
+            "all"
+          ],
+          "default": "partial",
+          "scope": "window",
+          "description": "内嵌提示：函数调用实参名称提示 / Enable inlay hints for call argument names (off, partial, all)."
+        },
+        "awacode.python.inlayHints.pytestParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：为 pytest fixture 参数显示推断类型 / Enable inlay hints for pytest fixture parameter types."
+        },
+        "awacode.python.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 pyright-langserver 可执行文件路径 / Custom absolute path to pyright-langserver."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "awa-pyright",
+        "owner": "awa-python",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\s*(.+?):(\\d+):(\\d+)\\s+-\\s+(error|warning|information):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "awa-python",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "pytest",
+              "unittest",
+              "run",
+              "ruff",
+              "pyright",
+              "pip-install"
+            ],
+            "description": "Python task command to execute."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional arguments."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory."
+          }
+        }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "awa-debugpy",
+        "label": "Python Debugger (debugpy)",
+        "languages": [
+          "python"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the Python script to debug.",
+                "default": "${file}"
+              },
+              "module": {
+                "type": "string",
+                "description": "Name of Python module to launch via `python -m <module>` (e.g. pytest, uvicorn)."
+              },
+              "python": {
+                "type": "string",
+                "description": "Absolute path to the Python interpreter executable."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Command-line arguments passed to the Python script or module."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Working directory for the debugged Python process."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Environment variables for the debuggee."
+              },
+              "justMyCode": {
+                "type": "boolean",
+                "default": true,
+                "description": "Step only into user code (skip stdlib and third-party packages)."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Break immediately on the first executable line."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "integratedTerminal",
+                "description": "Console host for debugged application I/O."
+              },
+              "redirectOutput": {
+                "type": "boolean",
+                "default": true,
+                "description": "Redirect stdout/stderr to the debug console."
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "connect": {
+                "type": "object",
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "default": "127.0.0.1"
+                  },
+                  "port": {
+                    "type": "number",
+                    "default": 5678
+                  }
+                },
+                "description": "Host and port of a running debugpy listener."
+              },
+              "processId": {
+                "type": "string",
+                "description": "Optional local Python process ID to attach to."
+              },
+              "pathMappings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "localRoot": {
+                      "type": "string"
+                    },
+                    "remoteRoot": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Mapping between local and remote source roots."
+              },
+              "justMyCode": {
+                "type": "boolean",
+                "default": true,
+                "description": "Step only into user code."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "Python: Current File (debugpy)",
+            "type": "awa-debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+          },
+          {
+            "name": "Python: Pytest (debugpy)",
+            "type": "awa-debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": [
+              "-q"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+          },
+          {
+            "name": "Python: Remote Attach (debugpy)",
+            "type": "awa-debugpy",
+            "request": "attach",
+            "connect": {
+              "host": "127.0.0.1",
+              "port": 5678
+            },
+            "justMyCode": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "AwA Python: Launch Current File (debugpy)",
+            "description": "Debug the currently open Python file with debugpy",
+            "body": {
+              "name": "${1:Python: Current File}",
+              "type": "awa-debugpy",
+              "request": "launch",
+              "program": "${file}",
+              "console": "integratedTerminal",
+              "justMyCode": true
+            }
+          },
+          {
+            "label": "AwA Python: Launch Module / FastAPI (debugpy)",
+            "description": "Launch a Python module such as uvicorn or flask with debugpy",
+            "body": {
+              "name": "${1:Python: FastAPI (uvicorn)}",
+              "type": "awa-debugpy",
+              "request": "launch",
+              "module": "${2:uvicorn}",
+              "args": [
+                "${3:app.main:app}",
+                "--reload"
+              ],
+              "console": "integratedTerminal",
+              "justMyCode": true
+            }
+          },
+          {
+            "label": "AwA Python: Debug Pytest Suite (debugpy)",
+            "description": "Run and debug pytest tests with debugpy",
+            "body": {
+              "name": "${1:Python: Pytest}",
+              "type": "awa-debugpy",
+              "request": "launch",
+              "module": "pytest",
+              "args": [
+                "${2:-q}"
+              ],
+              "console": "integratedTerminal",
+              "justMyCode": true
+            }
+          },
+          {
+            "label": "AwA Python: Remote Attach (debugpy)",
+            "description": "Attach to a remote debugpy server on host:port",
+            "body": {
+              "name": "${1:Python: Remote Attach}",
+              "type": "awa-debugpy",
+              "request": "attach",
+              "connect": {
+                "host": "${2:127.0.0.1}",
+                "port": 5678
+              },
+              "justMyCode": true
+            }
+          }
+        ]
+      }
+    ],
+    "awacode": {
+      "languageServers": {
+        "pyright-langserver": {
+          "displayName": "Pyright Language Server (pyright-langserver)",
+          "languages": [
+            "python"
+          ],
+          "executableHint": "pyright-langserver",
+          "args": [
+            "--stdio"
+          ],
+          "rootMarkers": [
+            "pyrightconfig.json",
+            "pyproject.toml",
+            "setup.py",
+            "setup.cfg",
+            "requirements.txt",
+            ".venv"
+          ],
+          "recommendedEnv": [
+            "VIRTUAL_ENV",
+            "PYTHONPATH",
+            "PATH"
+          ],
+          "priority": 100
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "awacode.python.doctor",
+        "title": "Run Python Doctor (环境、虚拟环境、Pyright 与 debugpy 诊断)",
+        "shortTitle": "Python Doctor",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.selectInterpreter",
+        "title": "Select Python Interpreter (选择 Python 解释器 / 虚拟环境)",
+        "shortTitle": "选择解释器",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.refreshEnvironments",
+        "title": "Refresh Python Environments & Dependencies (刷新 Python 环境)",
+        "shortTitle": "刷新环境",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.discoverTests",
+        "title": "Discover Python Tests (扫描 pytest / unittest 测试)",
+        "shortTitle": "扫描测试",
+        "category": "Python Test"
+      },
+      {
+        "command": "awacode.python.runAllTests",
+        "title": "Run All Python Tests (运行全部 Python 测试)",
+        "shortTitle": "运行全部测试",
+        "category": "Python Test"
+      },
+      {
+        "command": "awacode.python.runTestAtCursor",
+        "title": "Run Python Test at Cursor (运行光标处测试)",
+        "shortTitle": "运行当前测试",
+        "category": "Python Test"
+      },
+      {
+        "command": "awacode.python.runFailedTests",
+        "title": "Run Failed Python Tests (重跑失败测试)",
+        "shortTitle": "重跑失败测试",
+        "category": "Python Test"
+      },
+      {
+        "command": "awacode.python.debugCurrentFile",
+        "title": "Debug Current Python File (使用 debugpy 调试当前文件)",
+        "shortTitle": "调试当前文件",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.organizeImports",
+        "title": "Organize Python Imports (按标准库/第三方/本地分组整理导入)",
+        "shortTitle": "整理导入",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.addTypeAnnotationsStub",
+        "title": "Add Type Annotations Stub (为函数生成类型标注桩)",
+        "shortTitle": "生成类型标注桩",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.createVirtualEnv",
+        "title": "Create Virtual Environment (.venv) (创建虚拟环境)",
+        "shortTitle": "创建虚拟环境",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.inspectDependencies",
+        "title": "Inspect Python Dependencies (查看 pyproject.toml / requirements 依赖)",
+        "shortTitle": "查看项目依赖",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.generatePyprojectToml",
+        "title": "Generate pyproject.toml (生成标准 PEP 621 pyproject.toml)",
+        "shortTitle": "生成 pyproject.toml",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.showOutput",
+        "title": "Show Python Output Log (显示 Python 输出日志)",
+        "shortTitle": "显示输出日志",
+        "category": "Python"
+      },
+      {
+        "command": "awacode.python.goToTest",
+        "title": "Go to Python Test Source (跳转到测试源码)",
+        "shortTitle": "跳转到测试",
+        "category": "Python Test"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "awacode.python.refactorSubmenu",
+        "label": "Python 重构与工具"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "awacode.python.refreshEnvironments",
+          "when": "view == awacode.python.environments",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.python.selectInterpreter",
+          "when": "view == awacode.python.environments",
+          "group": "navigation@2"
+        },
+        {
+          "command": "awacode.python.createVirtualEnv",
+          "when": "view == awacode.python.environments",
+          "group": "navigation@3"
+        },
+        {
+          "command": "awacode.python.doctor",
+          "when": "view == awacode.python.environments",
+          "group": "navigation@4"
+        },
+        {
+          "command": "awacode.python.discoverTests",
+          "when": "view == awacode.python.testExplorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.python.runAllTests",
+          "when": "view == awacode.python.testExplorer",
+          "group": "navigation@2"
+        },
+        {
+          "command": "awacode.python.runFailedTests",
+          "when": "view == awacode.python.testExplorer",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "awacode.python.selectInterpreter",
+          "when": "view == awacode.python.environments && viewItem == awaPythonInterpreter",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.python.runTestAtCursor",
+          "when": "view == awacode.python.testExplorer && (viewItem == awaPythonTestFunction || viewItem == awaPythonTestClass)",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.python.goToTest",
+          "when": "view == awacode.python.testExplorer && (viewItem == awaPythonTestFunction || viewItem == awaPythonTestClass)",
+          "group": "1_nav@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "awacode.python.refactorSubmenu",
+          "when": "editorLangId == python",
+          "group": "1_modification@10"
+        }
+      ],
+      "awacode.python.refactorSubmenu": [
+        {
+          "command": "awacode.python.organizeImports",
+          "group": "1_imports@1"
+        },
+        {
+          "command": "awacode.python.addTypeAnnotationsStub",
+          "group": "2_types@1"
+        },
+        {
+          "command": "awacode.python.runTestAtCursor",
+          "group": "3_test@1"
+        },
+        {
+          "command": "awacode.python.debugCurrentFile",
+          "group": "4_debug@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "awacode.python.organizeImports",
+          "when": "editorLangId == python"
+        },
+        {
+          "command": "awacode.python.addTypeAnnotationsStub",
+          "when": "editorLangId == python"
+        },
+        {
+          "command": "awacode.python.debugCurrentFile",
+          "when": "editorLangId == python"
+        },
+        {
+          "command": "awacode.python.goToTest",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "awacode.python.organizeImports",
+        "key": "shift+alt+o",
+        "when": "editorTextFocus && editorLangId == python"
+      },
+      {
+        "command": "awacode.python.runAllTests",
+        "key": "ctrl+shift+alt+t",
+        "mac": "cmd+shift+alt+t",
+        "when": "editorLangId == python"
+      }
+    ]
+  }
+}

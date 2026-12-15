@@ -1,0 +1,98 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Go Module",
+  "scopeName": "go.mod",
+  "fileTypes": [
+    "go.mod",
+    "go.work",
+    "mod"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#directives"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#versions"
+    },
+    {
+      "include": "#module-paths"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.indirect.go.mod",
+          "match": "//\\s*(indirect)\\b.*$",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.indirect.go.mod"
+            }
+          }
+        },
+        {
+          "name": "comment.line.double-slash.go.mod",
+          "begin": "//",
+          "end": "$"
+        }
+      ]
+    },
+    "directives": {
+      "match": "^\\s*(module|go|toolchain|require|exclude|replace|retract|use|godebug|tool|ignore)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.go.mod"
+        }
+      }
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.go.mod",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.go.mod",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.raw.go.mod",
+          "begin": "`",
+          "end": "`"
+        }
+      ]
+    },
+    "operators": {
+      "match": "=>",
+      "name": "keyword.operator.replace.go.mod"
+    },
+    "versions": {
+      "patterns": [
+        {
+          "name": "constant.numeric.semver.go.mod",
+          "match": "\\bv[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?\\b"
+        },
+        {
+          "name": "constant.numeric.go-version.go.mod",
+          "match": "\\b(?:go)?[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:rc[0-9]+|beta[0-9]+)?\\b"
+        }
+      ]
+    },
+    "module-paths": {
+      "match": "\\b[a-zA-Z0-9._-]+\\.[a-zA-Z0-9._-]+(?:/[A-Za-z0-9._~-]+)+\\b",
+      "name": "entity.name.namespace.module.go.mod"
+    }
+  }
+}

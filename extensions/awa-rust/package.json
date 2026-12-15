@@ -1,0 +1,743 @@
+{
+  "name": "rust",
+  "displayName": "AwA Rust (rust-analyzer & Cargo)",
+  "description": "100% open-source MIT Rust 2021/2024, rust-analyzer, Cargo, Clippy, rustfmt & LLDB companion extension for AwA.Code and VS Code: rust-analyzer LSP preset, Cargo.toml workspace/crate parser, Rust AST-lite #[derive(...)] inserter/merger & cursor #[test]/#[tokio::test] runner, macro expansion hint, cargo check/build/test/clippy/fmt/run commands, awa-lldb debugger schema & launch.json generator, lifetime-safe language config, Rust 2021/2024 & TOML TextMate grammars, 30 idiomatic Rust snippets, and read-only Rust Doctor.",
+  "version": "0.1.0",
+  "publisher": "awacode",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Linters",
+    "Debuggers",
+    "Snippets",
+    "Formatters",
+    "Other"
+  ],
+  "keywords": [
+    "rust",
+    "cargo",
+    "rust-analyzer",
+    "rustc",
+    "clippy",
+    "rustfmt",
+    "toml",
+    "lldb",
+    "codelldb",
+    "tokio",
+    "serde",
+    "derive"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:rust",
+    "onLanguage:toml",
+    "workspaceContains:**/Cargo.toml",
+    "workspaceContains:**/*.rs",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:awa-lldb",
+    "onCommand:awacode.rust.check",
+    "onCommand:awacode.rust.build",
+    "onCommand:awacode.rust.testAll",
+    "onCommand:awacode.rust.testAtCursor",
+    "onCommand:awacode.rust.clippy",
+    "onCommand:awacode.rust.fmt",
+    "onCommand:awacode.rust.run",
+    "onCommand:awacode.rust.inspectCrate",
+    "onCommand:awacode.rust.deriveCommon",
+    "onCommand:awacode.rust.expandMacroHint",
+    "onCommand:awacode.rust.generateLaunchJson",
+    "onCommand:awacode.rust.doctor"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rust",
+        "aliases": [
+          "Rust",
+          "rust",
+          "rs"
+        ],
+        "extensions": [
+          ".rs"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "toml",
+        "aliases": [
+          "TOML",
+          "toml",
+          "Cargo.toml"
+        ],
+        "extensions": [
+          ".toml"
+        ],
+        "filenames": [
+          "Cargo.toml",
+          "Cargo.lock",
+          "rust-toolchain.toml"
+        ],
+        "configuration": "./toml-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rust",
+        "scopeName": "source.rust",
+        "path": "./syntaxes/rust.tmLanguage.json"
+      },
+      {
+        "language": "toml",
+        "scopeName": "source.toml",
+        "path": "./syntaxes/toml.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "rust",
+        "path": "./snippets/rust.code-snippets"
+      }
+    ],
+    "configurationDefaults": {
+      "[rust]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4
+      },
+      "[toml]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 2
+      }
+    },
+    "configuration": {
+      "title": "AwA Rust (rust-analyzer & Cargo)",
+      "properties": {
+        "awacode.rust.cargoPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 cargo 可执行文件绝对路径（留空则自动探测） / Custom absolute path to the `cargo` binary (auto-detected when empty)."
+        },
+        "awacode.rust.rustcPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 rustc 编译器绝对路径 / Custom absolute path to `rustc`."
+        },
+        "awacode.rust.rustAnalyzer.path": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "自定义 rust-analyzer 语言服务器路径 / Custom absolute path to `rust-analyzer`."
+        },
+        "awacode.rust.rustAnalyzer.check.command": {
+          "type": "string",
+          "enum": [
+            "check",
+            "clippy"
+          ],
+          "default": "clippy",
+          "scope": "resource",
+          "description": "rust-analyzer 保存时执行的 Cargo 检查命令 / Cargo subcommand run by rust-analyzer checkOnSave (`check` or `clippy`)."
+        },
+        "awacode.rust.rustAnalyzer.cargo.allFeatures": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "传递给 Cargo 与 rust-analyzer 的 --all-features 标志 / Enable `--all-features` when running Cargo checks and builds."
+        },
+        "awacode.rust.rustAnalyzer.inlayHints.typeHints": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：显示局部变量推断类型 / Enable rust-analyzer type inlay hints."
+        },
+        "awacode.rust.rustAnalyzer.inlayHints.parameterHints": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：显示函数调用参数名 / Enable rust-analyzer parameter name inlay hints."
+        },
+        "awacode.rust.rustAnalyzer.inlayHints.chainingHints": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "内嵌提示：显示方法链中间类型 / Enable rust-analyzer method chaining inlay hints."
+        },
+        "awacode.rust.rustAnalyzer.inlayHints.lifetimeElisionHints": {
+          "type": "string",
+          "enum": [
+            "never",
+            "always",
+            "skip_trivial"
+          ],
+          "default": "skip_trivial",
+          "scope": "window",
+          "description": "内嵌提示：生命周期省略提示策略 / Controls rust-analyzer lifetime elision inlay hints."
+        },
+        "awacode.rust.clippy.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "--all-targets"
+          ],
+          "scope": "resource",
+          "description": "传递给 cargo clippy 的附加参数 / Additional CLI arguments passed to `cargo clippy`."
+        },
+        "awacode.rust.rustfmt.edition": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "2021",
+            "2024"
+          ],
+          "default": "auto",
+          "scope": "resource",
+          "description": "rustfmt 格式化使用的 Rust Edition（auto 自动从 Cargo.toml 读取） / Rust edition passed to `rustfmt` (`auto`, `2021`, or `2024`)."
+        },
+        "awacode.rust.test.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "--",
+            "--nocapture"
+          ],
+          "scope": "resource",
+          "description": "传递给 cargo test 的默认附加参数 / Default extra arguments passed to `cargo test`."
+        },
+        "awacode.rust.build.release": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "cargo build 默认使用 --release 模式 / Build in `--release` profile by default."
+        },
+        "awacode.rust.derive.defaultTraits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "Debug",
+            "Clone",
+            "PartialEq",
+            "Eq"
+          ],
+          "scope": "resource",
+          "description": "Derive Common Traits 默认生成的 Trait 列表 / Default trait list inserted or merged by `awacode.rust.deriveCommon`."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "awa-rustc",
+        "owner": "awa-rust",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^(error|warning)(?:\\[([A-Z]\\d+)\\])?:\\s*(.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s*-->\\s*(.+?):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "awa-cargo",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "check",
+              "build",
+              "test",
+              "clippy",
+              "fmt",
+              "run",
+              "doc",
+              "clean"
+            ],
+            "description": "Cargo subcommand to execute."
+          },
+          "package": {
+            "type": "string",
+            "description": "Optional workspace member package (`-p <pkg>`)."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional Cargo features to enable."
+          },
+          "release": {
+            "type": "boolean",
+            "description": "Run Cargo with `--release`."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional CLI arguments passed to Cargo."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory."
+          }
+        }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "awa-lldb",
+        "label": "Rust Debugger (LLDB / CodeLLDB)",
+        "languages": [
+          "rust"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to compiled Rust executable or test binary."
+              },
+              "cargo": {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Cargo build arguments used to produce the debug binary."
+                  },
+                  "filter": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "bin",
+                          "lib",
+                          "test",
+                          "example",
+                          "bench"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "description": "Cargo build specification for zero-config Rust debugging."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Command-line arguments passed to the debugged binary."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Working directory for the debugged Rust process."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Environment variables for the debuggee."
+              },
+              "sourceLanguages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [
+                  "rust"
+                ],
+                "description": "Source languages enabled in LLDB expression evaluator."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Break immediately upon entry."
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "pid": {
+                "type": "number",
+                "description": "Local process ID to attach LLDB to."
+              },
+              "program": {
+                "type": "string",
+                "description": "Optional executable path or name to match when attaching."
+              },
+              "sourceLanguages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [
+                  "rust"
+                ]
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "Rust: Debug Binary (LLDB)",
+            "type": "awa-lldb",
+            "request": "launch",
+            "cargo": {
+              "args": [
+                "build",
+                "--bin=${workspaceFolderBasename}",
+                "--package=${workspaceFolderBasename}"
+              ],
+              "filter": {
+                "name": "${workspaceFolderBasename}",
+                "kind": "bin"
+              }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "sourceLanguages": [
+              "rust"
+            ]
+          },
+          {
+            "name": "Rust: Debug Unit Tests (LLDB)",
+            "type": "awa-lldb",
+            "request": "launch",
+            "cargo": {
+              "args": [
+                "test",
+                "--no-run",
+                "--lib",
+                "--package=${workspaceFolderBasename}"
+              ],
+              "filter": {
+                "name": "${workspaceFolderBasename}",
+                "kind": "lib"
+              }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "sourceLanguages": [
+              "rust"
+            ]
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "AwA Rust: Debug Cargo Binary (LLDB)",
+            "description": "Build with Cargo and debug the Rust binary target using LLDB",
+            "body": {
+              "name": "${1:Rust: Debug Binary}",
+              "type": "awa-lldb",
+              "request": "launch",
+              "cargo": {
+                "args": [
+                  "build",
+                  "--bin=${2:${workspaceFolderBasename}}",
+                  "--package=${2:${workspaceFolderBasename}}"
+                ],
+                "filter": {
+                  "name": "${2:${workspaceFolderBasename}}",
+                  "kind": "bin"
+                }
+              },
+              "args": [],
+              "cwd": "${workspaceFolder}",
+              "sourceLanguages": [
+                "rust"
+              ]
+            }
+          },
+          {
+            "label": "AwA Rust: Debug Unit Tests (LLDB)",
+            "description": "Compile and debug Rust unit tests with LLDB",
+            "body": {
+              "name": "${1:Rust: Debug Unit Tests}",
+              "type": "awa-lldb",
+              "request": "launch",
+              "cargo": {
+                "args": [
+                  "test",
+                  "--no-run",
+                  "--lib"
+                ],
+                "filter": {
+                  "kind": "lib"
+                }
+              },
+              "args": [
+                "${2:--nocapture}"
+              ],
+              "cwd": "${workspaceFolder}",
+              "sourceLanguages": [
+                "rust"
+              ]
+            }
+          },
+          {
+            "label": "AwA Rust: Launch Prebuilt Target Binary (LLDB)",
+            "description": "Debug a specific binary under target/debug/",
+            "body": {
+              "name": "${1:Rust: Launch Target Binary}",
+              "type": "awa-lldb",
+              "request": "launch",
+              "program": "${workspaceFolder}/target/debug/${2:app}",
+              "args": [],
+              "cwd": "${workspaceFolder}",
+              "sourceLanguages": [
+                "rust"
+              ]
+            }
+          },
+          {
+            "label": "AwA Rust: Attach to Process (LLDB)",
+            "description": "Attach LLDB to a running local Rust process",
+            "body": {
+              "name": "${1:Rust: Attach Process}",
+              "type": "awa-lldb",
+              "request": "attach",
+              "pid": 0,
+              "sourceLanguages": [
+                "rust"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "awacode": {
+      "languageServers": {
+        "rust-analyzer": {
+          "displayName": "Rust Language Server (rust-analyzer)",
+          "languages": [
+            "rust"
+          ],
+          "command": "rust-analyzer",
+          "executableHint": "rust-analyzer",
+          "args": [],
+          "rootMarkers": [
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-project.json",
+            "rust-toolchain.toml"
+          ],
+          "recommendedEnv": [
+            "CARGO_HOME",
+            "RUSTUP_HOME",
+            "RUSTFLAGS",
+            "PATH"
+          ],
+          "priority": 100
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "awacode.rust.check",
+        "title": "Rust: Cargo Check (cargo check)",
+        "shortTitle": "类型检查 (cargo check)",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.build",
+        "title": "Rust: Cargo Build (cargo build)",
+        "shortTitle": "构建项目 (cargo build)",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.testAll",
+        "title": "Rust: Cargo Test All (cargo test)",
+        "shortTitle": "运行全部测试",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.testAtCursor",
+        "title": "Rust: Run Test at Cursor (运行光标处 #[test])",
+        "shortTitle": "运行光标处测试",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.clippy",
+        "title": "Rust: Cargo Clippy Lint (cargo clippy)",
+        "shortTitle": "运行 Clippy 检查",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.fmt",
+        "title": "Rust: Format File / Crate (rustfmt)",
+        "shortTitle": "格式化 (rustfmt)",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.run",
+        "title": "Rust: Cargo Run (cargo run)",
+        "shortTitle": "运行程序 (cargo run)",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.inspectCrate",
+        "title": "Rust: Inspect Cargo.toml Crate & Workspace (查看 Crate 依赖与配置)",
+        "shortTitle": "查看 Cargo.toml",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.deriveCommon",
+        "title": "Rust: Derive Common Traits (#[derive(Debug, Clone, PartialEq, Eq)])",
+        "shortTitle": "生成常用 #[derive]",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.expandMacroHint",
+        "title": "Rust: Expand Macro Hint (查看宏展开提示与 cargo expand 命令)",
+        "shortTitle": "宏展开提示",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.generateLaunchJson",
+        "title": "Rust: Generate LLDB launch.json (生成调试配置)",
+        "shortTitle": "生成 LLDB launch.json",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.doctor",
+        "title": "Rust: Run Rust Doctor (rustc / cargo / rust-analyzer / clippy 诊断)",
+        "shortTitle": "Rust Doctor",
+        "category": "Rust"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "awacode.rust.toolsSubmenu",
+        "label": "Rust / Cargo 工具"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "submenu": "awacode.rust.toolsSubmenu",
+          "when": "editorLangId == rust || editorLangId == toml",
+          "group": "1_modification@10"
+        }
+      ],
+      "awacode.rust.toolsSubmenu": [
+        {
+          "command": "awacode.rust.testAtCursor",
+          "group": "1_test@1"
+        },
+        {
+          "command": "awacode.rust.testAll",
+          "group": "1_test@2"
+        },
+        {
+          "command": "awacode.rust.deriveCommon",
+          "group": "2_refactor@1"
+        },
+        {
+          "command": "awacode.rust.expandMacroHint",
+          "group": "2_refactor@2"
+        },
+        {
+          "command": "awacode.rust.fmt",
+          "group": "2_refactor@3"
+        },
+        {
+          "command": "awacode.rust.check",
+          "group": "3_cargo@1"
+        },
+        {
+          "command": "awacode.rust.clippy",
+          "group": "3_cargo@2"
+        },
+        {
+          "command": "awacode.rust.build",
+          "group": "3_cargo@3"
+        },
+        {
+          "command": "awacode.rust.run",
+          "group": "3_cargo@4"
+        },
+        {
+          "command": "awacode.rust.inspectCrate",
+          "group": "4_crate@1"
+        },
+        {
+          "command": "awacode.rust.doctor",
+          "group": "5_diag@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "awacode.rust.testAtCursor",
+          "when": "editorLangId == rust"
+        },
+        {
+          "command": "awacode.rust.deriveCommon",
+          "when": "editorLangId == rust"
+        },
+        {
+          "command": "awacode.rust.expandMacroHint",
+          "when": "editorLangId == rust"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "awacode.rust.deriveCommon",
+        "key": "shift+alt+d",
+        "when": "editorTextFocus && editorLangId == rust"
+      },
+      {
+        "command": "awacode.rust.testAtCursor",
+        "key": "ctrl+shift+alt+r",
+        "mac": "cmd+shift+alt+r",
+        "when": "editorTextFocus && editorLangId == rust"
+      },
+      {
+        "command": "awacode.rust.testAll",
+        "key": "ctrl+shift+alt+t",
+        "mac": "cmd+shift+alt+t",
+        "when": "editorLangId == rust || editorLangId == toml"
+      }
+    ]
+  }
+}

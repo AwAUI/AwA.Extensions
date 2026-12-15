@@ -1,0 +1,17 @@
+{
+  "name": "awa-extensions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Official AwA.Code & VS Code compatible extensions monorepo (zero-dependency Node 24 build & deterministic OPC VSIX packager).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs",
+    "pack": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs && NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build",
+    "verify:vsix": "NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs verify",
+    "test": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs && NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build && NODE_NO_WARNINGS=1 node --test extensions/*/test/*.test.mjs"
+  }
+}

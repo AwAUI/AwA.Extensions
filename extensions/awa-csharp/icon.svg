@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="AwA C#">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5B21B6"/>
+      <stop offset="55%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bg)"/>
+  <rect x="6" y="6" width="116" height="58" rx="26" fill="url(#glow)"/>
+  <path d="M58.5 39C44.5 39 34 49.6 34 64C34 78.4 44.5 89 58.5 89C66.4 89 72.8 85.8 77.2 80.2L69.4 73.8C66.6 77.3 63 79.1 58.7 79.1C50.4 79.1 44.7 72.9 44.7 64C44.7 55.1 50.4 48.9 58.7 48.9C63 48.9 66.5 50.7 69.2 54.1L77 47.6C72.7 42.1 66.3 39 58.5 39Z" fill="#FFFFFF"/>
+  <path d="M84 48H91L89.6 58H96.5L97.9 48H104.9L103.5 58H109V64H102.7L101.6 71.5H107.8V77.5H100.8L99.4 87H92.4L93.8 77.5H86.9L85.5 87H78.5L79.9 77.5H74.5V71.5H80.7L81.8 64H75.7V58H82.6L84 48ZM87.7 71.5H94.6L95.7 64H88.8L87.7 71.5Z" fill="#E0E7FF"/>
+  <text x="64" y="109" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#EDE9FE">AWA .NET</text>
+</svg>

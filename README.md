@@ -1,0 +1,142 @@
+# AwA.Extensions
+
+Official extensions monorepo for **AwA.Code** (MIT Code OSS 1.150.0 Extension Host) and **Visual Studio Code**.
+
+**AwA.Extensions** 是 **AwA.Code** 与 **VS Code** 兼容的官方扩展集合仓库。所有扩展均采用 100% 开源 MIT 协议、标准 OPC `.vsix` 封装、零外部运行时依赖、确定性 SHA-256 构建，可直接安装至 AwA.Code 或 VS Code，也可发布至 Open VSX Registry。
+
+---
+
+## Repository Layout / 仓库结构
+
+```text
+AwA.Extensions/
+├── package.json                  # Monorepo scripts (build / pack / verify:vsix / test)
+├── LICENSE                       # MIT License
+├── README.md                     # Bilingual documentation
+├── tools/
+│   ├── build-extensions.mjs      # Zero-dep Node 24 TypeScript strip + CJS bundler
+│   └── pack-vsix.mjs             # Deterministic OPC .vsix packager & catalog generator
+├── registry/
+│   └── catalog.json              # Local official extension catalog (auto-updated on pack)
+├── artifacts/
+│   ├── awacode.csharp-0.3.0.vsix          # Flagship C# v0.3.0 packaged VSIX archive
+│   ├── awacode.csharp-0.3.0.vsix.sha256   # Deterministic SHA-256 checksum
+│   ├── awacode.csharp-0.2.0.vsix          # Preserved C# v0.2.0 release archive
+│   ├── awacode.go-0.1.0.vsix              # Go (gopls & Delve) v0.1.0 packaged VSIX archive
+│   ├── awacode.go-0.1.0.vsix.sha256       # Deterministic SHA-256 checksum
+│   ├── awacode.python-0.1.0.vsix          # Python & Pytest v0.1.0 packaged VSIX archive
+│   ├── awacode.python-0.1.0.vsix.sha256   # Deterministic SHA-256 checksum
+│   ├── awacode.rust-0.1.0.vsix            # Rust (rust-analyzer & Cargo) v0.1.0 packaged VSIX archive
+│   ├── awacode.rust-0.1.0.vsix.sha256     # Deterministic SHA-256 checksum
+│   ├── awacode.typescript-0.1.0.vsix      # TypeScript & JS v0.1.0 packaged VSIX archive
+│   └── awacode.typescript-0.1.0.vsix.sha256
+└── extensions/
+    ├── awa-csharp/                        # Flagship C# & .NET extension (awacode.csharp v0.3.0)
+    ├── awa-go/                            # Go, gopls, Delve & Go Modules (awacode.go v0.1.0)
+    ├── awa-python/                        # Python 3.12+, Pyright, Pytest & debugpy (awacode.python v0.1.0)
+    ├── awa-rust/                          # Rust 2021/2024, rust-analyzer, Cargo & LLDB (awacode.rust v0.1.0)
+    └── awa-typescript/                    # TypeScript 5.x, JS, TSX/JSX & Node (awacode.typescript v0.1.0)
+```
+
+---
+
+## Companion Extensions / 伴生语言扩展
+
+### `awacode.go` v0.1.0 — AwA Go (`gopls` & Delve)
+
+| Capability / 能力模块 | Details / 说明 |
+| --- | --- |
+| **LSP, Grammars & Snippets** | `gopls serve` LSP preset (`go`, `gomod`), Go (`source.go`), `go.mod`/`go.work` (`go.mod`) & `go.sum` language definitions, TextMate grammars with compiler directives & struct-tag highlighting, plus 30 idiomatic Go snippets (`func`, `meth`, `iferr`, `errw`, `struct`, `iface`, `test`, `tbench`, `ttable`, `goroutine`, `select`, `defer`, `http`, `main`, `ctx`, etc.) |
+| **`go.mod` / `go.work` & AST-Lite** | Pure TypeScript `go.mod`/`go.work` parser (`module`, `go`, `toolchain`, direct/indirect `require`, `replace`, `exclude`, `retract`), `Add Struct Tags` (`json:"snake_case"` with comment & existing-tag preservation), and enclosing `TestXxx`/`t.Run`/`BenchmarkXxx`/`FuzzXxx` lookup for `testAtCursor` |
+| **12 Toolchain Commands & `awa-delve`** | `testAll`, `testPackage`, `testAtCursor`, `build`, `run`, `vet`, `modTidy`, `formatFile` (`gofmt`), `addStructTags`, `inspectModule`, `generateLaunchJson` (`awa-delve` / `dlv`), `doctor`, plus editor context submenu `Go 工具与测试` and `awa-go` task definition |
+| **Live Status Bar & Go Doctor** | Live Go module/version & Doctor status bar + read-only `Go Doctor` detecting `go`, `gofmt`, `gopls`, `dlv`, `staticcheck`, and `golangci-lint` |
+
+### `awacode.rust` v0.1.0 — AwA Rust (`rust-analyzer` & Cargo)
+
+| Capability / 能力模块 | Details / 说明 |
+| --- | --- |
+| **LSP, Grammars & Lifetime-Safe Config** | `rust-analyzer` LSP preset (`rust`), Rust 2021/2024 (`source.rust`: lifetimes `'a`, attributes `#[...]`, raw strings `r#"..."#`, macros `println!`, `async`/`await`, `impl`, `trait`, `match`, `gen`) & TOML (`source.toml`) grammars, lifetime-safe `language-configuration.json` (no stray single-quote auto-close), plus 30 idiomatic Rust snippets |
+| **`Cargo.toml` & Rust AST-Lite** | Pure TypeScript `Cargo.toml` workspace/crate parser (`[package]`, `[workspace]` members, `[dependencies]`, `[dev-dependencies]`, `[features]`, editions), `Derive Common Traits` (`#[derive(Debug, Clone, PartialEq, Eq)]` insert & deduplicating merge), enclosing `#[test]`/`#[tokio::test]` + `mod tests` lookup for `testAtCursor`, and `Expand Macro Hint` |
+| **12 Cargo Commands & `awa-lldb`** | `check`, `build`, `testAll`, `testAtCursor`, `clippy`, `fmt` (`rustfmt`), `run`, `inspectCrate`, `deriveCommon`, `expandMacroHint`, `generateLaunchJson` (`awa-lldb`), `doctor`, plus editor context submenu `Rust / Cargo 工具` and `awa-cargo` task definition |
+| **Live Status Bar & Rust Doctor** | Live crate/edition & Doctor status bar + read-only `Rust Doctor` detecting `rustc`, `cargo`, `rust-analyzer`, `rustfmt`, `cargo-clippy`, and `lldb`/`codelldb` |
+
+### `awacode.typescript` v0.1.0 — AwA TypeScript & JavaScript
+
+| Capability / 能力模块 | Details / 说明 |
+| --- | --- |
+| **LSP & Grammars** | `typescript-language-server --stdio` preset (`typescript`, `typescriptreact`, `javascript`, `javascriptreact`), TS 5.x (`satisfies`, `using`, `<const T>`, decorators, JSX/TSX, `#fields`) & JS TextMate grammars + 30 TS/React/Node/Vitest snippets |
+| **NPM Scripts Explorer (`NPM 脚本`)** | Workspace `package.json` & JSONC `tsconfig.json` parser, lockfile package-manager auto-detection (`pnpm`/`yarn`/`bun`/`npm`), Explorer TreeView with click-to-run scripts & refresh |
+| **AST-Lite Refactorings & Test Discovery** | `Organize Imports` (dedup/merge/group), `Convert to Arrow Function`, `Toggle Async/Await`, `Scaffold tsconfig.json`, `tsc --noEmit` typecheck, and Vitest/Jest/Node `describe`/`it`/`test` discovery with exact line numbers |
+| **Live Status Bar & Doctor** | Live `TS <version> (<pm>)` & `TS Doctor` status bar items + read-only `TypeScript Doctor` detecting `node`, `npm`/`pnpm`/`yarn`/`bun`, `tsc`, and `typescript-language-server` |
+
+### `awacode.python` v0.1.0 — AwA Python & Pytest
+
+| Capability / 能力模块 | Details / 说明 |
+| --- | --- |
+| **LSP, Grammar & Snippets** | `pyright-langserver --stdio` preset, Python 3.12+ grammar (`match`/`case`, `type` statements, `[T]` generics, f-strings, async/await, decorators) + 30 Python/dataclass/asyncio/FastAPI/pytest snippets |
+| **Environments & Dependencies (`Python 环境与依赖`)** | Auto-detects `.venv`/`venv`/`env`/`conda`/`pyenv`/`uv`/system `python3`, persists active interpreter in `workspaceState`, parses `pyproject.toml` & `requirements*.txt`, live Status Bar (`Python 3.x (.venv)`) |
+| **Test Explorer (`Python 测试资源管理器`) & `awa-debugpy`** | Activity Bar container (`Python 测试`, beaker icon) discovering `def test_*`, `async def test_*`, `class Test*`, `unittest.TestCase`, and `@pytest.mark.parametrize` + zero-config `awa-debugpy` `DebugConfigurationProvider` |
+| **Refactorings & Python Doctor** | PEP 8/isort Import Organizer (`__future__`/stdlib/third-party/local), Type Annotation Stub generator, `pyproject.toml` generator, and read-only `Python Doctor` checking `python3`, active venv, `pyright-langserver`, `debugpy`, `pytest`, `ruff`, `black` |
+
+---
+
+## Flagship Extension: `awacode.csharp` v0.3.0 (Full C# Dev Kit Parity — 100% MIT)
+
+| Capability / 能力模块 | Details / 说明 |
+| --- | --- |
+| **.NET Scaffolding Wizard & `.editorconfig`** | `dotnet new list` project wizard (`console`, `classlib`, `webapi`, `mvc`, `blazor`, `xunit`, `nunit`, `mstest`, `worker` + auto `sln add`), New Solution (`.slnx`/`.sln`), Add/Remove Project from Solution, and Roslyn-standard `.editorconfig` generator |
+| **Solution Explorer (`C# 项目详细信息`)** | Full `TreeDataProvider` in Explorer matching C# Dev Kit 1:1 with `awaCSharpProject` context actions (`构建此项目`, `重新生成`, `清理`, `运行此项目`, `设为启动项目`, `打开 .csproj`, `添加 NuGet 包`, `添加项目引用`, `管理启动配置文件`), `project.assets.json` dependency/analyzer graph & `launchSettings.json` |
+| **Test Explorer, TRX Runner, Stack-Frame Jump & CodeLens** | Multi-framework discovery (**xUnit**, **NUnit**, **MSTest**), Project -> Namespace -> Class -> Method -> Failed Stack Frames tree, `awacode.csharp.test.openStackFrame` (`vscode.open` direct `file:line` jump), isolated TRX runner, and inline **`▶ 运行测试` / `🐞 调试测试` CodeLens** |
+| **Roslyn Inlay Hints & Live `netcoredbg` Doctor** | Full `awacode.csharp.inlayHints.*` configuration (6 Roslyn settings) + `C# Doctor` auto-detecting `~/.awacode/tools/netcoredbg/netcoredbg` & `PATH` with live `netcoredbg --version` reporting |
+| **NuGet v3 Search & CPM Package Manager** | Built-in Node `fetch` NuGet v3 live search (`createQuickPick`), version picker, outdated package scanner with one-click upgrade, `nuget.config` parsing, and full **Central Package Management (`Directory.Packages.props`)** aware add/update/remove |
+| **Live 3-Piece Status Bar** | Matches C# Dev Kit 1:1: **`Debug Any CPU`** · **`解决方案: <file> (项目: N)`** · **`C# Doctor ⊗ E ⚠ W`** — reactively updated on solution/config/build/doctor changes |
+| **Zero-Config F5 Debug & Hot Reload** | `DebugConfigurationProvider` for `awa-coreclr` (`netcoredbg`), startup project & `launchSettings.json` env/args merge, **`dotnet watch run --non-interactive`** Hot Reload, and open-source tooling guide |
+| **Languages, Grammars & Snippets** | 5 languages & TextMate grammars: **C# 1..15** (`union`, `closed`, `extension`, `field`, raw strings `"""`, `[with(...)]`), **MSBuild** (`.csproj`/`.slnx`/`.props`), **Solution** (`.sln`), **Razor/Blazor** (`.razor`/`.cshtml`), **AwAUI Markup** (`.awaui`) + **53 snippets** |
+| **8 AST-Lite Refactorings & Scaffolding** | Organize Usings, Convert Namespace Style, Generate Constructor (`ThrowIfNull`), Generate XML Doc, Extract Interface, Implement Interface, Add Missing Using (100+ BCL + workspace symbols), Toggle Async/Sync, 10 C# item templates & `dotnet new` |
+| **Cross-Host Compatibility** | Gracefully guards optional UI/TreeView/StatusBar/CodeLens/Debug RPCs — zero crashes on minimal hosts while lighting up full Dev Kit UI on VS Code and AwA.Code Wave 12A+ |
+
+---
+
+## Build, Pack & Test / 构建、打包与测试
+
+Requires **Node.js >= 22.18 / 24** (zero external npm install needed).
+
+```bash
+# 1. Compile TypeScript sources into standalone CommonJS dist/extension.js
+npm run build
+
+# 2. Build + package deterministic OPC .vsix into artifacts/ and update registry/catalog.json
+npm run pack
+
+# 3. Verify on-disk .vsix matches deterministic rebuild & .sha256
+npm run verify:vsix
+
+# 4. Run full build + pack + automated test suite across all 5 extensions
+npm test
+```
+
+---
+
+## Installing `.vsix` / 安装扩展
+
+### Install in AwA.Code / 在 AwA.Code 中安装
+1. Run `npm run pack` to generate `.vsix` packages in `artifacts/`.
+2. In AwA.Code, open Extensions (`Install from VSIX...`) and choose any package from `artifacts/` (e.g. `awacode.csharp-0.3.0.vsix`, `awacode.go-0.1.0.vsix`, `awacode.rust-0.1.0.vsix`, `awacode.python-0.1.0.vsix`, `awacode.typescript-0.1.0.vsix`).
+
+### Install in Visual Studio Code / 在 VS Code 中安装
+```bash
+code --install-extension artifacts/awacode.go-0.1.0.vsix
+code --install-extension artifacts/awacode.rust-0.1.0.vsix
+```
+
+### Publishing to Open VSX / 发布到 Open VSX
+```bash
+npx ovsx publish artifacts/awacode.go-0.1.0.vsix -p "$OVSX_PAT"
+npx ovsx publish artifacts/awacode.rust-0.1.0.vsix -p "$OVSX_PAT"
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Visual Studio Solution",
+  "scopeName": "source.sln",
+  "fileTypes": [
+    "sln"
+  ],
+  "patterns": [
+    {
+      "name": "comment.line.number-sign.sln",
+      "match": "^\\s*#.*$"
+    },
+    {
+      "name": "keyword.other.header.sln",
+      "match": "^Microsoft Visual Studio Solution File, Format Version .*$"
+    },
+    {
+      "name": "keyword.control.block.sln",
+      "match": "\\b(Project|EndProject|ProjectSection|EndProjectSection|Global|EndGlobal|GlobalSection|EndGlobalSection|preSolution|postSolution|preProject|postProject)\\b"
+    },
+    {
+      "name": "constant.other.guid.sln",
+      "match": "\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}"
+    },
+    {
+      "name": "string.quoted.double.sln",
+      "match": "\"[^\"]*\""
+    },
+    {
+      "name": "entity.name.section.sln",
+      "match": "\\b(SolutionConfigurationPlatforms|ProjectConfigurationPlatforms|NestedProjects|SolutionProperties|ExtensibilityGlobals)\\b"
+    },
+    {
+      "name": "keyword.operator.assignment.sln",
+      "match": "="
+    }
+  ]
+}

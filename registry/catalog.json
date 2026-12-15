@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "name": "AwA.Extensions Official Catalog",
+  "repository": "AwA.Extensions",
+  "extensions": [
+    {
+      "id": "awacode.csharp",
+      "publisher": "awacode",
+      "name": "csharp",
+      "version": "0.3.0",
+      "displayName": "AwA C# (.NET & Roslyn — Dev Kit Edition)",
+      "description": "100% open-source MIT C# Dev Kit parity for AwA.Code and VS Code: .NET Project & Solution Scaffolding Wizard, standard .editorconfig generator, Solution Explorer TreeView with project.assets.json dependency/analyzer graph & per-project actions, Test Explorer & TRX runner with stack-frame jump + CodeLens (xUnit/NUnit/MSTest), NuGet v3 search & CPM manager, zero-config F5 netcoredbg & launchSettings.json, Hot Reload, full Roslyn Inlay Hints settings, 3-piece live Status Bar, C# 1..15/Razor/AwAUI grammars, 53 snippets, and 8 AST-lite refactorings.",
+      "categories": [
+        "Programming Languages",
+        "Testing",
+        "Linters",
+        "Debuggers",
+        "Snippets",
+        "Formatters",
+        "Other"
+      ],
+      "vsixRelativePath": "artifacts/awacode.csharp-0.3.0.vsix",
+      "sha256": "f57e913a77a18e6f609b0259e372338de44d93231b1723aada3dfb7e5a878968",
+      "byteLength": 111803,
+      "engines": {
+        "vscode": "^1.85.0"
+      },
+      "languages": [
+        "csharp",
+        "msbuild",
+        "sln",
+        "razor",
+        "awaui"
+      ],
+      "capabilities": [
+        "languages",
+        "grammars",
+        "snippets",
+        "commands",
+        "keybindings",
+        "menus",
+        "configuration",
+        "problemMatchers",
+        "tasks",
+        "debuggers",
+        "views",
+        "viewsContainers",
+        "languageServers",
+        "extensionHostRuntime"
+      ],
+      "commandCount": 50,
+      "settingCount": 28
+    },
+    {
+      "id": "awacode.go",
+      "publisher": "awacode",
+      "name": "go",
+      "version": "0.1.0",
+      "displayName": "AwA Go (gopls & Delve)",
+      "description": "100% open-source MIT Go, gopls, Delve (dlv) & Go Modules companion extension for AwA.Code and VS Code: gopls serve LSP preset, go.mod/go.work parser, Go AST-lite Add Struct Tags (json snake_case) & cursor Test/Benchmark/Fuzz runner, go test/build/run/vet/mod tidy/gofmt commands, awa-delve debugger schema & launch.json generator, Go & go.mod TextMate grammars, 30 idiomatic Go snippets, and read-only Go Doctor.",
+      "categories": [
+        "Programming Languages",
+        "Testing",
+        "Linters",
+        "Debuggers",
+        "Snippets",
+        "Formatters",
+        "Other"
+      ],
+      "vsixRelativePath": "artifacts/awacode.go-0.1.0.vsix",
+      "sha256": "b84f5f7493010a75e6e8c39b257a520f8fd33793c306e5ce24b48b3d3e3b33cf",
+      "byteLength": 33298,
+      "engines": {
+        "vscode": "^1.85.0"
+      },
+      "languages": [
+        "go",
+        "gomod",
+        "gosum"
+      ],
+      "capabilities": [
+        "languages",
+        "grammars",
+        "snippets",
+        "commands",
+        "keybindings",
+        "menus",
+        "configuration",
+        "problemMatchers",
+        "tasks",
+        "debuggers",
+        "languageServers",
+        "extensionHostRuntime"
+      ],
+      "commandCount": 12,
+      "settingCount": 14
+    },
+    {
+      "id": "awacode.python",
+      "publisher": "awacode",
+      "name": "python",
+      "version": "0.1.0",
+      "displayName": "AwA Python & Pytest",
+      "description": "100% open-source MIT Python 3.12+, Pyright, Pytest & debugpy companion extension for AwA.Code and VS Code: pyright-langserver preset, Virtual Environment & Interpreter Detector (.venv/venv/conda/pyenv/uv/system) with workspaceState persistence and live Status Bar, Environments & Dependencies Explorer TreeView, Pytest/Unittest Test Explorer TreeView with parametrize discovery, awa-debugpy DebugConfigurationProvider, PEP 8/isort Import Organizer, Type Annotation Stub generator, pyproject.toml scaffolding, Python 3.12+ grammar, 30 snippets, and Python Doctor.",
+      "categories": [
+        "Programming Languages",
+        "Testing",
+        "Linters",
+        "Debuggers",
+        "Snippets",
+        "Formatters",
+        "Other"
+      ],
+      "vsixRelativePath": "artifacts/awacode.python-0.1.0.vsix",
+      "sha256": "158b47280201c0bcb88dbb0621528e99685e31d325d0a72e893664d7fb6176ae",
+      "byteLength": 43121,
+      "engines": {
+        "vscode": "^1.85.0"
+      },
+      "languages": [
+        "python"
+      ],
+      "capabilities": [
+        "languages",
+        "grammars",
+        "snippets",
+        "commands",
+        "keybindings",
+        "menus",
+        "configuration",
+        "problemMatchers",
+        "tasks",
+        "debuggers",
+        "views",
+        "viewsContainers",
+        "languageServers",
+        "extensionHostRuntime"
+      ],
+      "commandCount": 15,
+      "settingCount": 14
+    },
+    {
+      "id": "awacode.rust",
+      "publisher": "awacode",
+      "name": "rust",
+      "version": "0.1.0",
+      "displayName": "AwA Rust (rust-analyzer & Cargo)",
+      "description": "100% open-source MIT Rust 2021/2024, rust-analyzer, Cargo, Clippy, rustfmt & LLDB companion extension for AwA.Code and VS Code: rust-analyzer LSP preset, Cargo.toml workspace/crate parser, Rust AST-lite #[derive(...)] inserter/merger & cursor #[test]/#[tokio::test] runner, macro expansion hint, cargo check/build/test/clippy/fmt/run commands, awa-lldb debugger schema & launch.json generator, lifetime-safe language config, Rust 2021/2024 & TOML TextMate grammars, 30 idiomatic Rust snippets, and read-only Rust Doctor.",
+      "categories": [
+        "Programming Languages",
+        "Testing",
+        "Linters",
+        "Debuggers",
+        "Snippets",
+        "Formatters",
+        "Other"
+      ],
+      "vsixRelativePath": "artifacts/awacode.rust-0.1.0.vsix",
+      "sha256": "a4ef4608fe857f64a3daf5e66d11c4f512019ad4a92bc1ec2954c981b13445e8",
+      "byteLength": 34254,
+      "engines": {
+        "vscode": "^1.85.0"
+      },
+      "languages": [
+        "rust",
+        "toml"
+      ],
+      "capabilities": [
+        "languages",
+        "grammars",
+        "snippets",
+        "commands",
+        "keybindings",
+        "menus",
+        "configuration",
+        "problemMatchers",
+        "tasks",
+        "debuggers",
+        "languageServers",
+        "extensionHostRuntime"
+      ],
+      "commandCount": 12,
+      "settingCount": 14
+    },
+    {
+      "id": "awacode.typescript",
+      "publisher": "awacode",
+      "name": "typescript",
+      "version": "0.1.0",
+      "displayName": "AwA TypeScript & JavaScript",
+      "description": "100% open-source MIT TypeScript 5.x, JavaScript, TSX/JSX & Node companion extension for AwA.Code and VS Code: typescript-language-server preset, NPM Scripts Explorer TreeView with lockfile package-manager detection (npm/pnpm/yarn/bun), pure TS/JS AST-lite refactorings (Organize Imports, Convert to Arrow Function, Toggle Async/Await), Vitest/Jest/Node test discovery & runner, tsc --noEmit typecheck, tsconfig scaffolding, live Status Bar, TS 5.x & JS TextMate grammars, 30 snippets, and TypeScript Doctor.",
+      "categories": [
+        "Programming Languages",
+        "Testing",
+        "Linters",
+        "Snippets",
+        "Formatters",
+        "Other"
+      ],
+      "vsixRelativePath": "artifacts/awacode.typescript-0.1.0.vsix",
+      "sha256": "b643dfb7f3dffe4a6a7641f2a969b8076c17a2ce9cc9d75374fc429285dc82be",
+      "byteLength": 39837,
+      "engines": {
+        "vscode": "^1.85.0"
+      },
+      "languages": [
+        "typescript",
+        "typescriptreact",
+        "javascript",
+        "javascriptreact"
+      ],
+      "capabilities": [
+        "languages",
+        "grammars",
+        "snippets",
+        "commands",
+        "keybindings",
+        "menus",
+        "configuration",
+        "problemMatchers",
+        "tasks",
+        "views",
+        "languageServers",
+        "extensionHostRuntime"
+      ],
+      "commandCount": 15,
+      "settingCount": 14
+    }
+  ]
+}

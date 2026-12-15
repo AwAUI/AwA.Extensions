@@ -1,0 +1,435 @@
+#!/usr/bin/env node
+// Deterministic, zero-dependency standard OPC .vsix packager, SHA-256 verifier,
+// and official registry/catalog.json builder for AwA.Extensions.
+// Strictly complies with both VS Code OPC .vsix format and AwA.Code VsixPackageInspector security checks.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join, posix, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deflateRawSync } from 'node:zlib';
+
+const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const extensionsRoot = join(repoRoot, 'extensions');
+const artifactsDir = join(repoRoot, 'artifacts');
+const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+
+const EXCLUDED_TOP_LEVEL = new Set([
+	'src',
+	'test',
+	'tests',
+	'node_modules',
+	'.git',
+	'.vscode',
+	'.DS_Store',
+	'tsconfig.json',
+]);
+
+const CONTENT_TYPES = {
+	cjs: 'application/javascript',
+	'code-snippets': 'application/json',
+	css: 'text/css',
+	html: 'text/html',
+	js: 'application/javascript',
+	json: 'application/json',
+	md: 'text/markdown',
+	mjs: 'application/javascript',
+	png: 'image/png',
+	svg: 'image/svg+xml',
+	tmLanguage: 'application/xml',
+	txt: 'text/plain',
+	vsixmanifest: 'text/xml',
+	xml: 'application/xml',
+};
+
+const crcTable = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+	let c = i;
+	for (let k = 0; k < 8; k++) {
+		c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+	}
+	crcTable[i] = c >>> 0;
+}
+
+function crc32(buf) {
+	let crc = 0xffffffff;
+	for (let i = 0; i < buf.length; i++) {
+		crc = crcTable[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+	}
+	return (crc ^ 0xffffffff) >>> 0;
+}
+
+export function sha256(buf) {
+	return createHash('sha256').update(buf).digest('hex');
+}
+
+function escapeXml(str) {
+	return String(str)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&apos;');
+}
+
+function collectExtensionFiles(extDir, currentDir = extDir, relPrefix = 'extension') {
+	const entries = [];
+	const names = readdirSync(currentDir).sort();
+	for (const name of names) {
+		if (name === '.DS_Store' || name === 'Thumbs.db' || name.endsWith('.vsix') || name.endsWith('.tmp')) {
+			continue;
+		}
+		if (currentDir === extDir && EXCLUDED_TOP_LEVEL.has(name)) {
+			continue;
+		}
+		const full = join(currentDir, name);
+		const lst = lstatSync(full);
+		if (lst.isSymbolicLink()) {
+			throw new Error(`Refusing to package symlink inside extension: ${full}`);
+		}
+		const rel = posix.join(relPrefix, name);
+		if (rel.includes('..') || rel.startsWith('/')) {
+			throw new Error(`Invalid archive entry path: ${rel}`);
+		}
+		if (lst.isDirectory()) {
+			entries.push(...collectExtensionFiles(extDir, full, rel));
+		} else if (lst.isFile()) {
+			entries.push({ path: rel, data: readFileSync(full) });
+		}
+	}
+	return entries;
+}
+
+function buildContentTypesXml(entries) {
+	const exts = new Set(['vsixmanifest']);
+	for (const entry of entries) {
+		const rawExt = extname(entry.path).replace(/^\./, '');
+		if (rawExt) exts.add(rawExt);
+	}
+	const sortedExts = [...exts].sort();
+	const lines = [
+		'<?xml version="1.0" encoding="utf-8"?>',
+		'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+	];
+	for (const ext of sortedExts) {
+		const ct = CONTENT_TYPES[ext] ?? 'application/octet-stream';
+		lines.push(`  <Default Extension="${escapeXml(ext)}" ContentType="${escapeXml(ct)}"/>`);
+	}
+	lines.push('</Types>');
+	return lines.join('\n') + '\n';
+}
+
+function buildVsixManifestXml(pkg, entryPaths) {
+	const categories = (pkg.categories ?? ['Other']).join(',');
+	const tags = (pkg.keywords ?? []).join(',');
+	const extensionKind = Array.isArray(pkg.extensionKind)
+		? pkg.extensionKind.join(',')
+		: (pkg.extensionKind ?? 'workspace');
+	const extensionDependencies = (pkg.extensionDependencies ?? []).join(',');
+	const extensionPack = (pkg.extensionPack ?? []).join(',');
+
+	const hasReadme = entryPaths.has('extension/README.md');
+	const hasLicenseTxt = entryPaths.has('extension/LICENSE.txt');
+	const hasLicensePlain = entryPaths.has('extension/LICENSE');
+	const licensePath = hasLicenseTxt ? 'extension/LICENSE.txt' : (hasLicensePlain ? 'extension/LICENSE' : null);
+	const iconRel = pkg.icon ? posix.join('extension', pkg.icon.replace(/^\.\//, '')) : null;
+	const hasIcon = iconRel !== null && entryPaths.has(iconRel);
+
+	const lines = [
+		'<?xml version="1.0" encoding="utf-8"?>',
+		'<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">',
+		'  <Metadata>',
+		`    <Identity Language="en-US" Id="${escapeXml(pkg.name)}" Version="${escapeXml(pkg.version)}" Publisher="${escapeXml(pkg.publisher)}"/>`,
+		`    <DisplayName>${escapeXml(pkg.displayName ?? pkg.name)}</DisplayName>`,
+		`    <Description xml:space="preserve">${escapeXml(pkg.description ?? '')}</Description>`,
+		`    <Categories>${escapeXml(categories)}</Categories>`,
+	];
+	if (tags) {
+		lines.push(`    <Tags>${escapeXml(tags)}</Tags>`);
+	}
+	lines.push('    <Properties>');
+	lines.push(`      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${escapeXml(pkg.engines?.vscode ?? '^1.85.0')}"/>`);
+	lines.push(`      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="${escapeXml(extensionDependencies)}"/>`);
+	lines.push(`      <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value="${escapeXml(extensionPack)}"/>`);
+	lines.push(`      <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="${escapeXml(extensionKind)}"/>`);
+	lines.push('      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>');
+	lines.push('    </Properties>');
+	if (licensePath) {
+		lines.push(`    <License>${escapeXml(licensePath)}</License>`);
+	}
+	if (hasIcon) {
+		lines.push(`    <Icon>${escapeXml(iconRel)}</Icon>`);
+	}
+	lines.push('  </Metadata>');
+	lines.push('  <Installation>');
+	lines.push('    <InstallationTarget Id="Microsoft.VisualStudio.Code"/>');
+	lines.push('  </Installation>');
+	lines.push('  <Dependencies/>');
+	lines.push('  <Assets>');
+	lines.push('    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>');
+	if (hasReadme) {
+		lines.push('    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>');
+	}
+	if (licensePath) {
+		lines.push(`    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="${escapeXml(licensePath)}" Addressable="true"/>`);
+	}
+	if (hasIcon) {
+		lines.push(`    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="${escapeXml(iconRel)}" Addressable="true"/>`);
+	}
+	lines.push('  </Assets>');
+	lines.push('</PackageManifest>');
+	return lines.join('\n') + '\n';
+}
+
+// Deterministic ZIP builder: fixed DOS timestamp 1980-01-01 00:00:00, UTF-8 names, deflate level 9,
+// POSIX regular file external attrs (0o100644), sorted lexicographically.
+export function createDeterministicZip(entries) {
+	const seen = new Set();
+	const sorted = [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	const localParts = [];
+	const centralParts = [];
+	let offset = 0;
+
+	const dosTime = 0x0000;
+	const dosDate = 0x0021; // 1980-01-01
+
+	for (const entry of sorted) {
+		const lower = entry.path.toLowerCase();
+		if (seen.has(lower)) {
+			throw new Error(`Duplicate ZIP entry detected: ${entry.path}`);
+		}
+		seen.add(lower);
+
+		const nameBuf = Buffer.from(entry.path, 'utf8');
+		const raw = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data, 'utf8');
+		const deflated = deflateRawSync(raw, { level: 9 });
+		const useDeflate = deflated.length < raw.length;
+		const method = useDeflate ? 8 : 0;
+		const compressed = useDeflate ? deflated : raw;
+		const crc = crc32(raw);
+
+		const localHeader = Buffer.alloc(30);
+		localHeader.writeUInt32LE(0x04034b50, 0);
+		localHeader.writeUInt16LE(20, 4);
+		localHeader.writeUInt16LE(0x0800, 6);
+		localHeader.writeUInt16LE(method, 8);
+		localHeader.writeUInt16LE(dosTime, 10);
+		localHeader.writeUInt16LE(dosDate, 12);
+		localHeader.writeUInt32LE(crc, 14);
+		localHeader.writeUInt32LE(compressed.length, 18);
+		localHeader.writeUInt32LE(raw.length, 22);
+		localHeader.writeUInt16LE(nameBuf.length, 26);
+		localHeader.writeUInt16LE(0, 28);
+
+		localParts.push(localHeader, nameBuf, compressed);
+
+		const centralHeader = Buffer.alloc(46);
+		centralHeader.writeUInt32LE(0x02014b50, 0);
+		centralHeader.writeUInt16LE((3 << 8) | 20, 4); // Unix, 2.0
+		centralHeader.writeUInt16LE(20, 6);
+		centralHeader.writeUInt16LE(0x0800, 8);
+		centralHeader.writeUInt16LE(method, 10);
+		centralHeader.writeUInt16LE(dosTime, 12);
+		centralHeader.writeUInt16LE(dosDate, 14);
+		centralHeader.writeUInt32LE(crc, 16);
+		centralHeader.writeUInt32LE(compressed.length, 20);
+		centralHeader.writeUInt32LE(raw.length, 24);
+		centralHeader.writeUInt16LE(nameBuf.length, 28);
+		centralHeader.writeUInt16LE(0, 30);
+		centralHeader.writeUInt16LE(0, 32);
+		centralHeader.writeUInt16LE(0, 34);
+		centralHeader.writeUInt16LE(0, 36);
+		centralHeader.writeUInt32LE((0o100644 << 16) >>> 0, 38); // regular file -rw-r--r--
+		centralHeader.writeUInt32LE(offset, 42);
+
+		centralParts.push(centralHeader, nameBuf);
+		offset += localHeader.length + nameBuf.length + compressed.length;
+	}
+
+	const centralDir = Buffer.concat(centralParts);
+	const eocd = Buffer.alloc(22);
+	eocd.writeUInt32LE(0x06054b50, 0);
+	eocd.writeUInt16LE(0, 4);
+	eocd.writeUInt16LE(0, 6);
+	eocd.writeUInt16LE(sorted.length, 8);
+	eocd.writeUInt16LE(sorted.length, 10);
+	eocd.writeUInt32LE(centralDir.length, 12);
+	eocd.writeUInt32LE(offset, 16);
+	eocd.writeUInt16LE(0, 20);
+
+	return Buffer.concat([...localParts, centralDir, eocd]);
+}
+
+function deriveCapabilities(pkg) {
+	const contributes = pkg.contributes ?? {};
+	const caps = [];
+	if ((contributes.languages ?? []).length > 0) caps.push('languages');
+	if ((contributes.grammars ?? []).length > 0) caps.push('grammars');
+	if ((contributes.snippets ?? []).length > 0) caps.push('snippets');
+	if ((contributes.commands ?? []).length > 0) caps.push('commands');
+	if ((contributes.keybindings ?? []).length > 0) caps.push('keybindings');
+	if (contributes.menus && Object.keys(contributes.menus).length > 0) caps.push('menus');
+	if (contributes.configuration) caps.push('configuration');
+	if ((contributes.problemMatchers ?? []).length > 0) caps.push('problemMatchers');
+	if ((contributes.taskDefinitions ?? []).length > 0) caps.push('tasks');
+	if ((contributes.debuggers ?? []).length > 0) caps.push('debuggers');
+	if (contributes.views && Object.keys(contributes.views).length > 0) caps.push('views');
+	if (contributes.viewsContainers && Object.keys(contributes.viewsContainers).length > 0) caps.push('viewsContainers');
+	if (contributes.awacode?.languageServers) caps.push('languageServers');
+	if (pkg.main) caps.push('extensionHostRuntime');
+	return caps;
+}
+
+export function packExtensionInMemory(extDir) {
+	const pkgPath = join(extDir, 'package.json');
+	const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+	assert.ok(pkg.publisher && pkg.name && pkg.version, `Invalid package.json in ${extDir}`);
+	if (pkg.main) {
+		const mainAbs = resolve(extDir, pkg.main);
+		assert.ok(existsSync(mainAbs), `Missing compiled main entry '${pkg.main}' in ${extDir}. Run npm run build first.`);
+	}
+
+	const extensionId = `${pkg.publisher}.${pkg.name}`.toLowerCase();
+	const archiveFileName = `${extensionId}-${pkg.version}.vsix`;
+	const sourceEntries = collectExtensionFiles(extDir);
+	const entryPaths = new Set(sourceEntries.map(e => e.path));
+
+	const allEntries = [
+		{ path: '[Content_Types].xml', data: Buffer.from(buildContentTypesXml(sourceEntries), 'utf8') },
+		{ path: 'extension.vsixmanifest', data: Buffer.from(buildVsixManifestXml(pkg, entryPaths), 'utf8') },
+		...sourceEntries,
+	];
+
+	const archive = createDeterministicZip(allEntries);
+	const digest = sha256(archive);
+
+	const languages = (pkg.contributes?.languages ?? []).map(l => l.id);
+	const commands = (pkg.contributes?.commands ?? []).map(c => c.command);
+	const configProps = pkg.contributes?.configuration?.properties
+		? Object.keys(pkg.contributes.configuration.properties)
+		: [];
+
+	return {
+		id: extensionId,
+		publisher: pkg.publisher,
+		name: pkg.name,
+		version: pkg.version,
+		displayName: pkg.displayName ?? pkg.name,
+		description: pkg.description ?? '',
+		categories: pkg.categories ?? ['Other'],
+		vsixRelativePath: posix.join('artifacts', archiveFileName),
+		archiveFileName,
+		sha256: digest,
+		byteLength: archive.length,
+		engines: pkg.engines ?? { vscode: '^1.85.0' },
+		languages,
+		capabilities: deriveCapabilities(pkg),
+		commandCount: commands.length,
+		settingCount: configProps.length,
+		entryCount: allEntries.length,
+		entries: allEntries.map(e => e.path).sort(),
+		archive,
+	};
+}
+
+export function packAllExtensions(mode = 'build') {
+	const dirs = readdirSync(extensionsRoot).sort();
+	const builtList = [];
+
+	for (const name of dirs) {
+		const full = join(extensionsRoot, name);
+		if (!statSync(full).isDirectory()) continue;
+		if (!existsSync(join(full, 'package.json'))) continue;
+		builtList.push(packExtensionInMemory(full));
+	}
+
+	if (mode === 'build') {
+		mkdirSync(artifactsDir, { recursive: true });
+		mkdirSync(join(repoRoot, 'registry'), { recursive: true });
+
+		for (const item of builtList) {
+			// Preserve historical release VSIX archives (e.g. 0.2.0) in artifacts/ for downstream E2E compatibility
+			const outVsix = join(artifactsDir, item.archiveFileName);
+			const outSha = `${outVsix}.sha256`;
+			writeFileSync(outVsix, item.archive);
+			writeFileSync(outSha, `${item.sha256}  ${item.archiveFileName}\n`, 'utf8');
+		}
+
+		const catalog = {
+			schemaVersion: 1,
+			name: 'AwA.Extensions Official Catalog',
+			repository: 'AwA.Extensions',
+			extensions: builtList.map(item => ({
+				id: item.id,
+				publisher: item.publisher,
+				name: item.name,
+				version: item.version,
+				displayName: item.displayName,
+				description: item.description,
+				categories: item.categories,
+				vsixRelativePath: item.vsixRelativePath,
+				sha256: item.sha256,
+				byteLength: item.byteLength,
+				engines: item.engines,
+				languages: item.languages,
+				capabilities: item.capabilities,
+				commandCount: item.commandCount,
+				settingCount: item.settingCount,
+			})),
+		};
+
+		writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + '\n', 'utf8');
+		return {
+			mode: 'build',
+			ok: true,
+			catalogPath: relative(repoRoot, catalogPath).replace(/\\/g, '/'),
+			packages: builtList.map(i => ({
+				id: i.id,
+				version: i.version,
+				vsixRelativePath: i.vsixRelativePath,
+				sha256: i.sha256,
+				byteLength: i.byteLength,
+				entryCount: i.entryCount,
+			})),
+		};
+	}
+
+	if (mode === 'verify') {
+		assert.ok(existsSync(catalogPath), `Missing catalog: ${catalogPath}`);
+		const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
+		assert.equal(catalog.extensions.length, builtList.length, 'Catalog extension count mismatch');
+
+		for (const item of builtList) {
+			const outVsix = join(artifactsDir, item.archiveFileName);
+			const outSha = `${outVsix}.sha256`;
+			assert.ok(existsSync(outVsix), `Missing VSIX: ${outVsix}`);
+			assert.ok(existsSync(outSha), `Missing SHA-256: ${outSha}`);
+			const diskBytes = readFileSync(outVsix);
+			const diskShaLine = readFileSync(outSha, 'utf8').trim();
+			assert.equal(sha256(diskBytes), item.sha256, `On-disk VSIX differs from deterministic rebuild for ${item.id}`);
+			assert.equal(Buffer.compare(diskBytes, item.archive), 0, `Byte mismatch for ${item.id}`);
+			assert.equal(diskShaLine, `${item.sha256}  ${item.archiveFileName}`, `SHA-256 file mismatch for ${item.id}`);
+
+			const catEntry = catalog.extensions.find(e => e.id === item.id);
+			assert.ok(catEntry, `Missing catalog entry for ${item.id}`);
+			assert.equal(catEntry.sha256, item.sha256, `Catalog sha256 mismatch for ${item.id}`);
+			assert.equal(catEntry.byteLength, item.byteLength, `Catalog byteLength mismatch for ${item.id}`);
+		}
+
+		return {
+			mode: 'verify',
+			ok: true,
+			verified: builtList.map(i => ({ id: i.id, version: i.version, sha256: i.sha256, byteLength: i.byteLength })),
+		};
+	}
+
+	throw new Error(`Unknown pack mode '${mode}'. Expected 'build' or 'verify'.`);
+}
+
+const isCli = resolve(process.argv[1] ?? '') === resolve(fileURLToPath(import.meta.url));
+if (isCli) {
+	const mode = process.argv[2] ?? 'build';
+	const result = packAllExtensions(mode);
+	console.log(JSON.stringify(result, null, 2));
+}

@@ -1,0 +1,312 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:arg}: ${3:&str}) -> ${4:()} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Rust function declaration"
+  },
+  "Public Function": {
+    "prefix": "pubfn",
+    "body": [
+      "pub fn ${1:name}(${2:arg}: ${3:&str}) -> ${4:Result<(), Box<dyn std::error::Error>>} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Public Rust function declaration"
+  },
+  "Async Function": {
+    "prefix": "afn",
+    "body": [
+      "async fn ${1:name}(${2:arg}: ${3:&str}) -> ${4:Result<(), Box<dyn std::error::Error>>} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Async Rust function declaration"
+  },
+  "Public Async Function": {
+    "prefix": "pubafn",
+    "body": [
+      "pub async fn ${1:name}(${2:arg}: ${3:&str}) -> ${4:Result<(), Box<dyn std::error::Error>>} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Public async Rust function declaration"
+  },
+  "Struct Declaration": {
+    "prefix": "struct",
+    "body": [
+      "#[derive(Debug, Clone, PartialEq, Eq)]",
+      "pub struct ${1:Name} {",
+      "    pub ${2:field}: ${3:String},",
+      "    $0",
+      "}"
+    ],
+    "description": "Public Rust struct with common derives"
+  },
+  "Enum Declaration": {
+    "prefix": "enum",
+    "body": [
+      "#[derive(Debug, Clone, PartialEq, Eq)]",
+      "pub enum ${1:Kind} {",
+      "    ${2:VariantA},",
+      "    ${3:VariantB}(${4:String}),",
+      "    $0",
+      "}"
+    ],
+    "description": "Public Rust enum with common derives"
+  },
+  "Impl Block": {
+    "prefix": "impl",
+    "body": [
+      "impl ${1:Type} {",
+      "    pub fn ${2:new}(${3:}) -> Self {",
+      "        Self {",
+      "            $0",
+      "        }",
+      "    }",
+      "}"
+    ],
+    "description": "Inherent impl block for a Rust type"
+  },
+  "Impl Trait For Type": {
+    "prefix": "implfor",
+    "body": [
+      "impl ${1:Trait} for ${2:Type} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Implement a trait for a Rust type"
+  },
+  "Trait Declaration": {
+    "prefix": "trait",
+    "body": [
+      "pub trait ${1:Service} {",
+      "    fn ${2:execute}(&self) -> ${3:Result<(), String>};",
+      "    $0",
+      "}"
+    ],
+    "description": "Public Rust trait declaration"
+  },
+  "Match Expression": {
+    "prefix": "match",
+    "body": [
+      "match ${1:expr} {",
+      "    ${2:Pattern} => ${3:todo!()},",
+      "    _ => ${4:todo!()},",
+      "}$0"
+    ],
+    "description": "Rust exhaustive match expression"
+  },
+  "If Let Some": {
+    "prefix": "iflet",
+    "body": [
+      "if let Some(${1:value}) = ${2:option} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Rust if let Some pattern match"
+  },
+  "Let Else": {
+    "prefix": "letelse",
+    "body": [
+      "let Some(${1:value}) = ${2:option} else {",
+      "    return ${3:None};",
+      "};",
+      "$0"
+    ],
+    "description": "Rust let-else diverging guard pattern"
+  },
+  "Unit Test": {
+    "prefix": "test",
+    "body": [
+      "#[test]",
+      "fn ${1:it_works}() {",
+      "    assert_eq!(${2:actual}, ${3:expected});",
+      "    $0",
+      "}"
+    ],
+    "description": "Rust #[test] unit test function"
+  },
+  "Async Tokio Test": {
+    "prefix": "atest",
+    "body": [
+      "#[tokio::test]",
+      "async fn ${1:it_works_async}() {",
+      "    let result = ${2:async_op().await};",
+      "    assert_eq!(result, ${3:expected});",
+      "    $0",
+      "}"
+    ],
+    "description": "Async Rust unit test using #[tokio::test]"
+  },
+  "Unit Test Module": {
+    "prefix": "modtest",
+    "body": [
+      "#[cfg(test)]",
+      "mod tests {",
+      "    use super::*;",
+      "",
+      "    #[test]",
+      "    fn ${1:test_basic}() {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Idiomatic #[cfg(test)] mod tests block"
+  },
+  "Derive Attribute": {
+    "prefix": "derive",
+    "body": [
+      "#[derive(${1:Debug, Clone, PartialEq, Eq})]$0"
+    ],
+    "description": "Rust #[derive(...)] attribute"
+  },
+  "Main Function Returning Result": {
+    "prefix": "main",
+    "body": [
+      "fn main() -> Result<(), Box<dyn std::error::Error>> {",
+      "    println!(\"${1:Hello from Rust!}\");",
+      "    $0",
+      "    Ok(())",
+      "}"
+    ],
+    "description": "Rust main function returning boxed Error Result"
+  },
+  "Tokio Async Main": {
+    "prefix": "tokio",
+    "body": [
+      "#[tokio::main]",
+      "async fn main() -> Result<(), Box<dyn std::error::Error>> {",
+      "    $0",
+      "    Ok(())",
+      "}"
+    ],
+    "description": "Tokio async main entry point"
+  },
+  "Result Type": {
+    "prefix": "result",
+    "body": [
+      "Result<${1:T}, ${2:Box<dyn std::error::Error>}>$0"
+    ],
+    "description": "Rust Result<T, E> type"
+  },
+  "Option Type": {
+    "prefix": "option",
+    "body": [
+      "Option<${1:T}>$0"
+    ],
+    "description": "Rust Option<T> type"
+  },
+  "Conditional Compilation cfg": {
+    "prefix": "cfg",
+    "body": [
+      "#[cfg(${1:target_os = \"linux\"})]",
+      "$0"
+    ],
+    "description": "Rust #[cfg(...)] conditional compilation attribute"
+  },
+  "Display Trait Impl": {
+    "prefix": "display",
+    "body": [
+      "impl std::fmt::Display for ${1:Type} {",
+      "    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {",
+      "        write!(f, \"${2:{}}\", ${3:self.0})",
+      "    }",
+      "}$0"
+    ],
+    "description": "Implement std::fmt::Display for a type"
+  },
+  "From Trait Impl": {
+    "prefix": "from",
+    "body": [
+      "impl From<${1:Source}> for ${2:Target} {",
+      "    fn from(value: ${1:Source}) -> Self {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Implement From<Source> for Target"
+  },
+  "Default Trait Impl": {
+    "prefix": "default",
+    "body": [
+      "impl Default for ${1:Type} {",
+      "    fn default() -> Self {",
+      "        Self {",
+      "            $0",
+      "        }",
+      "    }",
+      "}"
+    ],
+    "description": "Implement Default for a struct"
+  },
+  "Custom Error Type": {
+    "prefix": "error",
+    "body": [
+      "#[derive(Debug)]",
+      "pub enum ${1:AppError} {",
+      "    ${2:InvalidInput}(String),",
+      "    Io(std::io::Error),",
+      "}",
+      "",
+      "impl std::fmt::Display for ${1:AppError} {",
+      "    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {",
+      "        match self {",
+      "            Self::${2:InvalidInput}(msg) => write!(f, \"invalid input: {msg}\"),",
+      "            Self::Io(err) => write!(f, \"io error: {err}\"),",
+      "        }",
+      "    }",
+      "}",
+      "",
+      "impl std::error::Error for ${1:AppError} {}$0"
+    ],
+    "description": "Idiomatic Rust custom Error enum with Display and Error impls"
+  },
+  "Println Macro": {
+    "prefix": "println",
+    "body": [
+      "println!(\"${1:{:?}}\", ${2:value});$0"
+    ],
+    "description": "Rust println! macro"
+  },
+  "Eprintln Macro": {
+    "prefix": "eprintln",
+    "body": [
+      "eprintln!(\"${1:error: {err}}\");$0"
+    ],
+    "description": "Rust stderr eprintln! macro"
+  },
+  "Debug Macro": {
+    "prefix": "dbg",
+    "body": [
+      "dbg!(&${1:value});$0"
+    ],
+    "description": "Rust dbg! quick inspection macro"
+  },
+  "Declarative Macro": {
+    "prefix": "macro",
+    "body": [
+      "macro_rules! ${1:my_macro} {",
+      "    ($($x:expr),* $(,)?) => {",
+      "        $0",
+      "    };",
+      "}"
+    ],
+    "description": "Rust macro_rules! declarative macro definition"
+  },
+  "Serde Struct Derive": {
+    "prefix": "serde",
+    "body": [
+      "#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]",
+      "#[serde(rename_all = \"${1:snake_case}\")]",
+      "pub struct ${2:Payload} {",
+      "    pub ${3:id}: ${4:String},",
+      "    $0",
+      "}"
+    ],
+    "description": "Struct with Serde Serialize/Deserialize derives"
+  }
+}

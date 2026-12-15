@@ -1,0 +1,124 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Razor / Blazor",
+  "scopeName": "text.html.cshtml",
+  "fileTypes": [
+    "razor",
+    "cshtml"
+  ],
+  "patterns": [
+    { "include": "#razor-comment" },
+    { "include": "#html-comment" },
+    { "include": "#razor-directive" },
+    { "include": "#razor-code-block" },
+    { "include": "#razor-control" },
+    { "include": "#razor-explicit-expression" },
+    { "include": "#razor-implicit-expression" },
+    { "include": "#html-tag" }
+  ],
+  "repository": {
+    "razor-comment": {
+      "name": "comment.block.razor",
+      "begin": "@\\*",
+      "end": "\\*@"
+    },
+    "html-comment": {
+      "name": "comment.block.html.razor",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    "razor-directive": {
+      "match": "^\\s*(@)(page|using|inject|inherits|implements|layout|namespace|model|typeparam|attribute|addTagHelper|removeTagHelper|tagHelperPrefix|rendermode|preservewhitespace)\\b(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.directive.razor" },
+        "2": { "name": "keyword.control.directive.razor" },
+        "3": { "name": "meta.embedded.line.cs", "patterns": [{ "include": "source.cs" }] }
+      }
+    },
+    "razor-code-block": {
+      "name": "meta.embedded.block.cs.razor",
+      "begin": "(@)(code|functions)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.razor" },
+        "2": { "name": "keyword.control.directive.razor" },
+        "3": { "name": "punctuation.section.block.begin.razor" }
+      },
+      "end": "(\\})",
+      "endCaptures": {
+        "1": { "name": "punctuation.section.block.end.razor" }
+      },
+      "patterns": [
+        { "include": "#nested-braces" },
+        { "include": "source.cs" }
+      ]
+    },
+    "nested-braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        { "include": "#nested-braces" },
+        { "include": "source.cs" }
+      ]
+    },
+    "razor-control": {
+      "match": "(@)(if|else|for|foreach|while|switch|try|catch|finally|using|lock|section)\\b",
+      "captures": {
+        "1": { "name": "punctuation.definition.transition.razor" },
+        "2": { "name": "keyword.control.cs" }
+      }
+    },
+    "razor-explicit-expression": {
+      "name": "meta.embedded.expression.cs.razor",
+      "begin": "(@)(\\()",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.razor" },
+        "2": { "name": "punctuation.section.parens.begin.razor" }
+      },
+      "end": "(\\))",
+      "endCaptures": {
+        "1": { "name": "punctuation.section.parens.end.razor" }
+      },
+      "patterns": [
+        { "include": "source.cs" }
+      ]
+    },
+    "razor-implicit-expression": {
+      "match": "(?<![\\w@])(@)([A-Za-z_][\\w.]*(?:\\([^)]*\\))?)",
+      "captures": {
+        "1": { "name": "punctuation.definition.transition.razor" },
+        "2": { "name": "variable.other.razor" }
+      }
+    },
+    "html-tag": {
+      "name": "meta.tag.razor",
+      "begin": "(</?)([A-Za-z][\\w.-]*)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.razor" },
+        "2": { "name": "entity.name.tag.razor" }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.end.razor" }
+      },
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.directive.razor",
+          "match": "@(?:bind|on[a-z]+|ref|key|attributes)(?::[\\w-]+)?"
+        },
+        {
+          "name": "entity.other.attribute-name.html.razor",
+          "match": "\\b[a-zA-Z_][\\w:-]*(?=\\s*=)"
+        },
+        {
+          "name": "string.quoted.double.razor",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "include": "#razor-explicit-expression" },
+            { "include": "#razor-implicit-expression" }
+          ]
+        }
+      ]
+    }
+  }
+}
