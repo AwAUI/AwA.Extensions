@@ -130,10 +130,18 @@ code --install-extension artifacts/awacode.rust-0.1.0.vsix
 ```
 
 ### Publishing to Open VSX / 发布到 Open VSX
+Prerequisites: sign in at <https://open-vsx.org> with GitHub, sign the Publisher Agreement and create an access token. To get the `awacode` namespace marked as verified, open a namespace-ownership issue at <https://github.com/EclipseFdn/open-vsx.org/issues>.
+
 ```bash
-npx ovsx publish artifacts/awacode.go-0.1.0.vsix -p "$OVSX_PAT"
-npx ovsx publish artifacts/awacode.rust-0.1.0.vsix -p "$OVSX_PAT"
+npm run pack                                   # rebuild archives + registry/catalog.json
+npm run publish:ovsx:dry                       # verify SHA-256 against catalog.json, show what would be published
+export OVSX_PAT=<token>
+node tools/publish-ovsx.mjs --create-namespace # first release only: creates the `awacode` namespace
+npm run publish:ovsx                           # publish every catalog extension
+node tools/publish-ovsx.mjs --only awacode.go  # or just selected ids
 ```
+
+`tools/publish-ovsx.mjs` verifies each archive against `registry/catalog.json` before any upload, skips versions that already exist on the registry (safe to re-run), and reads the token only from `OVSX_PAT`.
 
 ---
 

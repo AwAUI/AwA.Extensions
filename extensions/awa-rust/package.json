@@ -5,6 +5,15 @@
   "version": "0.1.0",
   "publisher": "awacode",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AwAUI/AwA.Extensions.git",
+    "directory": "extensions/awa-rust"
+  },
+  "homepage": "https://github.com/AwAUI/AwA.Extensions/tree/main/extensions/awa-rust#readme",
+  "bugs": {
+    "url": "https://github.com/AwAUI/AwA.Extensions/issues"
+  },
   "icon": "icon.svg",
   "engines": {
     "vscode": "^1.85.0"

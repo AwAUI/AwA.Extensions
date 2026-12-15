@@ -20,8 +20,8 @@
         "Other"
       ],
       "vsixRelativePath": "artifacts/awacode.csharp-0.3.0.vsix",
-      "sha256": "f57e913a77a18e6f609b0259e372338de44d93231b1723aada3dfb7e5a878968",
-      "byteLength": 111803,
+      "sha256": "78bdc8bb443182d59869016ec3b6c9ce86583e5f52955e6bf07752241c499862",
+      "byteLength": 111904,
       "engines": {
         "vscode": "^1.85.0"
       },
@@ -68,8 +68,8 @@
         "Other"
       ],
       "vsixRelativePath": "artifacts/awacode.go-0.1.0.vsix",
-      "sha256": "b84f5f7493010a75e6e8c39b257a520f8fd33793c306e5ce24b48b3d3e3b33cf",
-      "byteLength": 33298,
+      "sha256": "44dbc0c7076e07f94d588957d2c9ceeda9b804677fe2e3e1a1e9efbe3b617478",
+      "byteLength": 33404,
       "engines": {
         "vscode": "^1.85.0"
       },
@@ -112,8 +112,8 @@
         "Other"
       ],
       "vsixRelativePath": "artifacts/awacode.python-0.1.0.vsix",
-      "sha256": "158b47280201c0bcb88dbb0621528e99685e31d325d0a72e893664d7fb6176ae",
-      "byteLength": 43121,
+      "sha256": "26500f37cd088c37a5282cad1e02eb61e8958797259dff572060339a70ae8f10",
+      "byteLength": 43231,
       "engines": {
         "vscode": "^1.85.0"
       },
@@ -156,8 +156,8 @@
         "Other"
       ],
       "vsixRelativePath": "artifacts/awacode.rust-0.1.0.vsix",
-      "sha256": "a4ef4608fe857f64a3daf5e66d11c4f512019ad4a92bc1ec2954c981b13445e8",
-      "byteLength": 34254,
+      "sha256": "c266956fdda1e140ad38645f02ce2667d25928b943c5a245fe8eded3ef5be699",
+      "byteLength": 34361,
       "engines": {
         "vscode": "^1.85.0"
       },
@@ -198,8 +198,8 @@
         "Other"
       ],
       "vsixRelativePath": "artifacts/awacode.typescript-0.1.0.vsix",
-      "sha256": "b643dfb7f3dffe4a6a7641f2a969b8076c17a2ce9cc9d75374fc429285dc82be",
-      "byteLength": 39837,
+      "sha256": "a910a20f0fdfaba167e907bd2497aa52b5a84cc51d49fb5b1fac398b013bb760",
+      "byteLength": 39943,
       "engines": {
         "vscode": "^1.85.0"
       },
