@@ -226,7 +226,7 @@
       "activitybar": [
         {
           "id": "awacode-csharp-testing",
-          "title": "C# 测试",
+          "title": "%csharp.testingContainer.title%",
           "icon": "icon.svg"
         }
       ]
@@ -235,15 +235,15 @@
       "explorer": [
         {
           "id": "awacode.csharp.solutionExplorer",
-          "name": "C# 项目详细信息",
-          "contextualTitle": "C# 解决方案"
+          "name": "%csharp.solutionExplorer.name%",
+          "contextualTitle": "%csharp.solutionExplorer.contextualTitle%"
         }
       ],
       "awacode-csharp-testing": [
         {
           "id": "awacode.csharp.testExplorer",
-          "name": "C# 测试资源管理器",
-          "contextualTitle": "C# 测试"
+          "name": "%csharp.testExplorer.name%",
+          "contextualTitle": "%csharp.testingContainer.title%"
         }
       ]
     },

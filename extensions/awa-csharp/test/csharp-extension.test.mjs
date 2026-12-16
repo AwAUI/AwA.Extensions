@@ -456,6 +456,7 @@ function loadBuiltExtensionWithMockVsCode(mockVscode) {
 
 test('1. v0.3.0 Declarative manifest, 5 grammars, Roslyn inlayHints, views, snippets, and VSIX archive integrity', () => {
 	const pkg = JSON.parse(readFileSync(join(extDir, 'package.json'), 'utf8'));
+	const zhNls = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'csharp');
 	assert.equal(pkg.version, '0.3.0');
@@ -502,10 +503,12 @@ test('1. v0.3.0 Declarative manifest, 5 grammars, Roslyn inlayHints, views, snip
 
 	// Views & View Containers (C# Dev Kit Solution Explorer + Test Explorer)
 	assert.equal(pkg.contributes.views.explorer[0].id, 'awacode.csharp.solutionExplorer');
-	assert.equal(pkg.contributes.views.explorer[0].name, 'C# 项目详细信息');
+	assert.equal(pkg.contributes.views.explorer[0].name, '%csharp.solutionExplorer.name%');
 	assert.equal(pkg.contributes.viewsContainers.activitybar[0].id, 'awacode-csharp-testing');
 	assert.equal(pkg.contributes.views['awacode-csharp-testing'][0].id, 'awacode.csharp.testExplorer');
-	assert.equal(pkg.contributes.views['awacode-csharp-testing'][0].name, 'C# 测试资源管理器');
+	assert.equal(pkg.contributes.views['awacode-csharp-testing'][0].name, '%csharp.testExplorer.name%');
+	assert.equal(zhNls['csharp.solutionExplorer.name'], 'C# 项目详细信息');
+	assert.equal(zhNls['csharp.testExplorer.name'], 'C# 测试资源管理器');
 
 	// Strict VsixPackageInspector rules: no duplicate command IDs, no F9 keybinding, no submenu in commandPalette, valid group@int
 	const cmdSet = new Set(pkg.contributes.commands.map(c => c.command));

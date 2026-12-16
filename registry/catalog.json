@@ -20,8 +20,8 @@
         "Other"
       ],
       "vsixRelativePath": "artifacts/awacode.csharp-0.3.0.vsix",
-      "sha256": "78bdc8bb443182d59869016ec3b6c9ce86583e5f52955e6bf07752241c499862",
-      "byteLength": 111904,
+      "sha256": "1fe2a9d7cbc2d318380291f3d7fd8e4e1bc9a4344857ed75dc783e0a6e1881e6",
+      "byteLength": 112183,
       "engines": {
         "vscode": "^1.85.0"
       },
