@@ -10,26 +10,16 @@ Official extensions monorepo for **AwA.Code** (MIT Code OSS 1.150.0 Extension Ho
 
 ```text
 AwA.Extensions/
+├── .github/workflows/
+│   ├── ci.yml                    # Build, pack & test verification on push/PR
+│   └── release.yml               # Tag/dispatch workflow publishing VSIX + catalog.json + SHA256SUMS.txt to GitHub Releases
 ├── package.json                  # Monorepo scripts (build / pack / verify:vsix / test)
 ├── LICENSE                       # MIT License
 ├── README.md                     # Bilingual documentation
 ├── tools/
 │   ├── build-extensions.mjs      # Zero-dep Node 24 TypeScript strip + CJS bundler
-│   └── pack-vsix.mjs             # Deterministic OPC .vsix packager & catalog generator
-├── registry/
-│   └── catalog.json              # Local official extension catalog (auto-updated on pack)
-├── artifacts/
-│   ├── awacode.csharp-0.3.0.vsix          # Flagship C# v0.3.0 packaged VSIX archive
-│   ├── awacode.csharp-0.3.0.vsix.sha256   # Deterministic SHA-256 checksum
-│   ├── awacode.csharp-0.2.0.vsix          # Preserved C# v0.2.0 release archive
-│   ├── awacode.go-0.1.0.vsix              # Go (gopls & Delve) v0.1.0 packaged VSIX archive
-│   ├── awacode.go-0.1.0.vsix.sha256       # Deterministic SHA-256 checksum
-│   ├── awacode.python-0.1.0.vsix          # Python & Pytest v0.1.0 packaged VSIX archive
-│   ├── awacode.python-0.1.0.vsix.sha256   # Deterministic SHA-256 checksum
-│   ├── awacode.rust-0.1.0.vsix            # Rust (rust-analyzer & Cargo) v0.1.0 packaged VSIX archive
-│   ├── awacode.rust-0.1.0.vsix.sha256     # Deterministic SHA-256 checksum
-│   ├── awacode.typescript-0.1.0.vsix      # TypeScript & JS v0.1.0 packaged VSIX archive
-│   └── awacode.typescript-0.1.0.vsix.sha256
+│   ├── pack-vsix.mjs             # Deterministic OPC .vsix packager & release catalog generator
+│   └── publish-ovsx.mjs          # Open VSX publisher with SHA-256 verification
 └── extensions/
     ├── awa-csharp/                        # Flagship C# & .NET extension (awacode.csharp v0.3.0)
     ├── awa-go/                            # Go, gopls, Delve & Go Modules (awacode.go v0.1.0)
@@ -37,6 +27,8 @@ AwA.Extensions/
     ├── awa-rust/                          # Rust 2021/2024, rust-analyzer, Cargo & LLDB (awacode.rust v0.1.0)
     └── awa-typescript/                    # TypeScript 5.x, JS, TSX/JSX & Node (awacode.typescript v0.1.0)
 ```
+
+> Packaged `.vsix` archives, `.sha256` checksums, `SHA256SUMS.txt`, and `catalog.json` are generated into the git-ignored `artifacts/` directory and published via **GitHub Releases** instead of being committed to git.
 
 ---
 
@@ -105,10 +97,10 @@ Requires **Node.js >= 22.18 / 24** (zero external npm install needed).
 # 1. Compile TypeScript sources into standalone CommonJS dist/extension.js
 npm run build
 
-# 2. Build + package deterministic OPC .vsix into artifacts/ and update registry/catalog.json
+# 2. Build + package deterministic OPC .vsix, SHA256SUMS.txt, and catalog.json into git-ignored artifacts/
 npm run pack
 
-# 3. Verify on-disk .vsix matches deterministic rebuild & .sha256
+# 3. Verify on-disk .vsix matches deterministic rebuild, .sha256, SHA256SUMS.txt & catalog.json
 npm run verify:vsix
 
 # 4. Run full build + pack + automated test suite across all 5 extensions
@@ -117,13 +109,33 @@ npm test
 
 ---
 
+## Publishing Releases / 通过 GitHub Releases 发布
+
+Official extensions are distributed through **GitHub Releases** (never committed to git).
+
+```bash
+# Tag and push to trigger .github/workflows/release.yml
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+The Release workflow builds all extensions deterministically, runs the full test suite, and uploads the following assets to the GitHub Release:
+- `*.vsix` — Standard OPC VSIX archives
+- `*.vsix.sha256` & `SHA256SUMS.txt` — SHA-256 verification checksums
+- `catalog.json` — Official extension catalog consumed directly by AwA.Code's **Official Extensions** (`官方插件`) section
+
+You can also run `Release` manually from GitHub Actions (`workflow_dispatch`) with `dry_run=true` to verify packaging without publishing.
+
+---
+
 ## Installing `.vsix` / 安装扩展
 
 ### Install in AwA.Code / 在 AwA.Code 中安装
-1. Run `npm run pack` to generate `.vsix` packages in `artifacts/`.
-2. In AwA.Code, open Extensions (`Install from VSIX...`) and choose any package from `artifacts/` (e.g. `awacode.csharp-0.3.0.vsix`, `awacode.go-0.1.0.vsix`, `awacode.rust-0.1.0.vsix`, `awacode.python-0.1.0.vsix`, `awacode.typescript-0.1.0.vsix`).
+1. Open the Extensions sidebar in AwA.Code and expand **Official Extensions** (`官方插件`) to one-click install directly from the latest GitHub Release (with automatic SHA-256 verification).
+2. Or for local development, run `npm run pack` to generate `.vsix` packages in `artifacts/` and use **Install from VSIX...** (`从 VSIX 安装...`).
 
 ### Install in Visual Studio Code / 在 VS Code 中安装
+Download the desired `.vsix` from GitHub Releases (or build locally with `npm run pack`) and run:
 ```bash
 code --install-extension artifacts/awacode.go-0.1.0.vsix
 code --install-extension artifacts/awacode.rust-0.1.0.vsix
@@ -133,15 +145,15 @@ code --install-extension artifacts/awacode.rust-0.1.0.vsix
 Prerequisites: sign in at <https://open-vsx.org> with GitHub, sign the Publisher Agreement and create an access token. To get the `awacode` namespace marked as verified, open a namespace-ownership issue at <https://github.com/EclipseFdn/open-vsx.org/issues>.
 
 ```bash
-npm run pack                                   # rebuild archives + registry/catalog.json
-npm run publish:ovsx:dry                       # verify SHA-256 against catalog.json, show what would be published
+npm run pack                                   # rebuild archives + artifacts/catalog.json
+npm run publish:ovsx:dry                       # verify SHA-256 against artifacts/catalog.json, show what would be published
 export OVSX_PAT=<token>
 node tools/publish-ovsx.mjs --create-namespace # first release only: creates the `awacode` namespace
 npm run publish:ovsx                           # publish every catalog extension
 node tools/publish-ovsx.mjs --only awacode.go  # or just selected ids
 ```
 
-`tools/publish-ovsx.mjs` verifies each archive against `registry/catalog.json` before any upload, skips versions that already exist on the registry (safe to re-run), and reads the token only from `OVSX_PAT`.
+`tools/publish-ovsx.mjs` verifies each archive against `artifacts/catalog.json` before any upload, skips versions that already exist on the registry (safe to re-run), and reads the token only from `OVSX_PAT`.
 
 ---
 

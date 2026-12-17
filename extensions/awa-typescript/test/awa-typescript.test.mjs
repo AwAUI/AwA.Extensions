@@ -14,7 +14,7 @@ const repoRoot = resolve(extDir, '..', '..');
 const distEntryPath = join(extDir, 'dist', 'extension.js');
 const vsixPath = join(repoRoot, 'artifacts', 'awacode.typescript-0.1.0.vsix');
 const shaPath = `${vsixPath}.sha256`;
-const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 
 function createMockVsCodeHost(options = {}) {
 	const mode = options.mode ?? 'strict-minimal';
@@ -453,7 +453,7 @@ test('1. awacode.typescript v0.1.0 manifest, TS 5.x/JS grammars, 30 snippets, VS
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	const catTs = catalog.extensions.find(e => e.id === 'awacode.typescript');
-	assert.ok(catTs, 'Missing awacode.typescript in registry/catalog.json');
+	assert.ok(catTs, 'Missing awacode.typescript in artifacts/catalog.json');
 	assert.equal(catTs.version, '0.1.0');
 	assert.equal(catTs.vsixRelativePath, 'artifacts/awacode.typescript-0.1.0.vsix');
 	assert.ok(catTs.capabilities.includes('languageServers'));

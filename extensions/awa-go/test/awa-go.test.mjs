@@ -14,7 +14,7 @@ const repoRoot = resolve(extDir, '..', '..');
 const distEntryPath = join(extDir, 'dist', 'extension.js');
 const vsixPath = join(repoRoot, 'artifacts', 'awacode.go-0.1.0.vsix');
 const shaPath = `${vsixPath}.sha256`;
-const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 
 function createMockVsCodeHost(options = {}) {
 	const mode = options.mode ?? 'strict-minimal';
@@ -423,7 +423,7 @@ test('1. awacode.go v0.1.0 manifest, Go/gomod grammars, 30 snippets, gopls LSP, 
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	const catGo = catalog.extensions.find(e => e.id === 'awacode.go');
-	assert.ok(catGo, 'Missing awacode.go in registry/catalog.json');
+	assert.ok(catGo, 'Missing awacode.go in artifacts/catalog.json');
 	assert.equal(catGo.version, '0.1.0');
 	assert.equal(catGo.vsixRelativePath, 'artifacts/awacode.go-0.1.0.vsix');
 	assert.equal(catGo.commandCount, 12);

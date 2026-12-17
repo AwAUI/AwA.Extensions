@@ -14,7 +14,7 @@ const repoRoot = resolve(extDir, '..', '..');
 const distEntryPath = join(extDir, 'dist', 'extension.js');
 const vsixPath = join(repoRoot, 'artifacts', 'awacode.python-0.1.0.vsix');
 const shaPath = `${vsixPath}.sha256`;
-const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 
 function createMockVsCodeHost(options = {}) {
 	const mode = options.mode ?? 'strict-minimal';
@@ -476,7 +476,7 @@ test('1. awacode.python v0.1.0 manifest, Python 3.12+ grammar, 30 snippets, view
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	const catPy = catalog.extensions.find(e => e.id === 'awacode.python');
-	assert.ok(catPy, 'Missing awacode.python in registry/catalog.json');
+	assert.ok(catPy, 'Missing awacode.python in artifacts/catalog.json');
 	assert.equal(catPy.version, '0.1.0');
 	assert.equal(catPy.vsixRelativePath, 'artifacts/awacode.python-0.1.0.vsix');
 	assert.ok(catPy.capabilities.includes('languageServers'));

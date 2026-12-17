@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 // Deterministic, zero-dependency standard OPC .vsix packager, SHA-256 verifier,
-// and official registry/catalog.json builder for AwA.Extensions.
+// and official release catalog (artifacts/catalog.json + artifacts/SHA256SUMS.txt) builder
+// for AwA.Extensions.
 // Strictly complies with both VS Code OPC .vsix format and AwA.Code VsixPackageInspector security checks.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const extensionsRoot = join(repoRoot, 'extensions');
-const artifactsDir = join(repoRoot, 'artifacts');
-const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+const defaultArtifactsDir = join(repoRoot, 'artifacts');
+const DEFAULT_REPOSITORY = 'AwAUI/AwA.Extensions';
 
 const EXCLUDED_TOP_LEVEL = new Set([
 	'src',
@@ -71,6 +72,25 @@ function escapeXml(str) {
 		.replace(/>/g, '&gt;')
 		.replace(/"/g, '&quot;')
 		.replace(/'/g, '&apos;');
+}
+
+function normalizeRepositorySlug(raw) {
+	const trimmed = String(raw ?? '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+	if (!trimmed) return DEFAULT_REPOSITORY;
+	if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(trimmed)) {
+		throw new Error(`Invalid repository slug '${raw}'. Expected '<owner>/<repo>'.`);
+	}
+	return trimmed;
+}
+
+function normalizeReleaseTag(raw) {
+	if (raw == null) return null;
+	const trimmed = String(raw).trim();
+	if (!trimmed) return null;
+	if (!/^[A-Za-z0-9._-]+$/.test(trimmed)) {
+		throw new Error(`Invalid release tag '${raw}'.`);
+	}
+	return trimmed;
 }
 
 function collectExtensionFiles(extDir, currentDir = extDir, relPrefix = 'extension') {
@@ -281,7 +301,11 @@ function deriveCapabilities(pkg) {
 	return caps;
 }
 
-export function packExtensionInMemory(extDir) {
+export function packExtensionInMemory(extDir, options = {}) {
+	const repository = normalizeRepositorySlug(options.repository ?? DEFAULT_REPOSITORY);
+	const releaseTag = normalizeReleaseTag(options.releaseTag ?? null);
+	const rawRef = releaseTag ?? 'main';
+
 	const pkgPath = join(extDir, 'package.json');
 	const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
 	assert.ok(pkg.publisher && pkg.name && pkg.version, `Invalid package.json in ${extDir}`);
@@ -294,6 +318,7 @@ export function packExtensionInMemory(extDir) {
 	const archiveFileName = `${extensionId}-${pkg.version}.vsix`;
 	const sourceEntries = collectExtensionFiles(extDir);
 	const entryPaths = new Set(sourceEntries.map(e => e.path));
+	const extRelDir = relative(repoRoot, extDir).replace(/\\/g, '/');
 
 	const allEntries = [
 		{ path: '[Content_Types].xml', data: Buffer.from(buildContentTypesXml(sourceEntries), 'utf8') },
@@ -310,6 +335,15 @@ export function packExtensionInMemory(extDir) {
 		? Object.keys(pkg.contributes.configuration.properties)
 		: [];
 
+	const downloadBase = releaseTag
+		? `https://github.com/${repository}/releases/download/${encodeURIComponent(releaseTag)}`
+		: `https://github.com/${repository}/releases/latest/download`;
+	const rawBase = `https://raw.githubusercontent.com/${repository}/${encodeURIComponent(rawRef)}/${extRelDir}`;
+
+	const iconClean = typeof pkg.icon === 'string' ? pkg.icon.replace(/^\.\//, '') : null;
+	const hasIcon = iconClean !== null && entryPaths.has(posix.join('extension', iconClean));
+	const hasReadme = entryPaths.has('extension/README.md');
+
 	return {
 		id: extensionId,
 		publisher: pkg.publisher,
@@ -318,7 +352,16 @@ export function packExtensionInMemory(extDir) {
 		displayName: pkg.displayName ?? pkg.name,
 		description: pkg.description ?? '',
 		categories: pkg.categories ?? ['Other'],
+		directory: extRelDir,
+		assetName: archiveFileName,
 		vsixRelativePath: posix.join('artifacts', archiveFileName),
+		downloadUrl: `${downloadBase}/${encodeURIComponent(archiveFileName)}`,
+		sha256Url: `${downloadBase}/${encodeURIComponent(`${archiveFileName}.sha256`)}`,
+		iconRelativePath: hasIcon ? posix.join(extRelDir, iconClean) : null,
+		iconUrl: hasIcon ? `${rawBase}/${iconClean}` : null,
+		readmeRelativePath: hasReadme ? posix.join(extRelDir, 'README.md') : null,
+		readmeUrl: hasReadme ? `${rawBase}/README.md` : null,
+		repositoryUrl: `https://github.com/${repository}/tree/${encodeURIComponent(rawRef)}/${extRelDir}`,
 		archiveFileName,
 		sha256: digest,
 		byteLength: archive.length,
@@ -333,7 +376,54 @@ export function packExtensionInMemory(extDir) {
 	};
 }
 
-export function packAllExtensions(mode = 'build') {
+function buildCatalogObject(builtList, repository, releaseTag) {
+	return {
+		schemaVersion: 2,
+		name: 'AwA.Extensions Official Catalog',
+		repository,
+		releaseTag,
+		extensions: builtList.map(item => ({
+			id: item.id,
+			publisher: item.publisher,
+			name: item.name,
+			version: item.version,
+			displayName: item.displayName,
+			description: item.description,
+			categories: item.categories,
+			directory: item.directory,
+			assetName: item.assetName,
+			vsixRelativePath: item.vsixRelativePath,
+			downloadUrl: item.downloadUrl,
+			sha256Url: item.sha256Url,
+			iconRelativePath: item.iconRelativePath,
+			iconUrl: item.iconUrl,
+			readmeRelativePath: item.readmeRelativePath,
+			readmeUrl: item.readmeUrl,
+			repositoryUrl: item.repositoryUrl,
+			sha256: item.sha256,
+			byteLength: item.byteLength,
+			engines: item.engines,
+			languages: item.languages,
+			capabilities: item.capabilities,
+			commandCount: item.commandCount,
+			settingCount: item.settingCount,
+		})),
+	};
+}
+
+function buildSha256SumsText(builtList) {
+	return builtList
+		.map(item => `${item.sha256}  ${item.archiveFileName}`)
+		.join('\n') + '\n';
+}
+
+export function packAllExtensions(mode = 'build', options = {}) {
+	const repository = normalizeRepositorySlug(options.repository ?? process.env.AWA_EXTENSIONS_REPOSITORY ?? DEFAULT_REPOSITORY);
+	const releaseTag = normalizeReleaseTag(options.releaseTag ?? process.env.AWA_RELEASE_TAG ?? null);
+	const outDir = resolve(options.outDir ?? defaultArtifactsDir);
+	const catalogPath = join(outDir, 'catalog.json');
+	const sha256SumsPath = join(outDir, 'SHA256SUMS.txt');
+
 	const dirs = readdirSync(extensionsRoot).sort();
 	const builtList = [];
 
@@ -341,53 +431,43 @@ export function packAllExtensions(mode = 'build') {
 		const full = join(extensionsRoot, name);
 		if (!statSync(full).isDirectory()) continue;
 		if (!existsSync(join(full, 'package.json'))) continue;
-		builtList.push(packExtensionInMemory(full));
+		builtList.push(packExtensionInMemory(full, { repository, releaseTag }));
 	}
 
 	if (mode === 'build') {
-		mkdirSync(artifactsDir, { recursive: true });
-		mkdirSync(join(repoRoot, 'registry'), { recursive: true });
+		mkdirSync(outDir, { recursive: true });
+
+		// Clean stale packaged files from previous builds so artifacts/ always matches current sources.
+		for (const existing of readdirSync(outDir)) {
+			if (existing.endsWith('.vsix') || existing.endsWith('.vsix.sha256')) {
+				rmSync(join(outDir, existing), { force: true });
+			}
+		}
 
 		for (const item of builtList) {
-			// Preserve historical release VSIX archives (e.g. 0.2.0) in artifacts/ for downstream E2E compatibility
-			const outVsix = join(artifactsDir, item.archiveFileName);
+			const outVsix = join(outDir, item.archiveFileName);
 			const outSha = `${outVsix}.sha256`;
 			writeFileSync(outVsix, item.archive);
 			writeFileSync(outSha, `${item.sha256}  ${item.archiveFileName}\n`, 'utf8');
 		}
 
-		const catalog = {
-			schemaVersion: 1,
-			name: 'AwA.Extensions Official Catalog',
-			repository: 'AwA.Extensions',
-			extensions: builtList.map(item => ({
-				id: item.id,
-				publisher: item.publisher,
-				name: item.name,
-				version: item.version,
-				displayName: item.displayName,
-				description: item.description,
-				categories: item.categories,
-				vsixRelativePath: item.vsixRelativePath,
-				sha256: item.sha256,
-				byteLength: item.byteLength,
-				engines: item.engines,
-				languages: item.languages,
-				capabilities: item.capabilities,
-				commandCount: item.commandCount,
-				settingCount: item.settingCount,
-			})),
-		};
-
+		writeFileSync(sha256SumsPath, buildSha256SumsText(builtList), 'utf8');
+		const catalog = buildCatalogObject(builtList, repository, releaseTag);
 		writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + '\n', 'utf8');
+
 		return {
 			mode: 'build',
 			ok: true,
+			repository,
+			releaseTag,
 			catalogPath: relative(repoRoot, catalogPath).replace(/\\/g, '/'),
+			sha256SumsPath: relative(repoRoot, sha256SumsPath).replace(/\\/g, '/'),
 			packages: builtList.map(i => ({
 				id: i.id,
 				version: i.version,
+				assetName: i.assetName,
 				vsixRelativePath: i.vsixRelativePath,
+				downloadUrl: i.downloadUrl,
 				sha256: i.sha256,
 				byteLength: i.byteLength,
 				entryCount: i.entryCount,
@@ -397,11 +477,16 @@ export function packAllExtensions(mode = 'build') {
 
 	if (mode === 'verify') {
 		assert.ok(existsSync(catalogPath), `Missing catalog: ${catalogPath}`);
+		assert.ok(existsSync(sha256SumsPath), `Missing SHA256SUMS.txt: ${sha256SumsPath}`);
 		const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 		assert.equal(catalog.extensions.length, builtList.length, 'Catalog extension count mismatch');
 
+		const expectedSums = buildSha256SumsText(builtList);
+		const actualSums = readFileSync(sha256SumsPath, 'utf8');
+		assert.equal(actualSums, expectedSums, 'SHA256SUMS.txt differs from deterministic rebuild');
+
 		for (const item of builtList) {
-			const outVsix = join(artifactsDir, item.archiveFileName);
+			const outVsix = join(outDir, item.archiveFileName);
 			const outSha = `${outVsix}.sha256`;
 			assert.ok(existsSync(outVsix), `Missing VSIX: ${outVsix}`);
 			assert.ok(existsSync(outSha), `Missing SHA-256: ${outSha}`);
@@ -415,11 +500,14 @@ export function packAllExtensions(mode = 'build') {
 			assert.ok(catEntry, `Missing catalog entry for ${item.id}`);
 			assert.equal(catEntry.sha256, item.sha256, `Catalog sha256 mismatch for ${item.id}`);
 			assert.equal(catEntry.byteLength, item.byteLength, `Catalog byteLength mismatch for ${item.id}`);
+			assert.equal(catEntry.assetName, item.archiveFileName, `Catalog assetName mismatch for ${item.id}`);
 		}
 
 		return {
 			mode: 'verify',
 			ok: true,
+			repository: catalog.repository,
+			releaseTag: catalog.releaseTag ?? null,
 			verified: builtList.map(i => ({ id: i.id, version: i.version, sha256: i.sha256, byteLength: i.byteLength })),
 		};
 	}
@@ -427,9 +515,29 @@ export function packAllExtensions(mode = 'build') {
 	throw new Error(`Unknown pack mode '${mode}'. Expected 'build' or 'verify'.`);
 }
 
+function parseCliArgs(argv) {
+	let mode = 'build';
+	const options = {};
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		if (!arg.startsWith('--') && i === 0) {
+			mode = arg;
+		} else if (arg === '--release-tag') {
+			options.releaseTag = argv[++i];
+		} else if (arg === '--repository') {
+			options.repository = argv[++i];
+		} else if (arg === '--out-dir') {
+			options.outDir = argv[++i];
+		} else {
+			throw new Error(`Unknown argument: ${arg}`);
+		}
+	}
+	return { mode, options };
+}
+
 const isCli = resolve(process.argv[1] ?? '') === resolve(fileURLToPath(import.meta.url));
 if (isCli) {
-	const mode = process.argv[2] ?? 'build';
-	const result = packAllExtensions(mode);
+	const { mode, options } = parseCliArgs(process.argv.slice(2));
+	const result = packAllExtensions(mode, options);
 	console.log(JSON.stringify(result, null, 2));
 }

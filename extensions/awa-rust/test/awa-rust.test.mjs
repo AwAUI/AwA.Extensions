@@ -14,7 +14,7 @@ const repoRoot = resolve(extDir, '..', '..');
 const distEntryPath = join(extDir, 'dist', 'extension.js');
 const vsixPath = join(repoRoot, 'artifacts', 'awacode.rust-0.1.0.vsix');
 const shaPath = `${vsixPath}.sha256`;
-const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 
 function createMockVsCodeHost(options = {}) {
 	const mode = options.mode ?? 'strict-minimal';
@@ -434,7 +434,7 @@ test('1. awacode.rust v0.1.0 manifest, Rust 2021/2024 & TOML grammars, lifetime-
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	const catRust = catalog.extensions.find(e => e.id === 'awacode.rust');
-	assert.ok(catRust, 'Missing awacode.rust in registry/catalog.json');
+	assert.ok(catRust, 'Missing awacode.rust in artifacts/catalog.json');
 	assert.equal(catRust.version, '0.1.0');
 	assert.equal(catRust.vsixRelativePath, 'artifacts/awacode.rust-0.1.0.vsix');
 	assert.equal(catRust.commandCount, 12);

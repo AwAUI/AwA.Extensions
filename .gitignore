@@ -8,9 +8,11 @@ Thumbs.db
 *.swo
 .idea/
 
-# Temporary build / packaging files
-artifacts/*.tmp
-artifacts/*.stage/
+# Build & release artifacts (published via GitHub Releases, never committed to git)
+artifacts/
+extensions/*/dist/
+*.vsix
+*.vsix.sha256
 *.log
 coverage/
 .nyc_output/

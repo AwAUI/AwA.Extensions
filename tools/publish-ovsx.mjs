@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Publishes the packaged AwA.Extensions .vsix archives listed in registry/catalog.json to Open VSX.
+// Publishes the packaged AwA.Extensions .vsix archives listed in artifacts/catalog.json to Open VSX.
 //
 // Usage:
 //   OVSX_PAT=<token> node tools/publish-ovsx.mjs [options]
@@ -9,6 +9,7 @@
 //   --only <id[,id...]>  Restrict to extension ids (e.g. awacode.go,awacode.rust).
 //   --create-namespace   Create the publisher namespace on Open VSX before publishing (idempotent: "already exists" is ignored).
 //   --registry <url>     Open VSX registry URL (default: https://open-vsx.org).
+//   --catalog <path>     Path to catalog.json (default: artifacts/catalog.json).
 //
 // Safety: every archive is checked against catalog.json (SHA-256 + byte length) and the on-disk .sha256 file
 // before upload, and versions already present on the registry are skipped, so re-runs are safe.
@@ -21,16 +22,17 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const catalogPath = join(repoRoot, 'registry', 'catalog.json');
+const defaultCatalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 
 function parseArgs(argv) {
-	const opts = { dryRun: false, only: null, createNamespace: false, registry: 'https://open-vsx.org' };
+	const opts = { dryRun: false, only: null, createNamespace: false, registry: 'https://open-vsx.org', catalogPath: defaultCatalogPath };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
 		if (a === '--dry-run') opts.dryRun = true;
 		else if (a === '--create-namespace') opts.createNamespace = true;
 		else if (a === '--only') opts.only = new Set((argv[++i] ?? '').split(',').map(s => s.trim()).filter(Boolean));
 		else if (a === '--registry') opts.registry = (argv[++i] ?? '').replace(/\/+$/, '');
+		else if (a === '--catalog') opts.catalogPath = resolve(argv[++i] ?? '');
 		else throw new Error(`Unknown option: ${a}`);
 	}
 	if (opts.only && opts.only.size === 0) throw new Error('--only requires at least one extension id');
@@ -82,7 +84,8 @@ async function main() {
 	const token = process.env.OVSX_PAT ?? '';
 	if (!opts.dryRun && !token) throw new Error('OVSX_PAT is not set. Export your Open VSX access token, or use --dry-run.');
 
-	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
+	if (!existsSync(opts.catalogPath)) throw new Error(`Missing catalog: ${opts.catalogPath} (run 'npm run pack')`);
+	const catalog = JSON.parse(readFileSync(opts.catalogPath, 'utf8'));
 	let entries = catalog.extensions;
 	if (opts.only) {
 		const known = new Set(entries.map(e => e.id));

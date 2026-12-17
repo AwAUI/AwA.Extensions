@@ -1,0 +1,203 @@
+name: Release
+
+# Builds deterministic OPC .vsix archives, SHA-256 checksums (SHA256SUMS.txt + per-file .sha256),
+# and catalog.json (consumed by AwA.Code's Official Extensions section), then publishes a GitHub Release.
+#
+# Triggers:
+# - Push a version tag such as v0.3.0 or v2026.12.18
+# - Manual workflow_dispatch (supports dry_run=true to verify packaging without creating a Release)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.3.0 or v0.4.0-beta.1)"
+        required: true
+        type: string
+      dry_run:
+        description: "Build, test and upload workflow artifacts without creating a GitHub Release"
+        required: false
+        default: true
+        type: boolean
+      publish_ovsx:
+        description: "Also publish VSIX packages to Open VSX (requires OVSX_PAT secret)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package-and-release:
+    name: Build, Verify & Publish Official Extensions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout AwA.Extensions
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_PUBLISH_OVSX: ${{ inputs.publish_ovsx }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            raw="$REF_NAME"
+            should_publish="true"
+            publish_ovsx="false"
+          else
+            raw="$INPUT_TAG"
+            if [ "${INPUT_DRY_RUN:-true}" = "true" ]; then
+              should_publish="false"
+            else
+              should_publish="true"
+            fi
+            publish_ovsx="${INPUT_PUBLISH_OVSX:-false}"
+          fi
+
+          if [[ "$raw" != v* ]]; then
+            tag="v$raw"
+          else
+            tag="$raw"
+          fi
+
+          if ! [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Invalid release tag '$tag'"
+            exit 1
+          fi
+
+          if [[ "$tag" == *-* ]]; then
+            is_prerelease="true"
+          else
+            is_prerelease="false"
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$should_publish" >> "$GITHUB_OUTPUT"
+          echo "publish_ovsx=$publish_ovsx" >> "$GITHUB_OUTPUT"
+          echo "Prepared release $tag (prerelease=$is_prerelease, publish=$should_publish, ovsx=$publish_ovsx)"
+
+      - name: Build all extensions
+        run: npm run build
+
+      - name: Package deterministic VSIX archives & release catalog
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build \
+            --release-tag "$RELEASE_TAG" \
+            --repository "$REPO_SLUG"
+          NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs verify \
+            --release-tag "$RELEASE_TAG" \
+            --repository "$REPO_SLUG"
+
+      - name: Run extension test suite
+        run: NODE_NO_WARNINGS=1 node --test extensions/*/test/*.test.mjs
+
+      - name: Generate release notes
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const catalog = JSON.parse(fs.readFileSync("artifacts/catalog.json", "utf8"));
+            const lines = [
+              `# AwA.Extensions ${process.env.RELEASE_TAG}`,
+              "",
+              "Official MIT-licensed extensions for **AwA.Code** and **Visual Studio Code**.",
+              "",
+              "## Packaged Extensions",
+              "",
+              "| Extension | ID | Version | Size | SHA-256 |",
+              "| --- | --- | --- | --- | --- |",
+            ];
+            for (const ext of catalog.extensions) {
+              const kb = (ext.byteLength / 1024).toFixed(1);
+              lines.push(`| ${ext.displayName} | \`${ext.id}\` | \`${ext.version}\` | ${kb} KiB | \`${ext.sha256.slice(0, 12)}…\` |`);
+            }
+            lines.push(
+              "",
+              "## Assets",
+              "",
+              "- `catalog.json`: Official extension catalog consumed by AwA.Code.",
+              "- `SHA256SUMS.txt` & `*.vsix.sha256`: Deterministic SHA-256 verification digests.",
+              "- `*.vsix`: Standard OPC VSIX packages compatible with AwA.Code and VS Code.",
+              ""
+            );
+            fs.writeFileSync("artifacts/release-notes.md", lines.join("\n"), "utf8");
+          '
+
+      - name: Upload workflow release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: awa-extensions-${{ steps.meta.outputs.tag }}
+          path: |
+            artifacts/*.vsix
+            artifacts/*.vsix.sha256
+            artifacts/SHA256SUMS.txt
+            artifacts/catalog.json
+            artifacts/release-notes.md
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          assets=(
+            artifacts/*.vsix
+            artifacts/*.vsix.sha256
+            artifacts/SHA256SUMS.txt
+            artifacts/catalog.json
+          )
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --notes-file artifacts/release-notes.md
+          else
+            flags=(--title "AwA.Extensions $RELEASE_TAG" --notes-file artifacts/release-notes.md)
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$RELEASE_TAG" "${assets[@]}" "${flags[@]}"
+          fi
+
+      - name: Publish to Open VSX (optional)
+        if: steps.meta.outputs.should_publish == 'true' && steps.meta.outputs.publish_ovsx == 'true'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OVSX_PAT:-}" ]; then
+            echo "::error::publish_ovsx=true was requested but OVSX_PAT secret is not configured."
+            exit 1
+          fi
+          npm run publish:ovsx
