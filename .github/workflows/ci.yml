@@ -33,3 +33,32 @@ jobs:
 
       - name: Verify deterministic VSIX & catalog
         run: npm run verify:vsix
+
+  native:
+    name: Native C# host (build, AOT analyzers & unit tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout AwA.Extensions
+        uses: actions/checkout@v4
+
+      # The native port builds against the AwA.Code.Extensibility SDK from the AwA.Code repository.
+      - name: Checkout AwA.Code (SDK)
+        uses: actions/checkout@v4
+        with:
+          repository: AwAUI/AwA.Code
+          ref: main
+          path: awa-code
+          fetch-depth: 1
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Build native awacode.csharp (warnings as errors, AOT/trim analyzers)
+        run: dotnet build extensions/awa-csharp/native/AwaCSharp.Native.csproj -c Release -p:AwaCodeRoot=${{ github.workspace }}/awa-code/
+
+      - name: Run native unit tests
+        run: dotnet test extensions/awa-csharp/native/tests/AwaCSharp.Native.Tests.csproj -c Release -p:AwaCodeRoot=${{ github.workspace }}/awa-code/

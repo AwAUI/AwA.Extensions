@@ -27,6 +27,11 @@ on:
         required: false
         default: false
         type: boolean
+      awa_code_ref:
+        description: "AwA.Code ref providing the AwA.Code.Extensibility SDK for native (NativeAOT) builds"
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -36,8 +41,76 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Platform-specific packages (<id>-<version>-<platform>.vsix) for extensions that declare awa.nativeMain.
+  # NativeAOT compiles per OS; macOS builds both architectures, Windows cross-compiles arm64.
+  native:
+    name: Native package (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+          - target: darwin-x64
+            runner: macos-15
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: win32-x64
+            runner: windows-2025
+          - target: win32-arm64
+            runner: windows-2025
+
+    steps:
+      - name: Checkout AwA.Extensions
+        uses: actions/checkout@v4
+
+      - name: Checkout AwA.Code (AwA.Code.Extensibility SDK)
+        uses: actions/checkout@v4
+        with:
+          repository: AwAUI/AwA.Code
+          ref: ${{ inputs.awa_code_ref || 'main' }}
+          path: awa-code
+          fetch-depth: 1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Install NativeAOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Build extensions
+        run: npm run build
+
+      - name: Publish NativeAOT hosts & pack platform VSIX
+        shell: bash
+        env:
+          AWA_CODE_ROOT: ${{ github.workspace }}/awa-code
+        run: NODE_NO_WARNINGS=1 node tools/build-native.mjs --target "${{ matrix.target }}"
+
+      - name: Upload platform packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: |
+            artifacts/*-${{ matrix.target }}.vsix
+            artifacts/*-${{ matrix.target }}.vsix.sha256
+          if-no-files-found: error
+
   package-and-release:
     name: Build, Verify & Publish Official Extensions
+    needs: native
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -103,6 +176,13 @@ jobs:
       - name: Build all extensions
         run: npm run build
 
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: artifacts
+          merge-multiple: true
+
       - name: Package deterministic VSIX archives & release catalog
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
@@ -140,6 +220,10 @@ jobs:
             for (const ext of catalog.extensions) {
               const kb = (ext.byteLength / 1024).toFixed(1);
               lines.push(`| ${ext.displayName} | \`${ext.id}\` | \`${ext.version}\` | ${kb} KiB | \`${ext.sha256.slice(0, 12)}…\` |`);
+              for (const p of ext.platforms ?? []) {
+                const pkb = (p.byteLength / 1024).toFixed(1);
+                lines.push(`| ${ext.displayName} (native, ${p.targetPlatform}) | \`${ext.id}\` | \`${ext.version}\` | ${pkb} KiB | \`${p.sha256.slice(0, 12)}…\` |`);
+              }
             }
             lines.push(
               "",
@@ -148,6 +232,7 @@ jobs:
               "- `catalog.json`: Official extension catalog consumed by AwA.Code.",
               "- `SHA256SUMS.txt` & `*.vsix.sha256`: Deterministic SHA-256 verification digests.",
               "- `*.vsix`: Standard OPC VSIX packages compatible with AwA.Code and VS Code.",
+              "- `*-<platform>.vsix`: Platform packages that add the NativeAOT host; AwA.Code runs it natively, VS Code keeps using the Node entry.",
               ""
             );
             fs.writeFileSync("artifacts/release-notes.md", lines.join("\n"), "utf8");

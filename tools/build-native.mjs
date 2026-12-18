@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the NativeAOT host of every extension that declares `awa.nativeMain` (an `extensions/<name>/native/*.csproj`
-// project) and packs a platform-specific VSIX (`<id>-<version>@<platform>.vsix`) next to the universal one.
+// project) and packs a platform-specific VSIX (`<id>-<version>-<platform>.vsix`) next to the universal one.
 //
 //   node tools/build-native.mjs                       # current platform, every native extension
 //   node tools/build-native.mjs --target linux-x64    # cross-target (needs the matching NativeAOT toolchain)
@@ -33,6 +33,22 @@ function parseArgs(argv) {
 	return options;
 }
 
+/**
+ * macOS arm64 refuses to run unsigned Mach-O binaries. The NativeAOT link step adds an ad-hoc (linker) signature;
+ * verify it and fall back to an explicit ad-hoc signature. Developer ID signing, when configured, happens later.
+ */
+export function ensureMacSignature(executablePath) {
+	if (process.platform !== 'darwin') {
+		throw new Error(`darwin targets must be built on macOS (codesign is required for ${executablePath}).`);
+	}
+	try {
+		execFileSync('codesign', ['--verify', '--strict', executablePath], { stdio: 'pipe' });
+	} catch {
+		execFileSync('codesign', ['--force', '--sign', '-', executablePath], { stdio: 'pipe' });
+		execFileSync('codesign', ['--verify', '--strict', executablePath], { stdio: 'pipe' });
+	}
+}
+
 export function buildNativeExtensions(options) {
 	const rid = NATIVE_TARGETS[options.targetPlatform];
 	if (!rid) {
@@ -52,11 +68,15 @@ export function buildNativeExtensions(options) {
 
 		const publishDir = mkdtempSync(join(tmpdir(), `awa-native-${name}-`));
 		try {
-			execFileSync('dotnet', ['publish', join(nativeDir, project), '-c', 'Release', '-r', rid, '-o', publishDir, '--nologo'], {
+			const publishArgs = ['publish', join(nativeDir, project), '-c', 'Release', '-r', rid, '-o', publishDir, '--nologo'];
+			// CI checks out AwA.Code (the AwA.Code.Extensibility SDK) elsewhere; locally it sits next to this repository.
+			if (process.env.AWA_CODE_ROOT) publishArgs.push(`-p:AwaCodeRoot=${resolve(process.env.AWA_CODE_ROOT)}/`);
+			execFileSync('dotnet', publishArgs, {
 				stdio: 'inherit',
 				env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
 			});
 			const exeName = pkg.awa.nativeMain.path.split('/').pop() + (rid.startsWith('win-') ? '.exe' : '');
+			if (options.targetPlatform.startsWith('darwin-')) ensureMacSignature(join(publishDir, exeName));
 			results.push(packNativeExtension(extDir, {
 				targetPlatform: options.targetPlatform,
 				executablePath: join(publishDir, exeName),

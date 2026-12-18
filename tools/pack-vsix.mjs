@@ -55,6 +55,19 @@ export const NATIVE_TARGETS = {
 	'win32-arm64': 'win-arm64',
 };
 
+/**
+ * Target platform of a platform-specific archive name (`<id>-<version>-<platform>.vsix`), or null for universal ones.
+ * Only `[A-Za-z0-9._-]` is used so GitHub Release asset names stay unchanged.
+ */
+export function platformOfArchive(fileName) {
+	if (!fileName.endsWith('.vsix') && !fileName.endsWith('.vsix.sha256')) return null;
+	const stem = fileName.replace(/\.vsix(\.sha256)?$/, '');
+	for (const platform of Object.keys(NATIVE_TARGETS)) {
+		if (stem.endsWith(`-${platform}`)) return platform;
+	}
+	return null;
+}
+
 const crcTable = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
 	let c = i;
@@ -391,6 +404,7 @@ export function packExtensionInMemory(extDir, options = {}) {
 		readmeUrl: hasReadme ? `${rawBase}/README.md` : null,
 		repositoryUrl: `https://github.com/${repository}/tree/${encodeURIComponent(rawRef)}/${extRelDir}`,
 		archiveFileName,
+		downloadBase,
 		sha256: digest,
 		byteLength: archive.length,
 		engines: pkg.engines ?? { vscode: '^1.85.0' },
@@ -435,12 +449,55 @@ function buildCatalogObject(builtList, repository, releaseTag) {
 			capabilities: item.capabilities,
 			commandCount: item.commandCount,
 			settingCount: item.settingCount,
+			platforms: (item.platforms ?? []).map(p => ({
+				targetPlatform: p.targetPlatform,
+				assetName: p.assetName,
+				vsixRelativePath: p.vsixRelativePath,
+				downloadUrl: p.downloadUrl,
+				sha256Url: p.sha256Url,
+				sha256: p.sha256,
+				byteLength: p.byteLength,
+			})),
 		})),
 	};
 }
 
+/**
+ * Platform-specific packages (`<id>-<version>-<platform>.vsix`, built by tools/build-native.mjs) already present in
+ * <paramref name="outDir"/> for the extension's current version. They carry the NativeAOT host; the catalog lists them
+ * next to the universal (Node-only) package so AwA.Code can pick the one matching its platform.
+ */
+function collectPlatformAssets(outDir, item) {
+	if (!existsSync(outDir)) return [];
+	const prefix = `${item.id}-${item.version}-`;
+	const assets = [];
+	for (const file of readdirSync(outDir).sort()) {
+		if (!file.startsWith(prefix) || !file.endsWith('.vsix')) continue;
+		const targetPlatform = file.slice(prefix.length, -'.vsix'.length);
+		if (!NATIVE_TARGETS[targetPlatform]) continue;
+		const bytes = readFileSync(join(outDir, file));
+		const digest = sha256(bytes);
+		const shaPath = join(outDir, `${file}.sha256`);
+		if (existsSync(shaPath)) {
+			assert.equal(readFileSync(shaPath, 'utf8').trim(), `${digest}  ${file}`, `${file}.sha256 does not match the archive`);
+		}
+		assets.push({
+			targetPlatform,
+			assetName: file,
+			archiveFileName: file,
+			vsixRelativePath: posix.join('artifacts', file),
+			downloadUrl: `${item.downloadBase}/${encodeURIComponent(file)}`,
+			sha256Url: `${item.downloadBase}/${encodeURIComponent(`${file}.sha256`)}`,
+			sha256: digest,
+			byteLength: bytes.length,
+		});
+	}
+	return assets;
+}
+
 function buildSha256SumsText(builtList) {
 	return builtList
+		.flatMap(item => [item, ...(item.platforms ?? [])])
 		.map(item => `${item.sha256}  ${item.archiveFileName}`)
 		.join('\n') + '\n';
 }
@@ -467,8 +524,8 @@ export function packAllExtensions(mode = 'build', options = {}) {
 
 		// Clean stale packaged files from previous builds so artifacts/ always matches current sources.
 		for (const existing of readdirSync(outDir)) {
-			// Platform-specific native packages (`id-version@platform.vsix`) are built separately by packNativeExtension.
-			if (existing.includes('@')) continue;
+			// Platform-specific native packages (`id-version-platform.vsix`) are built separately by packNativeExtension.
+			if (platformOfArchive(existing) !== null) continue;
 			if (existing.endsWith('.vsix') || existing.endsWith('.vsix.sha256')) {
 				rmSync(join(outDir, existing), { force: true });
 			}
@@ -481,6 +538,7 @@ export function packAllExtensions(mode = 'build', options = {}) {
 			writeFileSync(outSha, `${item.sha256}  ${item.archiveFileName}\n`, 'utf8');
 		}
 
+		for (const item of builtList) item.platforms = collectPlatformAssets(outDir, item);
 		writeFileSync(sha256SumsPath, buildSha256SumsText(builtList), 'utf8');
 		const catalog = buildCatalogObject(builtList, repository, releaseTag);
 		writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + '\n', 'utf8');
@@ -501,6 +559,7 @@ export function packAllExtensions(mode = 'build', options = {}) {
 				sha256: i.sha256,
 				byteLength: i.byteLength,
 				entryCount: i.entryCount,
+				platforms: i.platforms.map(p => p.targetPlatform),
 			})),
 		};
 	}
@@ -510,6 +569,7 @@ export function packAllExtensions(mode = 'build', options = {}) {
 		assert.ok(existsSync(sha256SumsPath), `Missing SHA256SUMS.txt: ${sha256SumsPath}`);
 		const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 		assert.equal(catalog.extensions.length, builtList.length, 'Catalog extension count mismatch');
+		for (const item of builtList) item.platforms = collectPlatformAssets(outDir, item);
 
 		const expectedSums = buildSha256SumsText(builtList);
 		const actualSums = readFileSync(sha256SumsPath, 'utf8');
@@ -531,6 +591,11 @@ export function packAllExtensions(mode = 'build', options = {}) {
 			assert.equal(catEntry.sha256, item.sha256, `Catalog sha256 mismatch for ${item.id}`);
 			assert.equal(catEntry.byteLength, item.byteLength, `Catalog byteLength mismatch for ${item.id}`);
 			assert.equal(catEntry.assetName, item.archiveFileName, `Catalog assetName mismatch for ${item.id}`);
+			const catPlatforms = catEntry.platforms ?? [];
+			assert.deepEqual(
+				catPlatforms.map(p => `${p.targetPlatform} ${p.sha256} ${p.byteLength} ${p.assetName}`),
+				item.platforms.map(p => `${p.targetPlatform} ${p.sha256} ${p.byteLength} ${p.assetName}`),
+				`Catalog platform packages differ from artifacts/ for ${item.id}`);
 		}
 
 		return {
@@ -546,7 +611,7 @@ export function packAllExtensions(mode = 'build', options = {}) {
 }
 
 /**
- * Packs a platform-specific VSIX (`<id>-<version>@<platform>.vsix`) that ships the NativeAOT executable declared by
+ * Packs a platform-specific VSIX (`<id>-<version>-<platform>.vsix`) that ships the NativeAOT executable declared by
  * `awa.nativeMain` next to the Node entry, so AwA.Code runs the native host and VS Code keeps using `main`.
  */
 export function packNativeExtension(extDir, options) {
@@ -574,7 +639,7 @@ export function packNativeExtension(extDir, options) {
 	const entryPaths = new Set(sourceEntries.map(e => e.path));
 
 	const extensionId = `${pkg.publisher}.${pkg.name}`.toLowerCase();
-	const archiveFileName = `${extensionId}-${pkg.version}@${targetPlatform}.vsix`;
+	const archiveFileName = `${extensionId}-${pkg.version}-${targetPlatform}.vsix`;
 	const allEntries = [
 		{ path: '[Content_Types].xml', data: Buffer.from(buildContentTypesXml(sourceEntries), 'utf8') },
 		{ path: 'extension.vsixmanifest', data: Buffer.from(buildVsixManifestXml(pkg, entryPaths, targetPlatform), 'utf8') },
