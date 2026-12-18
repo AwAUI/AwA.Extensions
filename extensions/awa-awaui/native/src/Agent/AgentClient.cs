@@ -28,7 +28,16 @@ public sealed class NamedPipeAgentTransport : IAgentTransport
 
         await using var pipe = new NamedPipeClientStream(".", window.PipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        await pipe.ConnectAsync(ConnectTimeoutMs, cancellation).ConfigureAwait(false);
+        try
+        {
+            await pipe.ConnectAsync(ConnectTimeoutMs, cancellation).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException(Text.L(
+                $"Timed out connecting to AwAUI window (pid {window.Pid}). The window may have exited or become unresponsive.",
+                $"连接 AwAUI 窗口超时（pid {window.Pid}），窗口可能已退出或无响应。"));
+        }
         await pipe.WriteAsync(BitConverter.GetBytes(body.Length), cancellation).ConfigureAwait(false);
         await pipe.WriteAsync(body, cancellation).ConfigureAwait(false);
         await pipe.FlushAsync(cancellation).ConfigureAwait(false);

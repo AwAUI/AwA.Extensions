@@ -2,7 +2,7 @@
   "name": "awaui",
   "displayName": "AwAUI Studio",
   "description": "%awaui.description%",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {

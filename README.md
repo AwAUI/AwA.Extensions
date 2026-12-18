@@ -22,7 +22,7 @@ AwA.Extensions/
 │   ├── test-native.mjs           # Builds every native host (warnings as errors, AOT analyzers) + runs its xUnit tests
 │   └── stage-awaui-lsp.mjs       # Publishes awaui-lsp into extensions/awa-awaui/server/ for platform packages
 └── extensions/                   # Each: package.json (contributes) + native/*.csproj (C# host) + native/tests (xUnit)
-    ├── awa-awaui/                         # AwAUI Studio (awacode.awaui v0.1.0)
+    ├── awa-awaui/                         # AwAUI Studio (awacode.awaui v0.1.1)
     ├── awa-csharp/                        # Flagship C# & .NET extension (awacode.csharp v0.4.0)
     ├── awa-go/                            # Go, gopls, Delve & Go Modules (awacode.go v0.2.0)
     ├── awa-python/                        # Python 3.12+, Pyright, Pytest & debugpy (awacode.python v0.2.0)
@@ -89,7 +89,7 @@ AwA.Extensions/
 | **8 AST-Lite Refactorings & Scaffolding** | Organize Usings, Convert Namespace Style, Generate Constructor (`ThrowIfNull`), Generate XML Doc, Extract Interface, Implement Interface, Add Missing Using (100+ BCL + workspace symbols), Toggle Async/Sync, 10 C# item templates & `dotnet new` |
 | **NativeAOT Host** | Single-file NativeAOT executable (no .NET runtime or Node required) speaking AwA.Code extension protocol v2 |
 
-### `awacode.awaui` v0.1.0 — AwAUI Studio
+### `awacode.awaui` v0.1.1 — AwAUI Studio
 
 Bundled `awaui-lsp` language server, live `awaui dev --agent` session explorer, one-click Run with Hot Reload, verify-on-save, the AW diagnostics encyclopedia, a new-project wizard and AwAUI Doctor — see [extensions/awa-awaui/README.md](./extensions/awa-awaui/README.md).
 

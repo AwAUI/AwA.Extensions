@@ -209,8 +209,22 @@ public sealed class AgentClientTests
     public async Task MissingWindowFailsFast()
     {
         var window = new AgentWindow(Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), 1, Path.Combine(Path.GetTempPath(), "x.csproj"));
+        if (!OperatingSystem.IsWindows())
+            Assert.False(SessionDiscovery.IsPipeAvailable(window));
         var result = await new AgentClient(NamedPipeAgentTransport.Instance)
             .VerifyAsync(window, 0, TimeSpan.FromSeconds(5), CancellationToken.None);
         Assert.False(result.Verified);
+        Assert.Contains("pid 1", result.Error ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PipeAvailabilityMatchesLiveNamedPipeServer()
+    {
+        await using var server = new FakeAgentServer((_, _) => """{"revision":1,"frame":1,"pending":false}""");
+        // Wait until the server loop has bound its NamedPipeServerStream by doing one status round-trip.
+        var reply = await new AgentClient(NamedPipeAgentTransport.Instance)
+            .StatusAsync(server.Window, TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.Equal(1, reply.Frame);
+        Assert.True(SessionDiscovery.IsPipeAvailable(server.Window));
     }
 }

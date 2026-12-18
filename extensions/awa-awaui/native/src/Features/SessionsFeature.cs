@@ -165,6 +165,7 @@ public sealed class SessionsFeature : IDisposable
     private async Task ReportFailureAsync(AgentSession session, Exception ex)
     {
         host.Log($"{session.Window.ProjectName}: {ex.Message}");
+        Rescan();
         string logs = Text.L("Show Log", "查看日志");
         var answer = await host.Window.ShowWarningMessageAsync($"AwAUI {session.Window.ProjectName}: {ex.Message}", logs);
         if (answer == logs)
@@ -212,7 +213,7 @@ public sealed class SessionsFeature : IDisposable
                 ? $"pid {s.Window.Pid}"
                 : Text.L($"pid {s.Window.Pid} · exited", $"pid {s.Window.Pid} · 已退出"),
             Tooltip = $"{s.Window.Project}\n{Text.L("Session", "会话")} {s.Window.Id}\n{Text.L("Started", "启动于")} {s.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}",
-            IconId = s.Alive ? "vm-running" : "debug-disconnect",
+            IconId = s.Alive ? "pulse" : "circle-slash",
             ContextValue = s.Alive ? "awaui.session" : "awaui.session.stale",
             Command = s.Alive ? new Command("awaui.sessions.snapshot", Text.L("Show Element Snapshot", "查看元素快照"), [System.Text.Json.Nodes.JsonValue.Create(s.Window.Id)]) : null,
         };

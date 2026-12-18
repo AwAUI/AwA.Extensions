@@ -165,7 +165,7 @@ public sealed class VerifyFeature : IDisposable
             }
             else if (Restarted(session) is { } replacement)
             {
-                ShowResult("$(debug-restart) AwAUI",
+                ShowResult("$(sync) AwAUI",
                     Text.L($"{trigger}: the app restarted (the change could not be hot-reloaded). New session pid {replacement.Window.Pid}.",
                         $"{trigger}：应用已重启（该修改无法热重载）。新会话 pid {replacement.Window.Pid}。"),
                     null);
@@ -227,7 +227,11 @@ public sealed class VerifyFeature : IDisposable
         }
         catch (Exception ex) when (SessionsFeature.IsAgentFailure(ex))
         {
-            ShowResult("$(warning) AwAUI", ex.Message, "awaui.sessions.logs", session.Window.Id);
+            sessions.Rescan();
+            if (sessions.Live.Any(s => s.Window.Id == session.Window.Id))
+                ShowResult("$(warning) AwAUI", ex.Message, "awaui.sessions.logs", session.Window.Id);
+            else
+                ShowIdle();
             await host.Window.ShowWarningMessageAsync($"AwAUI {session.Window.ProjectName}: {ex.Message}");
         }
     }
@@ -245,7 +249,7 @@ public sealed class VerifyFeature : IDisposable
         }
         else
         {
-            status.Text = live.Count == 1 ? $"$(vm-running) AwAUI: {live[0].Window.ProjectName}" : $"$(vm-running) AwAUI: {live.Count}";
+            status.Text = live.Count == 1 ? $"$(pulse) AwAUI: {live[0].Window.ProjectName}" : $"$(pulse) AwAUI: {live.Count}";
             status.Tooltip = Text.L("Hot reload session running. Saving .awaui/.css/.cs files verifies the live window. Click to check now.",
                 "热重载会话运行中。保存 .awaui/.css/.cs 文件会自动验证真实窗口。点击立即检查。");
             status.Command = "awaui.verifyNow";

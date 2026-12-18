@@ -78,7 +78,7 @@ function readZipExternalModes(zipBuf) {
 test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId menu, NLS keys and settings', () => {
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'awaui');
-	assert.equal(pkg.version, '0.1.0');
+	assert.equal(pkg.version, '0.1.1');
 	assert.equal(pkg.license, 'MIT');
 
 	// Native-only: AwA.Code runs the NativeAOT host declared by awa.nativeMain; there is no Node entry.

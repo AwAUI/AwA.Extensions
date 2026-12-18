@@ -77,6 +77,43 @@ public sealed class SessionDiscoveryTests : IDisposable
         // A pid that started after its marker was written was recycled by another program.
         Assert.False(SessionDiscovery.IsProcessAlive(Environment.ProcessId, DateTime.UtcNow.AddYears(-1)));
         Assert.False(SessionDiscovery.IsProcessAlive(int.MaxValue - 7, DateTime.UtcNow));
+        Assert.False(SessionDiscovery.IsProcessAlive(0, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void UnreachablePipeIsNotAliveAndItsMarkerIsPreservedWhileProcessLives()
+    {
+        string project = Path.Combine(Workspace, "App", "App.csproj");
+        var unreachable = WriteMarker(project, 100);
+        var dead = WriteMarker(project, 200);
+        var discovery = new SessionDiscovery(
+            Path.Combine(temp.FullName, "debug-v1"),
+            isAlive: (pid, _) => pid == 100,
+            isPipeAvailable: _ => false);
+
+        var sessions = discovery.Scan([Workspace]);
+        var liveProcSession = sessions.Single(s => s.Window.Id == unreachable.Id);
+        Assert.False(liveProcSession.Alive);
+        Assert.True(liveProcSession.ProcessAlive);
+        Assert.Empty(discovery.LiveInWorkspace([Workspace]));
+
+        // Only the dead process marker is deleted; the live process marker is left alone.
+        Assert.Equal(1, discovery.CleanStale(sessions));
+        var dir = Path.Combine(temp.FullName, "debug-v1");
+        Assert.True(File.Exists(Path.Combine(dir, unreachable.Id + ".json")));
+        Assert.False(File.Exists(Path.Combine(dir, dead.Id + ".json")));
+    }
+
+    [Theory]
+    [InlineData("1234 (AwA.Code.Deskto) Z 1 1234 1234 0 -1", true)]
+    [InlineData("1234 (weird (name) with spaces) Z 1 2", true)]
+    [InlineData("1234 (app) X 1 2", true)]
+    [InlineData("1234 (AwA.Code.Deskto) S 1 1234 1234 0 -1", false)]
+    [InlineData("1234 (AwA.Code.Deskto) R 1 1234 1234 0 -1", false)]
+    [InlineData("malformed", false)]
+    public void LinuxZombieStatParsingDetectsZombieAndDeadStates(string stat, bool expectedZombie)
+    {
+        Assert.Equal(expectedZombie, SessionDiscovery.IsLinuxZombieStat(stat));
     }
 
     public void Dispose() => temp.Delete(recursive: true);

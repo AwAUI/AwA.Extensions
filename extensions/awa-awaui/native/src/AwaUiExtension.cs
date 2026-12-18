@@ -7,7 +7,7 @@ namespace AwaUiStudio;
 /// <summary>Native entry point of awacode.awaui (AwAUI Studio).</summary>
 public sealed class AwaUiExtension : IAwaExtension
 {
-    public const string Version = "0.1.0";
+    public const string Version = "0.1.1";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
