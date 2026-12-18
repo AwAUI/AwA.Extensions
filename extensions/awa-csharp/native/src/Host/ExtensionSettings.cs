@@ -62,4 +62,5 @@ public sealed class HostCapabilities
     public bool TreeViews { get; set; }
     public bool CodeLens { get; set; }
     public bool DebugProvider { get; set; }
+    public bool LanguageServer { get; set; }
 }

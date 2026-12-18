@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AwA.Code.Extensibility;
 using AwaRust;
 
 namespace AwaRust.Tests;
@@ -33,11 +34,21 @@ public sealed class FakeStatusBarItem(string id, double priority) : IStatusBarIt
     public void Dispose() => Visible = false;
 }
 
+public sealed class FakeRustTreeView(string viewId) : IRustTreeView
+{
+    public string ViewId { get; } = viewId;
+    public string? Message { get; set; }
+    public int RefreshCount { get; private set; }
+    public bool Disposed { get; private set; }
+    public void Refresh() => RefreshCount++;
+    public void Dispose() => Disposed = true;
+}
+
 /// <summary>
 /// Port of the TS tests' <c>createMockVsCodeHost</c>: <c>strictMinimal</c> mimics a host where optional UI (status bar,
 /// output channel, notifications) is unavailable; full mode records status bar items and notifications.
 /// </summary>
-public sealed class FakeRustHost(string? workspaceRoot = null, bool strictMinimal = true) : IRustHost
+public sealed class FakeRustHost(string? workspaceRoot = null, bool strictMinimal = true, bool trusted = true) : IRustHost
 {
     private readonly List<string> logs = [];
     private FakeDocument? activeDocument;
@@ -48,9 +59,14 @@ public sealed class FakeRustHost(string? workspaceRoot = null, bool strictMinima
     public List<FakeStatusBarItem> CreatedStatusBarItems { get; } = [];
     public List<(NotifyLevel Level, string Message)> Notifications { get; } = [];
     public List<string> OpenedFiles { get; } = [];
+    public List<(IReadOnlyList<DocumentFilter> Selector, CodeLensProvider Provider)> CodeLensProviders { get; } = [];
+    public Dictionary<string, FakeRustTreeView> TreeViews { get; } = new(StringComparer.Ordinal);
+    public List<(LanguageServerOptions Options, bool Disposed)> LanguageServerRegistrations { get; } = [];
+    public List<JsonObject> StartedDebugConfigurations { get; } = [];
     public int AppliedEditCount { get; private set; }
 
     public HostCapabilities Capabilities { get; } = new() { OutputChannel = !strictMinimal };
+    public bool IsWorkspaceTrusted { get; set; } = trusted;
     public IReadOnlyList<string> Logs => logs;
 
     public void SetConfig(string key, string json)
@@ -130,6 +146,42 @@ public sealed class FakeRustHost(string? workspaceRoot = null, bool strictMinima
         CreatedStatusBarItems.Add(item);
         Capabilities.StatusBar = true;
         return item;
+    }
+
+    public IDisposable? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        if (strictMinimal) return null;
+        var entry = (selector, provider);
+        CodeLensProviders.Add(entry);
+        return new Disposable(() => CodeLensProviders.Remove(entry));
+    }
+
+    public IRustTreeView? CreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull
+    {
+        if (strictMinimal) return null;
+        var view = new FakeRustTreeView(viewId);
+        TreeViews[viewId] = view;
+        return view;
+    }
+
+    public Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation)
+    {
+        if (strictMinimal)
+            throw new InvalidOperationException("Unsupported in strictMinimal host");
+        int idx = LanguageServerRegistrations.Count;
+        LanguageServerRegistrations.Add((options, false));
+        return Task.FromResult<IDisposable>(new Disposable(() =>
+        {
+            var cur = LanguageServerRegistrations[idx];
+            LanguageServerRegistrations[idx] = (cur.Options, true);
+        }));
+    }
+
+    public Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation)
+    {
+        if (strictMinimal) return Task.FromResult(false);
+        StartedDebugConfigurations.Add((JsonObject)configuration.DeepClone());
+        return Task.FromResult(true);
     }
 
     /// <summary>JSON command arguments from CLR values (string, int, bool, string[] or null).</summary>

@@ -1,8 +1,8 @@
 {
   "name": "rust",
   "displayName": "AwA Rust (rust-analyzer & Cargo)",
-  "description": "100% open-source MIT Rust 2021/2024, rust-analyzer, Cargo, Clippy, rustfmt & LLDB companion extension for AwA.Code, running as a native C# NativeAOT extension host: rust-analyzer LSP preset, Cargo.toml workspace/crate parser, Rust AST-lite #[derive(...)] inserter/merger & cursor #[test]/#[tokio::test] runner, macro expansion hint, cargo check/build/test/clippy/fmt/run commands, awa-lldb debugger schema & launch.json generator, lifetime-safe language config, Rust 2021/2024 & TOML TextMate grammars, 30 idiomatic Rust snippets, and read-only Rust Doctor.",
-  "version": "0.2.0",
+  "description": "%awacode.rust.description%",
+  "version": "0.3.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -65,12 +65,16 @@
     "onLanguage:toml",
     "workspaceContains:**/Cargo.toml",
     "workspaceContains:**/*.rs",
+    "onView:awacode.rust.explorer",
     "onDebugInitialConfigurations",
     "onDebugResolve:awa-lldb",
     "onCommand:awacode.rust.check",
     "onCommand:awacode.rust.build",
     "onCommand:awacode.rust.testAll",
     "onCommand:awacode.rust.testAtCursor",
+    "onCommand:awacode.rust.runTest",
+    "onCommand:awacode.rust.debugTest",
+    "onCommand:awacode.rust.debugBin",
     "onCommand:awacode.rust.clippy",
     "onCommand:awacode.rust.fmt",
     "onCommand:awacode.rust.run",
@@ -78,7 +82,9 @@
     "onCommand:awacode.rust.deriveCommon",
     "onCommand:awacode.rust.expandMacroHint",
     "onCommand:awacode.rust.generateLaunchJson",
-    "onCommand:awacode.rust.doctor"
+    "onCommand:awacode.rust.doctor",
+    "onCommand:awacode.rust.explorer.refresh",
+    "onCommand:awacode.rust.explorer.openItem"
   ],
   "contributes": {
     "languages": [
@@ -147,19 +153,19 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "自定义 cargo 可执行文件绝对路径（留空则自动探测） / Custom absolute path to the `cargo` binary (auto-detected when empty)."
+          "description": "%awacode.rust.config.cargoPath%"
         },
         "awacode.rust.rustcPath": {
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "自定义 rustc 编译器绝对路径 / Custom absolute path to `rustc`."
+          "description": "%awacode.rust.config.rustcPath%"
         },
         "awacode.rust.rustAnalyzer.path": {
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "自定义 rust-analyzer 语言服务器路径 / Custom absolute path to `rust-analyzer`."
+          "description": "%awacode.rust.config.rustAnalyzer.path%"
         },
         "awacode.rust.rustAnalyzer.check.command": {
           "type": "string",
@@ -169,31 +175,31 @@
           ],
           "default": "clippy",
           "scope": "resource",
-          "description": "rust-analyzer 保存时执行的 Cargo 检查命令 / Cargo subcommand run by rust-analyzer checkOnSave (`check` or `clippy`)."
+          "description": "%awacode.rust.config.rustAnalyzer.check.command%"
         },
         "awacode.rust.rustAnalyzer.cargo.allFeatures": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "传递给 Cargo 与 rust-analyzer 的 --all-features 标志 / Enable `--all-features` when running Cargo checks and builds."
+          "description": "%awacode.rust.config.rustAnalyzer.cargo.allFeatures%"
         },
         "awacode.rust.rustAnalyzer.inlayHints.typeHints": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：显示局部变量推断类型 / Enable rust-analyzer type inlay hints."
+          "description": "%awacode.rust.config.rustAnalyzer.inlayHints.typeHints%"
         },
         "awacode.rust.rustAnalyzer.inlayHints.parameterHints": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：显示函数调用参数名 / Enable rust-analyzer parameter name inlay hints."
+          "description": "%awacode.rust.config.rustAnalyzer.inlayHints.parameterHints%"
         },
         "awacode.rust.rustAnalyzer.inlayHints.chainingHints": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：显示方法链中间类型 / Enable rust-analyzer method chaining inlay hints."
+          "description": "%awacode.rust.config.rustAnalyzer.inlayHints.chainingHints%"
         },
         "awacode.rust.rustAnalyzer.inlayHints.lifetimeElisionHints": {
           "type": "string",
@@ -204,7 +210,7 @@
           ],
           "default": "skip_trivial",
           "scope": "window",
-          "description": "内嵌提示：生命周期省略提示策略 / Controls rust-analyzer lifetime elision inlay hints."
+          "description": "%awacode.rust.config.rustAnalyzer.inlayHints.lifetimeElisionHints%"
         },
         "awacode.rust.clippy.extraArgs": {
           "type": "array",
@@ -215,7 +221,7 @@
             "--all-targets"
           ],
           "scope": "resource",
-          "description": "传递给 cargo clippy 的附加参数 / Additional CLI arguments passed to `cargo clippy`."
+          "description": "%awacode.rust.config.clippy.extraArgs%"
         },
         "awacode.rust.rustfmt.edition": {
           "type": "string",
@@ -226,7 +232,7 @@
           ],
           "default": "auto",
           "scope": "resource",
-          "description": "rustfmt 格式化使用的 Rust Edition（auto 自动从 Cargo.toml 读取） / Rust edition passed to `rustfmt` (`auto`, `2021`, or `2024`)."
+          "description": "%awacode.rust.config.rustfmt.edition%"
         },
         "awacode.rust.test.extraArgs": {
           "type": "array",
@@ -238,13 +244,13 @@
             "--nocapture"
           ],
           "scope": "resource",
-          "description": "传递给 cargo test 的默认附加参数 / Default extra arguments passed to `cargo test`."
+          "description": "%awacode.rust.config.test.extraArgs%"
         },
         "awacode.rust.build.release": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "cargo build 默认使用 --release 模式 / Build in `--release` profile by default."
+          "description": "%awacode.rust.config.build.release%"
         },
         "awacode.rust.derive.defaultTraits": {
           "type": "array",
@@ -258,7 +264,7 @@
             "Eq"
           ],
           "scope": "resource",
-          "description": "Derive Common Traits 默认生成的 Trait 列表 / Default trait list inserted or merged by `awacode.rust.deriveCommon`."
+          "description": "%awacode.rust.config.derive.defaultTraits%"
         }
       }
     },
@@ -595,87 +601,180 @@
         }
       }
     },
+    "views": {
+      "explorer": [
+        {
+          "id": "awacode.rust.explorer",
+          "name": "%awacode.rust.view.explorer%"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "awacode.rust.check",
-        "title": "Rust: Cargo Check (cargo check)",
-        "shortTitle": "类型检查 (cargo check)",
+        "title": "%awacode.rust.command.check%",
+        "shortTitle": "%awacode.rust.command.check.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.build",
-        "title": "Rust: Cargo Build (cargo build)",
-        "shortTitle": "构建项目 (cargo build)",
+        "title": "%awacode.rust.command.build%",
+        "shortTitle": "%awacode.rust.command.build.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.testAll",
-        "title": "Rust: Cargo Test All (cargo test)",
-        "shortTitle": "运行全部测试",
-        "category": "Rust"
+        "title": "%awacode.rust.command.testAll%",
+        "shortTitle": "%awacode.rust.command.testAll.short%",
+        "category": "Rust",
+        "icon": "$(beaker)"
       },
       {
         "command": "awacode.rust.testAtCursor",
-        "title": "Rust: Run Test at Cursor (运行光标处 #[test])",
-        "shortTitle": "运行光标处测试",
+        "title": "%awacode.rust.command.testAtCursor%",
+        "shortTitle": "%awacode.rust.command.testAtCursor.short%",
         "category": "Rust"
       },
       {
+        "command": "awacode.rust.runTest",
+        "title": "%awacode.rust.command.runTest%",
+        "shortTitle": "%awacode.rust.command.runTest.short%",
+        "category": "Rust",
+        "icon": "$(play)"
+      },
+      {
+        "command": "awacode.rust.debugTest",
+        "title": "%awacode.rust.command.debugTest%",
+        "shortTitle": "%awacode.rust.command.debugTest.short%",
+        "category": "Rust",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "awacode.rust.debugBin",
+        "title": "%awacode.rust.command.debugBin%",
+        "shortTitle": "%awacode.rust.command.debugBin.short%",
+        "category": "Rust",
+        "icon": "$(debug-alt)"
+      },
+      {
         "command": "awacode.rust.clippy",
-        "title": "Rust: Cargo Clippy Lint (cargo clippy)",
-        "shortTitle": "运行 Clippy 检查",
+        "title": "%awacode.rust.command.clippy%",
+        "shortTitle": "%awacode.rust.command.clippy.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.fmt",
-        "title": "Rust: Format File / Crate (rustfmt)",
-        "shortTitle": "格式化 (rustfmt)",
+        "title": "%awacode.rust.command.fmt%",
+        "shortTitle": "%awacode.rust.command.fmt.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.run",
-        "title": "Rust: Cargo Run (cargo run)",
-        "shortTitle": "运行程序 (cargo run)",
-        "category": "Rust"
+        "title": "%awacode.rust.command.run%",
+        "shortTitle": "%awacode.rust.command.run.short%",
+        "category": "Rust",
+        "icon": "$(play)"
       },
       {
         "command": "awacode.rust.inspectCrate",
-        "title": "Rust: Inspect Cargo.toml Crate & Workspace (查看 Crate 依赖与配置)",
-        "shortTitle": "查看 Cargo.toml",
+        "title": "%awacode.rust.command.inspectCrate%",
+        "shortTitle": "%awacode.rust.command.inspectCrate.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.deriveCommon",
-        "title": "Rust: Derive Common Traits (#[derive(Debug, Clone, PartialEq, Eq)])",
-        "shortTitle": "生成常用 #[derive]",
+        "title": "%awacode.rust.command.deriveCommon%",
+        "shortTitle": "%awacode.rust.command.deriveCommon.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.expandMacroHint",
-        "title": "Rust: Expand Macro Hint (查看宏展开提示与 cargo expand 命令)",
-        "shortTitle": "宏展开提示",
+        "title": "%awacode.rust.command.expandMacroHint%",
+        "shortTitle": "%awacode.rust.command.expandMacroHint.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.generateLaunchJson",
-        "title": "Rust: Generate LLDB launch.json (生成调试配置)",
-        "shortTitle": "生成 LLDB launch.json",
+        "title": "%awacode.rust.command.generateLaunchJson%",
+        "shortTitle": "%awacode.rust.command.generateLaunchJson.short%",
         "category": "Rust"
       },
       {
         "command": "awacode.rust.doctor",
-        "title": "Rust: Run Rust Doctor (rustc / cargo / rust-analyzer / clippy 诊断)",
-        "shortTitle": "Rust Doctor",
+        "title": "%awacode.rust.command.doctor%",
+        "shortTitle": "%awacode.rust.command.doctor.short%",
+        "category": "Rust"
+      },
+      {
+        "command": "awacode.rust.explorer.refresh",
+        "title": "%awacode.rust.command.explorer.refresh%",
+        "category": "Rust",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "awacode.rust.explorer.openItem",
+        "title": "%awacode.rust.command.explorer.openItem%",
         "category": "Rust"
       }
     ],
     "submenus": [
       {
         "id": "awacode.rust.toolsSubmenu",
-        "label": "Rust / Cargo 工具"
+        "label": "%awacode.rust.submenu.tools%"
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "awacode.rust.run",
+          "when": "editorLangId == rust",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.rust.testAll",
+          "when": "editorLangId == rust",
+          "group": "navigation@2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "awacode.rust.explorer.refresh",
+          "when": "view == awacode.rust.explorer",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "awacode.rust.testAll",
+          "when": "view == awacode.rust.explorer && viewItem == rustCrate",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.rust.run",
+          "when": "view == awacode.rust.explorer && viewItem == rustCrate",
+          "group": "inline@2"
+        },
+        {
+          "command": "awacode.rust.run",
+          "when": "view == awacode.rust.explorer && (viewItem == rustBin || viewItem == rustExample)",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.rust.debugBin",
+          "when": "view == awacode.rust.explorer && (viewItem == rustBin || viewItem == rustExample)",
+          "group": "inline@2"
+        },
+        {
+          "command": "awacode.rust.runTest",
+          "when": "view == awacode.rust.explorer && viewItem == rustTest",
+          "group": "inline@1"
+        },
+        {
+          "command": "awacode.rust.debugTest",
+          "when": "view == awacode.rust.explorer && viewItem == rustTest",
+          "group": "inline@2"
+        }
+      ],
       "editor/context": [
         {
           "submenu": "awacode.rust.toolsSubmenu",
@@ -741,6 +840,10 @@
         {
           "command": "awacode.rust.expandMacroHint",
           "when": "editorLangId == rust"
+        },
+        {
+          "command": "awacode.rust.explorer.openItem",
+          "when": "false"
         }
       ]
     },

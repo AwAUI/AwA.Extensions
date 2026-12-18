@@ -213,6 +213,50 @@ public static class RustDetector
         return DetectedRustTool.NotFound;
     }
 
+    public static async Task<DetectedRustTool> DetectRustAnalyzerAsync(
+        RustExtensionSettings? settings,
+        RustDetectorEnvironment? env = null,
+        bool probeVersion = true,
+        CancellationToken cancellation = default)
+    {
+        var resolvedEnv = env ?? RustDetectorEnvironment.FromProcess();
+        var detected = await DetectRustToolAsync("rust-analyzer", ["--version"], settings?.RustAnalyzerPath, resolvedEnv, cancellation, probeVersion)
+            .ConfigureAwait(false);
+        if (detected.Available)
+            return detected;
+
+        // Fallback: scan rustup toolchain bin directories if present.
+        string? rustupHome = Environment.GetEnvironmentVariable("RUSTUP_HOME");
+        if (string.IsNullOrEmpty(rustupHome) && !string.IsNullOrEmpty(resolvedEnv.HomeDirectory))
+            rustupHome = Path.Join(resolvedEnv.HomeDirectory, ".rustup");
+        if (!string.IsNullOrEmpty(rustupHome) && Path.IsPathFullyQualified(rustupHome))
+        {
+            string toolchainsDir = Path.Join(rustupHome, "toolchains");
+            if (Directory.Exists(toolchainsDir))
+            {
+                try
+                {
+                    string[] binDirs = [.. Directory.EnumerateDirectories(toolchainsDir)
+                        .OrderBy(static d => d, StringComparer.Ordinal)
+                        .Select(static d => Path.Join(d, "bin"))];
+                    if (SearchDirs(binDirs, ExeNames("rust-analyzer")) is { } fromRustup)
+                    {
+                        string? version = probeVersion
+                            ? await SafeExecFirstLineAsync(fromRustup, ["--version"], cancellation).ConfigureAwait(false)
+                            : null;
+                        return new DetectedRustTool(true, fromRustup, version, "rustup");
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Ignore unreadable rustup directory.
+                }
+            }
+        }
+
+        return DetectedRustTool.NotFound;
+    }
+
     public static Task<RustToolingStatus> DetectRustToolingAsync(RustExtensionSettings? settings, CancellationToken cancellation) =>
         DetectRustToolingAsync(settings, RustDetectorEnvironment.FromProcess(), cancellation);
 

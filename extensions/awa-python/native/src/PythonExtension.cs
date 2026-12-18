@@ -6,7 +6,7 @@ namespace AwaPython;
 public sealed class PythonExtension : IAwaExtension
 {
     public const string Id = "awacode.python";
-    public const string Version = "0.2.0";
+    public const string Version = "0.3.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -25,6 +25,9 @@ public sealed class PythonExtension : IAwaExtension
         "awacode.python.generatePyprojectToml",
         "awacode.python.showOutput",
         "awacode.python.goToTest",
+        "awacode.python.runFile",
+        "awacode.python.runTestItem",
+        "awacode.python.debugTestItem",
     ];
 
     public PythonHost? Host { get; private set; }
@@ -33,7 +36,9 @@ public sealed class PythonExtension : IAwaExtension
     public PythonEnvironmentsTreeProvider? EnvironmentsProvider { get; private set; }
     public PythonTestManager? TestManager { get; private set; }
     public PythonTestExplorerProvider? TestExplorerProvider { get; private set; }
+    public PythonTestCodeLensProvider? TestCodeLensProvider { get; private set; }
     public PythonDebugManager? DebugManager { get; private set; }
+    public PythonLanguageServerManager? LanguageServerManager { get; private set; }
 
     /// <summary>The initial environment scan + test discovery, started in the background by activation.</summary>
     public Task InitialScanTask { get; private set; } = Task.CompletedTask;
@@ -54,8 +59,21 @@ public sealed class PythonExtension : IAwaExtension
 
         var testManager = TestManager = new PythonTestManager(host, workspaceModel);
         var testExplorer = TestExplorerProvider = PythonTestExplorerProvider.Register(host, testManager);
+        var codeLensSetup = PythonTestCodeLensProvider.Register(host, testManager);
+        TestCodeLensProvider = codeLensSetup.Provider;
 
-        PythonCommands.Register(host, workspaceModel, environmentsProvider, testManager, testExplorer, statusBar, debugSetup.Manager);
+        var lspManager = LanguageServerManager = new PythonLanguageServerManager(host, workspaceModel);
+        context.Subscriptions.Add(lspManager);
+
+        PythonCommands.Register(
+            host,
+            workspaceModel,
+            environmentsProvider,
+            testManager,
+            testExplorer,
+            statusBar,
+            debugSetup.Manager,
+            ct => lspManager.EnsureAsync(cancellation: ct));
 
         var shutdown = new CancellationTokenSource();
         var shutdownToken = shutdown.Token;
@@ -73,6 +91,7 @@ public sealed class PythonExtension : IAwaExtension
             {
                 var snap = await environmentsProvider.RefreshAsync(shutdownToken);
                 statusBar.UpdateFromWorkspace(snap);
+                await lspManager.EnsureAsync(cancellation: shutdownToken);
             }
             catch (OperationCanceledException)
             {
@@ -85,8 +104,25 @@ public sealed class PythonExtension : IAwaExtension
         host.Workspace.ConfigurationChanged += OnConfigurationChanged;
         context.Subscriptions.Add(new Disposable(() => host.Workspace.ConfigurationChanged -= OnConfigurationChanged));
 
+        async void OnTrustGranted()
+        {
+            try
+            {
+                await lspManager.EnsureAsync(cancellation: shutdownToken);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                host.Log($"Trust-granted language server refresh failed: {ex.Message}");
+            }
+        }
+        host.Workspace.TrustGranted += OnTrustGranted;
+        context.Subscriptions.Add(new Disposable(() => host.Workspace.TrustGranted -= OnTrustGranted));
+
         // Non-blocking initial scan: interpreter probes spawn processes, so activation returns immediately.
-        InitialScanTask = InitialScanAsync(host, environmentsProvider, statusBar, testManager, shutdownToken);
+        InitialScanTask = InitialScanAsync(host, environmentsProvider, statusBar, testManager, lspManager, shutdownToken);
         return Task.CompletedTask;
     }
 
@@ -95,12 +131,14 @@ public sealed class PythonExtension : IAwaExtension
         PythonEnvironmentsTreeProvider environmentsProvider,
         PythonStatusBarManager statusBar,
         PythonTestManager testManager,
+        PythonLanguageServerManager lspManager,
         CancellationToken cancellation)
     {
         try
         {
             var initialSnap = await environmentsProvider.RefreshAsync(cancellation);
             statusBar.UpdateFromWorkspace(initialSnap);
+            await lspManager.EnsureAsync(cancellation: cancellation);
             if (initialSnap.Roots.Count > 0)
                 testManager.DiscoverWorkspaceTests(cancellation);
 

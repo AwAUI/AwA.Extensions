@@ -74,6 +74,27 @@ public interface ITypeScriptHost
     /// <summary>Raised when any configuration changes (AwA.Code does not scope the event by section).</summary>
     void OnConfigurationChanged(Action handler);
 
+    /// <summary>Whether the current workspace is trusted.</summary>
+    bool IsWorkspaceTrusted { get; }
+
+    /// <summary>Raised when the user grants Workspace Trust.</summary>
+    void OnTrustGranted(Action handler);
+
+    /// <summary>File path of the active text editor document, or null.</summary>
+    string? ActiveEditorFileName { get; }
+
+    /// <summary>Registers a language server with AwA.Code's built-in LSP client.</summary>
+    Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation);
+
+    /// <summary>Registers a <see cref="DebugConfigurationProvider"/> for <paramref name="debugType"/>.</summary>
+    IDisposable? RegisterDebugConfigurationProvider(string debugType, DebugConfigurationProvider provider);
+
+    /// <summary>Starts a debug session with the given launch/attach configuration.</summary>
+    Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation = default);
+
+    /// <summary>Registers a CodeLens provider; returns its registration disposable, or null when unavailable.</summary>
+    IDisposable? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider);
+
     /// <summary>Disposed when the extension deactivates.</summary>
     void AddSubscription(IDisposable disposable);
 }

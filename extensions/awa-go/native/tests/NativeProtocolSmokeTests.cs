@@ -152,6 +152,10 @@ public sealed class NativeProtocolSmokeTests
                 case "applyWorkspaceEdit":
                     appliedEdits.Enqueue((JsonObject)p.DeepClone());
                     return new JsonObject { ["applied"] = true };
+                case "registerLanguageServer":
+                    return new JsonObject { ["registered"] = true };
+                case "unregisterLanguageServer":
+                    return new JsonObject { ["unregistered"] = true };
                 case "openDocument":
                 case "showTextDocument":
                     return new JsonObject { ["rejectionReason"] = "not supported by the test client" };
@@ -179,8 +183,10 @@ public sealed class NativeProtocolSmokeTests
         Assert.True(activated["activated"]!.GetValue<bool>());
         Assert.Equal(GoExtensionCore.RegisteredCommands.Order(StringComparer.Ordinal),
             activated["registeredCommands"]!.AsArray().Select(c => c!.GetValue<string>()).Order(StringComparer.Ordinal));
-        Assert.Equal(12, EventsNamed(client, "commandRegistered").Count());
+        Assert.Equal(GoExtensionCore.RegisteredCommands.Count, EventsNamed(client, "commandRegistered").Count());
         Assert.Contains(EventsNamed(client, "debugTypesRegistered"), e => e["debugTypes"]!.AsArray().Any(t => t!.GetValue<string>() == "awa-delve"));
+        Assert.Contains(EventsNamed(client, "languageFeatureRegistered"), e => e["kind"]!.GetValue<string>() == "codeLens");
+        Assert.Contains(EventsNamed(client, "ui/treeViewRegister"), e => e["treeViewId"]!.GetValue<string>() == GoExplorerProvider.ViewId);
         Assert.Contains(EventsNamed(client, "ui/outputChannelUpdate"), e => e["kind"]!.GetValue<string>() == "register" && e["label"]!.GetValue<string>() == "AwA Go");
         var statusBar = EventsNamed(client, "ui/statusBarSet").ToList();
         Assert.Contains(statusBar, e => e["entryId"]!.GetValue<string>() == "awacode.go.module" && e["text"]!.GetValue<string>() == "Go 1.22 (awademo)" &&

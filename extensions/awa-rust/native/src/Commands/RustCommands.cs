@@ -35,6 +35,9 @@ public sealed class RustCommands
         "awacode.rust.build",
         "awacode.rust.testAll",
         "awacode.rust.testAtCursor",
+        "awacode.rust.runTest",
+        "awacode.rust.debugTest",
+        "awacode.rust.debugBin",
         "awacode.rust.clippy",
         "awacode.rust.fmt",
         "awacode.rust.run",
@@ -43,6 +46,8 @@ public sealed class RustCommands
         "awacode.rust.expandMacroHint",
         "awacode.rust.generateLaunchJson",
         "awacode.rust.doctor",
+        "awacode.rust.explorer.refresh",
+        "awacode.rust.explorer.openItem",
     ];
 
     /// <summary>Timeout of cargo / rustfmt runs (spawnSync's 90 s in the TS build).</summary>
@@ -51,13 +56,20 @@ public sealed class RustCommands
     private readonly IRustHost host;
     private readonly RustStatusBarManager statusBar;
     private readonly RustDetectorEnvironment environment;
+    private readonly RustExplorerProvider? explorer;
     private volatile CargoWorkspaceSnapshot cachedWorkspace;
 
-    public RustCommands(IRustHost host, RustStatusBarManager statusBar, CargoWorkspaceSnapshot initialWorkspace, RustDetectorEnvironment? environment = null)
+    public RustCommands(
+        IRustHost host,
+        RustStatusBarManager statusBar,
+        CargoWorkspaceSnapshot initialWorkspace,
+        RustDetectorEnvironment? environment = null,
+        RustExplorerProvider? explorer = null)
     {
         this.host = host;
         this.statusBar = statusBar;
         this.environment = environment ?? RustDetectorEnvironment.FromProcess();
+        this.explorer = explorer;
         cachedWorkspace = initialWorkspace;
         Handlers = new Dictionary<string, RustCommandHandler>(StringComparer.Ordinal)
         {
@@ -65,6 +77,9 @@ public sealed class RustCommands
             ["awacode.rust.build"] = BuildAsync,
             ["awacode.rust.testAll"] = TestAllAsync,
             ["awacode.rust.testAtCursor"] = TestAtCursorAsync,
+            ["awacode.rust.runTest"] = RunTestAsync,
+            ["awacode.rust.debugTest"] = DebugTestAsync,
+            ["awacode.rust.debugBin"] = DebugBinAsync,
             ["awacode.rust.clippy"] = ClippyAsync,
             ["awacode.rust.fmt"] = FmtAsync,
             ["awacode.rust.run"] = RunAsync,
@@ -73,6 +88,8 @@ public sealed class RustCommands
             ["awacode.rust.expandMacroHint"] = ExpandMacroHintAsync,
             ["awacode.rust.generateLaunchJson"] = GenerateLaunchJsonAsync,
             ["awacode.rust.doctor"] = DoctorAsync,
+            ["awacode.rust.explorer.refresh"] = RefreshExplorerAsync,
+            ["awacode.rust.explorer.openItem"] = OpenExplorerItemAsync,
         };
     }
 
@@ -85,11 +102,12 @@ public sealed class RustCommands
             ? handler(args, cancellation)
             : throw new InvalidOperationException($"Unknown command: {command}");
 
-    /// <summary>Re-scans the workspace roots (configuration changes) and refreshes the crate status bar item.</summary>
+    /// <summary>Re-scans the workspace roots (configuration changes) and refreshes the crate status bar item and explorer.</summary>
     public async Task RefreshWorkspaceAsync(CancellationToken cancellation)
     {
         cachedWorkspace = await DiscoverAsync(host.GetWorkspaceRoots(), cancellation).ConfigureAwait(true);
         statusBar.UpdateFromWorkspace(cachedWorkspace);
+        explorer?.UpdateSnapshot(cachedWorkspace);
     }
 
     public static Task<CargoWorkspaceSnapshot> DiscoverAsync(IReadOnlyList<string> roots, CancellationToken cancellation) =>
@@ -97,7 +115,21 @@ public sealed class RustCommands
 
     // ---------------------------------------------------------------- shared helpers
 
-    private static string? TargetDirArg(IReadOnlyList<JsonElement> args) => Js.StringArg(args, 0);
+    private RustExplorerNode? ResolveExplorerNode(IReadOnlyList<JsonElement> args)
+    {
+        if (explorer is null || args.Count == 0 || args[0].ValueKind != JsonValueKind.Object)
+            return null;
+        var obj = args[0];
+        string? rawId = null;
+        if (obj.TryGetProperty("handle", out var h) && h.ValueKind == JsonValueKind.String)
+            rawId = h.GetString();
+        else if (obj.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+            rawId = id.GetString();
+        return rawId is not null ? explorer.FindNodeById(rawId) : null;
+    }
+
+    private string? TargetDirArg(IReadOnlyList<JsonElement> args) =>
+        Js.StringArg(args, 0) ?? ResolveExplorerNode(args)?.CrateDir;
 
     private async Task<RustCommandExecutionResult> RunRustSubprocessAsync(
         string executable,
@@ -316,16 +348,62 @@ public sealed class RustCommands
     {
         var extra = new List<string>();
         string? targetDir = null;
-        if (Js.StringArg(args, 0) is { } binOrDir && binOrDir.Trim().Length > 0)
+        if (ResolveExplorerNode(args) is { } node)
         {
-            if (Path.Exists(binOrDir))
-                targetDir = binOrDir;
+            targetDir = node.CrateDir;
+            if (node.Kind == RustExplorerNodeKind.Bin && node.TargetName is { Length: > 0 } binName)
+                extra.AddRange(["--bin", binName]);
+            else if (node.Kind == RustExplorerNodeKind.Example && node.TargetName is { Length: > 0 } exName)
+                extra.AddRange(["--example", exName]);
+        }
+        else if (Js.StringArg(args, 0) is { } binOrDir && binOrDir.Trim().Length > 0)
+        {
+            string trimmed = binOrDir.Trim();
+            if (Path.Exists(trimmed))
+            {
+                targetDir = trimmed;
+                var inferred = InferTargetFromSourcePath(trimmed);
+                if (inferred.Kind == "bin" && inferred.Name is { Length: > 0 } binName)
+                    extra.AddRange(["--bin", binName]);
+                else if (inferred.Kind == "example" && inferred.Name is { Length: > 0 } exName)
+                    extra.AddRange(["--example", exName]);
+            }
             else
-                extra.AddRange(["--bin", binOrDir.Trim()]);
+            {
+                extra.AddRange(["--bin", trimmed]);
+            }
         }
         var res = await ExecuteCargoAsync("run", extra, targetDir, cancellation).ConfigureAwait(true);
         await NotifyResultAsync(res.Ok, "cargo run exited cleanly.", $"cargo run failed (exit {res.ExitCode}).").ConfigureAwait(true);
         return res.ToJson();
+    }
+
+    private static (string? Kind, string? Name) InferTargetFromSourcePath(string filePath)
+    {
+        if (!filePath.EndsWith(".rs", StringComparison.OrdinalIgnoreCase))
+            return (null, null);
+        string normalized = filePath.Replace('\\', '/');
+        int srcBinIdx = normalized.LastIndexOf("/src/bin/", StringComparison.Ordinal);
+        if (srcBinIdx >= 0)
+        {
+            string rest = normalized[(srcBinIdx + "/src/bin/".Length)..];
+            string name = rest.EndsWith("/main.rs", StringComparison.OrdinalIgnoreCase)
+                ? rest[..^"/main.rs".Length]
+                : Path.GetFileNameWithoutExtension(rest);
+            if (!name.Contains('/') && name.Length > 0)
+                return ("bin", name);
+        }
+        int exIdx = normalized.LastIndexOf("/examples/", StringComparison.Ordinal);
+        if (exIdx >= 0)
+        {
+            string rest = normalized[(exIdx + "/examples/".Length)..];
+            string name = rest.EndsWith("/main.rs", StringComparison.OrdinalIgnoreCase)
+                ? rest[..^"/main.rs".Length]
+                : Path.GetFileNameWithoutExtension(rest);
+            if (!name.Contains('/') && name.Length > 0)
+                return ("example", name);
+        }
+        return (null, null);
     }
 
     // ---------------------------------------------------------------- 8. awacode.rust.inspectCrate
@@ -544,5 +622,242 @@ public sealed class RustCommands
             $"Rust Doctor: {report.Health} (rustc={tooling.Rustc.Version ?? "missing"}, cargo={(tooling.Cargo.Available ? "ok" : "missing")}, " +
             $"rust-analyzer={(tooling.RustAnalyzer.Available ? "ok" : "missing")})").ConfigureAwait(true);
         return report.ToJson();
+    }
+
+    // ---------------------------------------------------------------- 13. awacode.rust.runTest
+
+    private async Task<JsonNode?> RunTestAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation)
+    {
+        string? filePath = Js.StringArg(args, 0);
+        string? fullPath = Js.StringArg(args, 1);
+
+        if (filePath is null && ResolveExplorerNode(args) is { } node)
+        {
+            filePath = node.FilePath ?? node.CrateDir;
+            fullPath = node.TestFullPath;
+        }
+        else if (filePath is null && args.Count > 0 && args[0].ValueKind == JsonValueKind.Object)
+        {
+            if (args[0].TryGetProperty("filePath", out var fp) && fp.ValueKind == JsonValueKind.String)
+                filePath = fp.GetString();
+            if (args[0].TryGetProperty("fullPath", out var fpn) && fpn.ValueKind == JsonValueKind.String)
+                fullPath = fpn.GetString();
+        }
+
+        if (string.IsNullOrWhiteSpace(fullPath))
+            return await TestAtCursorAsync(args, cancellation).ConfigureAwait(true);
+
+        string? cwd = await ResolveCargoDirectoryAsync(filePath, cancellation).ConfigureAwait(true);
+        var res = await ExecuteCargoAsync("test", [fullPath, "--", "--exact", "--nocapture"], cwd, cancellation).ConfigureAwait(true);
+        await NotifyResultAsync(res.Ok, $"Rust test {fullPath} passed.", $"Rust test {fullPath} failed (exit {res.ExitCode}).").ConfigureAwait(true);
+        var result = res.ToJson();
+        result["fullPath"] = fullPath;
+        result["filePath"] = filePath;
+        return result;
+    }
+
+    // ---------------------------------------------------------------- 14. awacode.rust.debugTest
+
+    private async Task<JsonNode?> DebugTestAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation)
+    {
+        string? filePath = Js.StringArg(args, 0);
+        string? fullPath = Js.StringArg(args, 1);
+
+        if (filePath is null && ResolveExplorerNode(args) is { } node)
+        {
+            filePath = node.FilePath ?? node.CrateDir;
+            fullPath = node.TestFullPath;
+        }
+        else if (filePath is null && args.Count > 0 && args[0].ValueKind == JsonValueKind.Object)
+        {
+            if (args[0].TryGetProperty("filePath", out var fp) && fp.ValueKind == JsonValueKind.String)
+                filePath = fp.GetString();
+            if (args[0].TryGetProperty("fullPath", out var fpn) && fpn.ValueKind == JsonValueKind.String)
+                fullPath = fpn.GetString();
+        }
+
+        if (string.IsNullOrWhiteSpace(fullPath))
+        {
+            var active = await host.GetActiveDocumentAsync(filePath, cancellation).ConfigureAwait(true);
+            if (active is not null)
+            {
+                filePath ??= active.Document.FileName;
+                if (RustAstLite.FindRustTestAtLine(active.Document.GetText(), active.CursorLine ?? 0) is { } found)
+                    fullPath = found.FullPath;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(fullPath))
+        {
+            await host.NotifyAsync(NotifyLevel.Warning, "No Rust #[test] function specified or found at cursor to debug.").ConfigureAwait(true);
+            return Failure("no-test");
+        }
+
+        string? crateDir = await ResolveCargoDirectoryAsync(filePath, cancellation).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(crateDir))
+        {
+            await host.NotifyAsync(NotifyLevel.Warning, "No Cargo crate directory available to debug test.").ConfigureAwait(true);
+            return Failure("no-workspace");
+        }
+
+        var manifest = CargoTomlParser.FindEnclosingCargoManifest(filePath ?? crateDir, host.GetWorkspaceRoots());
+        string pkgName = manifest?.Package?.Name ?? Path.GetFileName(crateDir.TrimEnd('/', '\\')) ?? "${workspaceFolderBasename}";
+
+        var cargoArgs = new List<string> { "test", "--no-run" };
+        string filterKind = "lib";
+        string filterName = pkgName;
+
+        string normalizedPath = (filePath ?? "").Replace('\\', '/');
+        int testsIdx = normalizedPath.LastIndexOf("/tests/", StringComparison.Ordinal);
+        if (testsIdx >= 0 && normalizedPath.EndsWith(".rs", StringComparison.OrdinalIgnoreCase))
+        {
+            string testTarget = Path.GetFileNameWithoutExtension(normalizedPath[(testsIdx + "/tests/".Length)..]);
+            cargoArgs.Add($"--test={testTarget}");
+            filterKind = "test";
+            filterName = testTarget;
+        }
+        else if (normalizedPath.EndsWith("/src/main.rs", StringComparison.OrdinalIgnoreCase))
+        {
+            cargoArgs.Add($"--bin={pkgName}");
+            filterKind = "bin";
+            filterName = pkgName;
+        }
+        else
+        {
+            cargoArgs.Add("--lib");
+        }
+        cargoArgs.Add($"--package={pkgName}");
+
+        var config = new JsonObject
+        {
+            ["name"] = $"Rust: Debug test {fullPath} (LLDB)",
+            ["type"] = RustDebugConfigurationProvider.DebugType,
+            ["request"] = "launch",
+            ["cargo"] = new JsonObject
+            {
+                ["args"] = Js.StringArray(cargoArgs),
+                ["filter"] = new JsonObject { ["name"] = filterName, ["kind"] = filterKind },
+            },
+            ["args"] = Js.StringArray([fullPath, "--exact", "--nocapture"]),
+            ["cwd"] = crateDir,
+            ["sourceLanguages"] = Js.StringArray(["rust"]),
+        };
+
+        bool started = await host.StartDebuggingAsync(config, cancellation).ConfigureAwait(true);
+        if (!started)
+            await host.NotifyAsync(NotifyLevel.Warning, $"Could not start LLDB debug session for {fullPath}.").ConfigureAwait(true);
+
+        return new JsonObject
+        {
+            ["ok"] = started,
+            ["started"] = started,
+            ["fullPath"] = fullPath,
+            ["filePath"] = filePath,
+            ["configuration"] = config.DeepClone(),
+        };
+    }
+
+    // ---------------------------------------------------------------- 15. awacode.rust.debugBin
+
+    private async Task<JsonNode?> DebugBinAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation)
+    {
+        string? filePath = Js.StringArg(args, 0);
+        string? targetName = Js.StringArg(args, 1);
+        string targetKind = Js.StringArg(args, 2) ?? "bin";
+
+        if (filePath is null && ResolveExplorerNode(args) is { } node)
+        {
+            filePath = node.FilePath ?? node.CrateDir;
+            targetName = node.TargetName;
+            targetKind = node.Kind == RustExplorerNodeKind.Example ? "example" : "bin";
+        }
+
+        string? crateDir = await ResolveCargoDirectoryAsync(filePath, cancellation).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(crateDir))
+        {
+            await host.NotifyAsync(NotifyLevel.Warning, "No Cargo crate directory available to debug.").ConfigureAwait(true);
+            return Failure("no-workspace");
+        }
+
+        var manifest = CargoTomlParser.FindEnclosingCargoManifest(filePath ?? crateDir, host.GetWorkspaceRoots());
+        string pkgName = manifest?.Package?.Name ?? Path.GetFileName(crateDir.TrimEnd('/', '\\')) ?? "${workspaceFolderBasename}";
+
+        if (string.IsNullOrWhiteSpace(targetName) && !string.IsNullOrWhiteSpace(filePath))
+        {
+            var inferred = InferTargetFromSourcePath(filePath);
+            if (inferred.Kind is not null && inferred.Name is not null)
+            {
+                targetKind = inferred.Kind;
+                targetName = inferred.Name;
+            }
+        }
+        targetName ??= (manifest?.Bins.Count > 0 ? manifest.Bins[0].Name : null) ?? manifest?.Package?.DefaultRun ?? pkgName;
+
+        string targetFlag = targetKind == "example" ? $"--example={targetName}" : $"--bin={targetName}";
+        var config = new JsonObject
+        {
+            ["name"] = $"Rust: Debug {targetName} (LLDB)",
+            ["type"] = RustDebugConfigurationProvider.DebugType,
+            ["request"] = "launch",
+            ["cargo"] = new JsonObject
+            {
+                ["args"] = Js.StringArray(["build", targetFlag, $"--package={pkgName}"]),
+                ["filter"] = new JsonObject { ["name"] = targetName, ["kind"] = targetKind },
+            },
+            ["args"] = new JsonArray(),
+            ["cwd"] = crateDir,
+            ["sourceLanguages"] = Js.StringArray(["rust"]),
+        };
+
+        bool started = await host.StartDebuggingAsync(config, cancellation).ConfigureAwait(true);
+        if (!started)
+            await host.NotifyAsync(NotifyLevel.Warning, $"Could not start LLDB debug session for {targetName}.").ConfigureAwait(true);
+
+        return new JsonObject
+        {
+            ["ok"] = started,
+            ["started"] = started,
+            ["targetName"] = targetName,
+            ["targetKind"] = targetKind,
+            ["configuration"] = config.DeepClone(),
+        };
+    }
+
+    // ---------------------------------------------------------------- 16. awacode.rust.explorer.refresh
+
+    private async Task<JsonNode?> RefreshExplorerAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation)
+    {
+        await RefreshWorkspaceAsync(cancellation).ConfigureAwait(true);
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["manifestCount"] = cachedWorkspace.Manifests.Count,
+        };
+    }
+
+    // ---------------------------------------------------------------- 17. awacode.rust.explorer.openItem
+
+    private async Task<JsonNode?> OpenExplorerItemAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation)
+    {
+        string? filePath = Js.StringArg(args, 0);
+        int? line = Js.NumberArg(args, 1);
+
+        if (filePath is null && ResolveExplorerNode(args) is { } node)
+        {
+            filePath = node.FilePath;
+            line = node.Line is { } l ? l + 1 : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(filePath))
+            return Failure("no-file");
+
+        var opened = await host.OpenAndShowFileAsync(filePath, line, cancellation).ConfigureAwait(true);
+        return new JsonObject
+        {
+            ["ok"] = opened.Opened,
+            ["opened"] = opened.Opened,
+            ["shown"] = opened.Shown,
+            ["uri"] = opened.Uri,
+        };
     }
 }

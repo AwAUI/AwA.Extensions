@@ -10,12 +10,17 @@ public sealed record TypeScriptActivation(
     TsWorkspaceModel WorkspaceModel,
     NpmScriptsTreeProvider NpmScriptsProvider,
     bool NpmScriptsViewRegistered,
-    TypeScriptStatusBarManager StatusBar);
+    TypeScriptStatusBarManager StatusBar,
+    TsDebugManager DebugManager,
+    bool DebugProviderRegistered,
+    TsTestCodeLensProvider TestCodeLensProvider,
+    bool TestCodeLensRegistered,
+    TsLanguageServerManager LanguageServerManager);
 
 public sealed class TypeScriptExtension : IAwaExtension
 {
     public const string Id = "awacode.typescript";
-    public const string Version = "0.2.0";
+    public const string Version = "0.3.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -34,6 +39,12 @@ public sealed class TypeScriptExtension : IAwaExtension
         "awacode.typescript.inspectDependencies",
         "awacode.typescript.openTsConfig",
         "awacode.typescript.showOutput",
+        "awacode.ts.debugFile",
+        "awacode.ts.generateLaunchJson",
+        "awacode.ts.runFile",
+        "awacode.ts.testAll",
+        "awacode.ts.runTestItem",
+        "awacode.ts.debugTestItem",
     ];
 
     public TypeScriptActivation? Activation { get; private set; }
@@ -55,7 +66,36 @@ public sealed class TypeScriptExtension : IAwaExtension
         host.AddSubscription(statusBar);
 
         var npmScripts = NpmScriptsTreeProvider.RegisterNpmScriptsView(host, workspaceModel);
-        TsCommands.Register(host, workspaceModel, npmScripts.Provider, statusBar);
+        var debugSetup = TsDebugManager.Register(host);
+        var codeLensSetup = TsTestCodeLensProvider.Register(host, workspaceModel);
+        var lspManager = new TsLanguageServerManager(host);
+        host.AddSubscription(lspManager);
+
+        TsCommands.Register(host, workspaceModel, npmScripts.Provider, statusBar, debugSetup.Manager);
+
+        var shutdown = new CancellationTokenSource();
+        var shutdownToken = shutdown.Token;
+        host.AddSubscription(new Disposable(() =>
+        {
+            try { shutdown.Cancel(); }
+            catch (ObjectDisposedException) { }
+            shutdown.Dispose();
+        }));
+
+        async void RefreshLanguageServer()
+        {
+            try
+            {
+                await lspManager.EnsureAsync(cancellation: shutdownToken);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                host.Log($"Language server refresh failed: {ex.Message}");
+            }
+        }
 
         // AwA.Code does not scope the event by section: refresh on any configuration change.
         host.OnConfigurationChanged(() =>
@@ -69,15 +109,29 @@ public sealed class TypeScriptExtension : IAwaExtension
             {
                 host.Log($"Configuration refresh failed: {ex.Message}");
             }
+            RefreshLanguageServer();
         });
+
+        host.OnTrustGranted(RefreshLanguageServer);
 
         var initialSnap = npmScripts.Provider.Refresh();
         statusBar.UpdateFromWorkspace(initialSnap);
+        RefreshLanguageServer();
 
         host.Log(
             $"Activated {Id} v{Version} ({RegisteredCommands.Count} commands, {initialSnap.Packages.Count} packages, " +
             $"pm={initialSnap.PackageManager.PackageManager}, capabilities={host.Capabilities.ToJson().ToJsonString()}).");
 
-        return new TypeScriptActivation(host, workspaceModel, npmScripts.Provider, npmScripts.Registered, statusBar);
+        return new TypeScriptActivation(
+            host,
+            workspaceModel,
+            npmScripts.Provider,
+            npmScripts.Registered,
+            statusBar,
+            debugSetup.Manager,
+            debugSetup.Registered,
+            codeLensSetup.Provider,
+            codeLensSetup.Registered,
+            lspManager);
     }
 }

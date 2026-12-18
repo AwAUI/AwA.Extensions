@@ -42,7 +42,8 @@ public static class TsCommands
         ITypeScriptHost host,
         TsWorkspaceModel workspaceModel,
         NpmScriptsTreeProvider npmScriptsProvider,
-        TypeScriptStatusBarManager statusBar)
+        TypeScriptStatusBarManager statusBar,
+        TsDebugManager debugManager)
     {
         TsWorkspaceSnapshot EnsureSnapshot()
         {
@@ -52,6 +53,24 @@ public static class TsCommands
                 PackageManagerSetting = settings.PackageManager,
                 Tsdk = settings.Tsdk,
             });
+        }
+
+        async Task<JsonNode?> RunAllTestsAsync(CancellationToken ct)
+        {
+            var settings = host.GetSettings();
+            var snap = EnsureSnapshot();
+            string runner = TsTestDiscovery.DetectTestRunner(snap, settings.TestRunner);
+            string cwd = FallbackCwd(snap);
+            var (executable, cmdArgs) = TsTestDiscovery.BuildTestRunCommand(runner, new TestRunOptions { WorkspaceRoot = cwd });
+            host.Log($"Running all tests ({runner}): {executable} {string.Join(' ', cmdArgs)}");
+            var outcome = await RunSubprocessAsync(executable, cmdArgs, cwd, ct);
+            LogOutput(host, outcome);
+            await host.NotifyAsync(
+                outcome.Ok ? NotifyLevel.Info : NotifyLevel.Error,
+                outcome.Ok ? $"All {runner} tests passed." : $"{runner} test run failed (exit {outcome.ExitCode}).");
+            var result = CommandJs.Outcome(outcome, executable, cmdArgs, cwd);
+            result["runner"] = runner;
+            return result;
         }
 
         // 1. doctor
@@ -318,23 +337,7 @@ public static class TsCommands
         });
 
         // 10. runAllTests
-        host.RegisterCommand("awacode.typescript.runAllTests", async (_, ct) =>
-        {
-            var settings = host.GetSettings();
-            var snap = EnsureSnapshot();
-            string runner = TsTestDiscovery.DetectTestRunner(snap, settings.TestRunner);
-            string cwd = FallbackCwd(snap);
-            var (executable, cmdArgs) = TsTestDiscovery.BuildTestRunCommand(runner, new TestRunOptions { WorkspaceRoot = cwd });
-            host.Log($"Running all tests ({runner}): {executable} {string.Join(' ', cmdArgs)}");
-            var outcome = await RunSubprocessAsync(executable, cmdArgs, cwd, ct);
-            LogOutput(host, outcome);
-            await host.NotifyAsync(
-                outcome.Ok ? NotifyLevel.Info : NotifyLevel.Error,
-                outcome.Ok ? $"All {runner} tests passed." : $"{runner} test run failed (exit {outcome.ExitCode}).");
-            var result = CommandJs.Outcome(outcome, executable, cmdArgs, cwd);
-            result["runner"] = runner;
-            return result;
-        });
+        host.RegisterCommand("awacode.typescript.runAllTests", (_, ct) => RunAllTestsAsync(ct));
 
         // 11. runTestAtCursor
         host.RegisterCommand("awacode.typescript.runTestAtCursor", async (args, ct) =>
@@ -481,6 +484,175 @@ public static class TsCommands
         {
             bool shown = host.ShowOutput();
             return Task.FromResult<JsonNode?>(new JsonObject { ["ok"] = true, ["shown"] = shown, ["logCount"] = host.Logs.Count });
+        });
+
+        // 16. debugFile (awa-node)
+        host.RegisterCommand("awacode.ts.debugFile", async (args, ct) =>
+        {
+            var active = await host.GetActiveDocumentAsync(CommandJs.StringArg(args, 0), ct);
+            if (active is null)
+            {
+                await host.NotifyAsync(NotifyLevel.Warning, "No active TypeScript/JavaScript file to debug.");
+                return new JsonObject { ["ok"] = false, ["started"] = false, ["reason"] = "no-document" };
+            }
+            var config = debugManager.BuildFileLaunchConfiguration(active.FileName);
+            bool started = await host.StartDebuggingAsync(config, ct);
+            host.Log($"Debug file '{active.FileName}' with {TsDebugManager.DebugType} (started={(started ? "true" : "false")})");
+            if (!started)
+                await host.NotifyAsync(NotifyLevel.Info, $"Prepared {TsDebugManager.DebugType} launch config for {Path.GetFileName(active.FileName)}.");
+            return new JsonObject { ["ok"] = true, ["started"] = started, ["config"] = config };
+        });
+
+        // 17. generateLaunchJson
+        host.RegisterCommand("awacode.ts.generateLaunchJson", async (args, ct) =>
+        {
+            var snap = EnsureSnapshot();
+            string targetRoot = CommandJs.StringArg(args, 0) is { } dirArg && dirArg.Trim().Length > 0
+                ? NodePath.ResolveUserPath(dirArg, snap.Roots) ?? NodePath.Resolve(dirArg.Trim())
+                : FallbackCwd(snap);
+            string vscodeDir = Path.Join(targetRoot, ".vscode");
+            Directory.CreateDirectory(vscodeDir);
+            string outPath = Path.Join(vscodeDir, "launch.json");
+            string content = await debugManager.BuildLaunchJsonContentAsync(cancellation: ct);
+            await File.WriteAllTextAsync(outPath, content, ct);
+            await host.OpenAndShowFileAsync(outPath, null, ct);
+            await host.NotifyAsync(NotifyLevel.Info, $"Generated .vscode/launch.json at {outPath}");
+            return new JsonObject { ["ok"] = true, ["filePath"] = outPath, ["debugType"] = TsDebugManager.DebugType };
+        });
+
+        // 18. runFile
+        host.RegisterCommand("awacode.ts.runFile", async (args, ct) =>
+        {
+            var active = await host.GetActiveDocumentAsync(CommandJs.StringArg(args, 0), ct);
+            if (active is null)
+            {
+                await host.NotifyAsync(NotifyLevel.Warning, "No active TypeScript/JavaScript file to run.");
+                return new JsonObject { ["ok"] = false, ["reason"] = "no-document" };
+            }
+            var snap = EnsureSnapshot();
+            string cwd = FallbackCwd(snap);
+            var (runtimeExe, runtimeArgs) = debugManager.ResolveRuntimeForFile(active.FileName, snap.Roots);
+            List<string> runArgs = [.. runtimeArgs, active.FileName];
+            host.Log($"Running '{runtimeExe} {string.Join(' ', runArgs)}' in {cwd}");
+            var outcome = await RunSubprocessAsync(runtimeExe, runArgs, cwd, ct);
+            LogOutput(host, outcome);
+            await host.NotifyAsync(
+                outcome.Ok ? NotifyLevel.Info : NotifyLevel.Error,
+                outcome.Ok ? $"Finished running {Path.GetFileName(active.FileName)}." : $"File {Path.GetFileName(active.FileName)} failed (exit {outcome.ExitCode}).");
+            var result = CommandJs.Outcome(outcome, runtimeExe, runArgs, cwd);
+            result["filePath"] = active.FileName;
+            return result;
+        });
+
+        // 19. testAll
+        host.RegisterCommand("awacode.ts.testAll", (_, ct) => RunAllTestsAsync(ct));
+
+        // 20. runTestItem (CodeLens)
+        host.RegisterCommand(TsTestCodeLensProvider.RunTestItemCommand, async (args, ct) =>
+        {
+            string? filePath = null;
+            string? testName = null;
+            string? runnerOverride = null;
+            if (CommandJs.ObjectArg(args, 0) is { } obj)
+            {
+                filePath = JsJson.GetString(obj, "filePath");
+                testName = JsJson.GetString(obj, "testName");
+                runnerOverride = JsJson.GetString(obj, "runner");
+            }
+            else if (CommandJs.StringArg(args, 0) is { } rawPath)
+            {
+                filePath = rawPath;
+                testName = CommandJs.StringArg(args, 1);
+            }
+
+            var settings = host.GetSettings();
+            var snap = EnsureSnapshot();
+            string runner = !string.IsNullOrEmpty(runnerOverride) ? runnerOverride : TsTestDiscovery.DetectTestRunner(snap, settings.TestRunner);
+
+            if (string.IsNullOrEmpty(filePath))
+            {
+                var active = await host.GetActiveDocumentAsync(null, ct);
+                if (active is null)
+                {
+                    await host.NotifyAsync(NotifyLevel.Warning, "No active test file open.");
+                    return new JsonObject { ["ok"] = false, ["reason"] = "no-document" };
+                }
+                filePath = active.FileName;
+                if (string.IsNullOrEmpty(testName))
+                {
+                    var parsed = TsTestDiscovery.DiscoverTestsInTsSource(active.Text, active.FileName, snap.Roots.FirstOrDefault(), runner);
+                    testName = TsTestDiscovery.FindTestAtLine(parsed, (active.CursorLine ?? 0) + 1)?.Name;
+                }
+            }
+
+            string cwd = FallbackCwd(snap);
+            var (executable, cmdArgs) = TsTestDiscovery.BuildTestRunCommand(runner, new TestRunOptions
+            {
+                FilePath = filePath,
+                TestName = testName,
+                WorkspaceRoot = cwd,
+            });
+            host.Log($"Running test '{testName ?? Path.GetFileName(filePath)}' ({runner}): {executable} {string.Join(' ', cmdArgs)}");
+            var outcome = await RunSubprocessAsync(executable, cmdArgs, cwd, ct);
+            LogOutput(host, outcome);
+            await host.NotifyAsync(
+                outcome.Ok ? NotifyLevel.Info : NotifyLevel.Error,
+                outcome.Ok ? $"Test '{testName ?? Path.GetFileName(filePath)}' passed ({runner})." : $"Test '{testName ?? Path.GetFileName(filePath)}' failed (exit {outcome.ExitCode}).");
+            var result = CommandJs.Outcome(outcome, executable, cmdArgs, cwd);
+            result["runner"] = runner;
+            if (testName is not null) result["testName"] = testName;
+            return result;
+        });
+
+        // 21. debugTestItem (CodeLens)
+        host.RegisterCommand(TsTestCodeLensProvider.DebugTestItemCommand, async (args, ct) =>
+        {
+            string? filePath = null;
+            string? testName = null;
+            string? runnerOverride = null;
+            if (CommandJs.ObjectArg(args, 0) is { } obj)
+            {
+                filePath = JsJson.GetString(obj, "filePath");
+                testName = JsJson.GetString(obj, "testName");
+                runnerOverride = JsJson.GetString(obj, "runner");
+            }
+            else if (CommandJs.StringArg(args, 0) is { } rawPath)
+            {
+                filePath = rawPath;
+                testName = CommandJs.StringArg(args, 1);
+            }
+
+            var settings = host.GetSettings();
+            var snap = EnsureSnapshot();
+            string runner = !string.IsNullOrEmpty(runnerOverride) ? runnerOverride : TsTestDiscovery.DetectTestRunner(snap, settings.TestRunner);
+
+            if (string.IsNullOrEmpty(filePath))
+            {
+                var active = await host.GetActiveDocumentAsync(null, ct);
+                if (active is null)
+                {
+                    await host.NotifyAsync(NotifyLevel.Warning, "No active test file to debug.");
+                    return new JsonObject { ["ok"] = false, ["started"] = false, ["reason"] = "no-document" };
+                }
+                filePath = active.FileName;
+                if (string.IsNullOrEmpty(testName))
+                {
+                    var parsed = TsTestDiscovery.DiscoverTestsInTsSource(active.Text, active.FileName, snap.Roots.FirstOrDefault(), runner);
+                    testName = TsTestDiscovery.FindTestAtLine(parsed, (active.CursorLine ?? 0) + 1)?.Name;
+                }
+            }
+
+            var config = debugManager.BuildTestDebugConfiguration(runner, filePath, testName, FallbackCwd(snap));
+            bool started = await host.StartDebuggingAsync(config, ct);
+            host.Log($"Debug TS/JS test '{testName ?? Path.GetFileName(filePath)}' ({runner}) with {TsDebugManager.DebugType} (started={(started ? "true" : "false")})");
+            return new JsonObject
+            {
+                ["ok"] = true,
+                ["started"] = started,
+                ["runner"] = runner,
+                ["testName"] = testName,
+                ["config"] = config,
+            };
         });
     }
 }

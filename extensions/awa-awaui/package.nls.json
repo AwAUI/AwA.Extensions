@@ -1,6 +1,9 @@
 {
-  "awaui.description": "AwAUI Studio for AwA.Code: .awaui language server, one-click hot-reload runs, verify-on-save against the live window, session manager, AW diagnostics encyclopedia, project wizard and Doctor. Native C# (NativeAOT).",
+  "awaui.description": "AwAUI Studio for AwA.Code: .awaui syntax highlighting and language server, interactive live preview, millisecond CSS/markup fast hot reload, verify-on-save against the live window, session manager, AW diagnostics encyclopedia, project wizard and Doctor. Native C# (NativeAOT).",
   "awaui.command.run": "Run with Hot Reload",
+  "awaui.command.preview.open": "Open Live Preview",
+  "awaui.command.hotReload.start": "Start Fast Hot Reload Server",
+  "awaui.command.hotReload.apply": "Push Hot Reload Patch",
   "awaui.command.verifyNow": "Verify Hot Reload Now",
   "awaui.command.newProject": "New AwAUI Project...",
   "awaui.command.doctor": "Doctor",
@@ -20,5 +23,6 @@
   "awaui.config.verify.onSave": "After saving a .awaui, .css or .cs file, wait for the hot-reloaded frame in the running window and show the result in the status bar.",
   "awaui.config.verify.timeoutMs": "How long verify-on-save waits for a new hot-reloaded frame (milliseconds).",
   "awaui.config.sessions.autoClean": "Remove stale debug session markers (exited processes) when sessions are scanned.",
-  "awaui.config.run.allowInput": "Start runs with --allow-input so local test replay (click/type) is allowed."
+  "awaui.config.run.allowInput": "Start runs with --allow-input so local test replay (click/type) is allowed.",
+  "awaui.config.hotReload.fastPatch": "Inject AwAUI.HotReload.Agent when running AwAUI apps and push instant CSS/component hot-reload patches on save."
 }

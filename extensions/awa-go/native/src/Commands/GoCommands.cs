@@ -37,9 +37,11 @@ public sealed class GoCommands(GoExtensionCore core)
 
     public IReadOnlyDictionary<string, GoCommandHandler> CreateHandlers() => new Dictionary<string, GoCommandHandler>(StringComparer.Ordinal)
     {
-        ["awacode.go.testAll"] = async (a, ct) => (await TestAllAsync(Js.StringArg(a, 0), ct)).ToJson(),
-        ["awacode.go.testPackage"] = async (a, ct) => (await TestPackageAsync(Js.StringArg(a, 0), ct)).ToJson(),
+        ["awacode.go.testAll"] = async (a, ct) => (await TestAllAsync(ResolveDirOrNodeArg(a), ct)).ToJson(),
+        ["awacode.go.testPackage"] = async (a, ct) => (await TestPackageAsync(ResolveDirOrNodeArg(a), ct)).ToJson(),
         ["awacode.go.testAtCursor"] = async (a, ct) => await TestAtCursorAsync(Js.StringArg(a, 0), Js.NumberArg(a, 1), ct),
+        ["awacode.go.runTest"] = async (a, ct) => await RunTestAsync(a, ct),
+        ["awacode.go.debugTest"] = async (a, ct) => await DebugTestAsync(a, ct),
         ["awacode.go.build"] = async (a, ct) => (await BuildAsync(Js.StringArg(a, 0), ct)).ToJson(),
         ["awacode.go.run"] = async (a, ct) => (await RunAsync(Js.StringArg(a, 0), ct)).ToJson(),
         ["awacode.go.vet"] = async (a, ct) => (await VetAsync(Js.StringArg(a, 0), ct)).ToJson(),
@@ -49,7 +51,66 @@ public sealed class GoCommands(GoExtensionCore core)
         ["awacode.go.inspectModule"] = async (a, ct) => await InspectModuleAsync(Js.StringArg(a, 0), ct),
         ["awacode.go.generateLaunchJson"] = async (a, ct) => await GenerateLaunchJsonAsync(Js.StringArg(a, 0), ct),
         ["awacode.go.doctor"] = async (_, ct) => (await DoctorAsync(ct)).ToJson(),
+        ["awacode.go.explorer.refresh"] = async (_, ct) => await RefreshExplorerAsync(ct),
+        ["awacode.go.explorer.openItem"] = async (a, ct) => await OpenExplorerItemAsync(a, ct),
     };
+
+    private string? ResolveDirOrNodeArg(IReadOnlyList<JsonElement> args)
+    {
+        if (Js.StringArg(args, 0) is { } s)
+            return s;
+        if (ResolveExplorerNode(args) is { } node)
+            return node.PackageDir ?? node.ModuleDir ?? node.FilePath;
+        return null;
+    }
+
+    private GoExplorerNode? ResolveExplorerNode(IReadOnlyList<JsonElement> args)
+    {
+        if (Js.ObjectArg(args, 0) is not { } obj)
+            return null;
+        string? rawId = null;
+        if (obj.TryGetProperty("handle", out var h) && h.ValueKind == JsonValueKind.String)
+            rawId = h.GetString();
+        else if (obj.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+            rawId = id.GetString();
+        return rawId is not null ? core.Explorer.FindNodeById(rawId) : null;
+    }
+
+    private (string? FilePath, string? TestName, string Kind) ResolveTestTargetArgs(IReadOnlyList<JsonElement> args)
+    {
+        string? filePath = Js.StringArg(args, 0);
+        string? testName = Js.StringArg(args, 1);
+        string? kind = Js.StringArg(args, 2);
+
+        if (filePath is null && Js.ObjectArg(args, 0) is { } obj)
+        {
+            if (ResolveExplorerNode(args) is { } node)
+            {
+                filePath = node.FilePath ?? node.PackageDir;
+                testName = node.TestName;
+                kind = node.TestKind;
+            }
+            else
+            {
+                if (obj.TryGetProperty("filePath", out var fp) && fp.ValueKind == JsonValueKind.String)
+                    filePath = fp.GetString();
+                if (obj.TryGetProperty("testName", out var tn) && tn.ValueKind == JsonValueKind.String)
+                    testName = tn.GetString();
+                if (obj.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String)
+                    kind = k.GetString();
+            }
+        }
+
+        if (string.IsNullOrEmpty(kind) && !string.IsNullOrEmpty(testName))
+        {
+            kind = testName.StartsWith("Benchmark", StringComparison.Ordinal) ? "benchmark"
+                : testName.StartsWith("Fuzz", StringComparison.Ordinal) ? "fuzz"
+                : testName.StartsWith("Example", StringComparison.Ordinal) ? "example"
+                : "test";
+        }
+
+        return (filePath, testName, string.IsNullOrEmpty(kind) ? "test" : kind);
+    }
 
     // ------------------------------------------------------------------ helpers
 
@@ -592,5 +653,174 @@ public sealed class GoCommands(GoExtensionCore core)
             report.Health == "missing-go" ? NotifyLevel.Error : report.Health == "degraded" ? NotifyLevel.Warning : NotifyLevel.Info,
             $"Go Doctor: {report.Health} (go={tooling.Go.Version ?? "missing"}, gopls={(tooling.Gopls.Available ? "ok" : "missing")}, dlv={(tooling.Dlv.Available ? "ok" : "missing")})");
         return report;
+    }
+
+    // ------------------------------------------------------------------ 13. awacode.go.runTest
+
+    public async Task<JsonObject> RunTestAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation = default)
+    {
+        var (filePath, testName, kind) = ResolveTestTargetArgs(args);
+        if (string.IsNullOrWhiteSpace(testName))
+            return await TestAtCursorAsync(filePath, null, cancellation);
+
+        string? pkgDir = !string.IsNullOrWhiteSpace(filePath)
+            ? (filePath.EndsWith(".go", StringComparison.OrdinalIgnoreCase) ? Js.Dirname(Js.Resolve(filePath)) : Js.Resolve(filePath))
+            : await ResolveWorkingDirectoryAsync(null, cancellation);
+
+        if (string.IsNullOrWhiteSpace(pkgDir))
+        {
+            await Host.NotifyAsync(NotifyLevel.Warning, "No Go package directory available to run test.");
+            return new JsonObject { ["ok"] = false, ["reason"] = "no-package", ["testName"] = testName };
+        }
+
+        var settings = Host.GetSettings();
+        string? goBin = await ResolveGoBinaryAsync(settings, cancellation);
+        string pattern = $"^{GoAstLite.EscapeRegExp(testName)}$";
+        string[] extraArgs = kind switch
+        {
+            "benchmark" => ["-run", "^$", "-bench", pattern],
+            "fuzz" => ["-run", "^$", "-fuzz", pattern, "-fuzztime", "5s"],
+            _ => ["-run", pattern],
+        };
+        var testArgs = BuildTestArgs(settings, ".", extraArgs);
+
+        if (goBin is null)
+        {
+            await Host.NotifyAsync(NotifyLevel.Error, "Go toolchain (`go`) not found.");
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["reason"] = "missing-go",
+                ["testName"] = testName,
+                ["kind"] = kind,
+                ["pattern"] = pattern,
+                ["command"] = $"go {string.Join(' ', testArgs)}",
+            };
+        }
+
+        Host.Log($"Running test {testName}: {goBin} {string.Join(' ', testArgs)} (cwd={pkgDir})");
+        var res = await RunGoSubprocessAsync(goBin, testArgs, pkgDir, settings, cancellation: cancellation);
+        LogOutput(res);
+        await Host.NotifyAsync(
+            res.Ok ? NotifyLevel.Info : NotifyLevel.Error,
+            res.Ok ? $"Go test {testName} passed." : $"Go test {testName} failed (exit {res.ExitCode}).");
+
+        var json = res.ToJson();
+        json["testName"] = testName;
+        json["kind"] = kind;
+        json["pattern"] = pattern;
+        return json;
+    }
+
+    // ------------------------------------------------------------------ 14. awacode.go.debugTest
+
+    public async Task<JsonObject> DebugTestAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation = default)
+    {
+        var (filePath, testName, kind) = ResolveTestTargetArgs(args);
+        if (string.IsNullOrWhiteSpace(testName))
+        {
+            var active = await Host.GetActiveDocumentAsync(filePath, cancellation);
+            if (active is not null)
+            {
+                filePath ??= active.Document.FileName;
+                int line = active.Editor?.CursorLine ?? 0;
+                if (GoAstLite.FindGoTestAtLine(active.Document.GetText(), line) is { } found)
+                {
+                    testName = found.Test.Name;
+                    kind = found.Test.Kind;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(testName))
+        {
+            await Host.NotifyAsync(NotifyLevel.Warning, "No Go test function specified or found at cursor to debug.");
+            return new JsonObject { ["ok"] = false, ["reason"] = "no-test" };
+        }
+
+        string? pkgDir = !string.IsNullOrWhiteSpace(filePath)
+            ? (filePath.EndsWith(".go", StringComparison.OrdinalIgnoreCase) ? Js.Dirname(Js.Resolve(filePath)) : Js.Resolve(filePath))
+            : await ResolveWorkingDirectoryAsync(null, cancellation);
+
+        if (string.IsNullOrWhiteSpace(pkgDir))
+        {
+            await Host.NotifyAsync(NotifyLevel.Warning, "No Go package directory available to debug.");
+            return new JsonObject { ["ok"] = false, ["reason"] = "no-package", ["testName"] = testName };
+        }
+
+        var settings = Host.GetSettings();
+        var dlv = await GoDetector.DetectDlvAsync(settings, core.ToolEnvironment, probeVersion: false, cancellation);
+        string pattern = $"^{GoAstLite.EscapeRegExp(testName)}$";
+        JsonArray dlvArgs = kind == "benchmark"
+            ? Js.StringArray(["-test.run", "^$", "-test.bench", pattern])
+            : Js.StringArray(["-test.run", pattern]);
+
+        var config = new JsonObject
+        {
+            ["name"] = $"Go: Debug {testName} (Delve)",
+            ["type"] = GoDebugConfigurationProvider.DebugType,
+            ["request"] = "launch",
+            ["mode"] = "test",
+            ["program"] = pkgDir,
+            ["args"] = dlvArgs,
+            ["cwd"] = pkgDir,
+        };
+        if (!string.IsNullOrEmpty(dlv.Path))
+            config["dlvToolPath"] = dlv.Path;
+
+        bool started = await Host.StartDebuggingAsync(config, cancellation);
+        if (!started)
+            await Host.NotifyAsync(NotifyLevel.Warning, $"Could not start Delve debug session for {testName}.");
+
+        return new JsonObject
+        {
+            ["ok"] = started,
+            ["started"] = started,
+            ["testName"] = testName,
+            ["kind"] = kind,
+            ["filePath"] = filePath,
+            ["configuration"] = config.DeepClone(),
+        };
+    }
+
+    // ------------------------------------------------------------------ 15. awacode.go.explorer.refresh
+
+    public async Task<JsonObject> RefreshExplorerAsync(CancellationToken cancellation = default)
+    {
+        var snapshot = await core.DiscoverAsync(Host.GetWorkspaceRoots(), cancellation);
+        core.CachedWorkspace = snapshot;
+        StatusBar.UpdateFromWorkspace(snapshot);
+        core.Explorer.UpdateSnapshot(snapshot);
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["moduleCount"] = snapshot.Modules.Count,
+        };
+    }
+
+    // ------------------------------------------------------------------ 16. awacode.go.explorer.openItem
+
+    public async Task<JsonObject> OpenExplorerItemAsync(IReadOnlyList<JsonElement> args, CancellationToken cancellation = default)
+    {
+        string? filePath = Js.StringArg(args, 0);
+        int? line = Js.NumberArg(args, 1);
+
+        if (filePath is null && ResolveExplorerNode(args) is { } node)
+        {
+            filePath = node.FilePath;
+            line = node.Line is { } l ? l + 1 : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(filePath))
+            return new JsonObject { ["ok"] = false, ["reason"] = "no-file" };
+
+        var opened = await Host.OpenAndShowFileAsync(filePath, line, cancellation);
+        return new JsonObject
+        {
+            ["ok"] = opened.Opened,
+            ["opened"] = opened.Opened,
+            ["shown"] = opened.Shown,
+            ["uri"] = opened.Uri,
+        };
     }
 }

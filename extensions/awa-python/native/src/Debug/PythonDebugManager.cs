@@ -75,6 +75,48 @@ public sealed class PythonDebugManager : DebugConfigurationProvider
         };
     }
 
+    public async Task<JsonObject> BuildUnittestDebugConfigurationAsync(string? target = null, CancellationToken cancellation = default)
+    {
+        string pythonPath = await GetActivePythonPathAsync(cancellation).ConfigureAwait(true);
+        string root = runtime.GetWorkspaceRoots().FirstOrDefault() ?? Directory.GetCurrentDirectory();
+        string? unittestTarget = ConvertToUnittestTarget(target);
+        return new JsonObject
+        {
+            ["name"] = !string.IsNullOrEmpty(unittestTarget) ? $"Python: Debug Unittest ({unittestTarget})" : "Python: Debug Unittest Suite (debugpy)",
+            ["type"] = DebugType,
+            ["request"] = "launch",
+            ["python"] = pythonPath,
+            ["module"] = "unittest",
+            ["args"] = !string.IsNullOrEmpty(unittestTarget)
+                ? ModelJson.StringArray(["-v", unittestTarget])
+                : ModelJson.StringArray(["discover", "-v"]),
+            ["cwd"] = root,
+            ["console"] = "integratedTerminal",
+            ["justMyCode"] = true,
+        };
+    }
+
+    internal static string? ConvertToUnittestTarget(string? nodeId)
+    {
+        if (string.IsNullOrWhiteSpace(nodeId))
+            return null;
+        string trimmed = nodeId.Trim();
+        if (!trimmed.Contains("::", StringComparison.Ordinal))
+            return trimmed;
+        string[] parts = trimmed.Split("::", StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return null;
+        string modulePart = parts[0].Replace('\\', '/');
+        if (modulePart.EndsWith(".py", StringComparison.OrdinalIgnoreCase))
+            modulePart = modulePart[..^3];
+        modulePart = modulePart.Trim('/').Replace('/', '.');
+        if (modulePart.Length == 0)
+            return null;
+        return parts.Length == 1
+            ? modulePart
+            : $"{modulePart}.{string.Join('.', parts[1..])}";
+    }
+
     public override async Task<IReadOnlyList<JsonObject>> ProvideDebugConfigurationsAsync(WorkspaceFolder? folder, CancellationToken cancellation)
     {
         string pythonPath = await GetActivePythonPathAsync(cancellation).ConfigureAwait(true);

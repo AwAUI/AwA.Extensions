@@ -69,7 +69,7 @@ public sealed class CommandsEndToEndTests
         var pkg = JsonNode.Parse(File.ReadAllText(Path.Join(dir, "package.json")))!;
         var manifestCommands = pkg["contributes"]!["commands"]!.AsArray().Select(c => c!["command"]!.GetValue<string>()).ToList();
         Assert.Equal(manifestCommands, RustCommands.RegisteredCommands);
-        Assert.Equal(12, RustCommands.RegisteredCommands.Count);
+        Assert.Equal(17, RustCommands.RegisteredCommands.Count);
         var (_, _, commands) = Activate(null, strictMinimal: true);
         Assert.Equal(RustCommands.RegisteredCommands.Order(), commands.Handlers.Keys.Order());
         Assert.Equal(RustExtension.Version, pkg["version"]!.GetValue<string>());

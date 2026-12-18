@@ -93,6 +93,83 @@ public static class PythonToolingDetector
     private static string[] ExeNames(string baseName) =>
         OperatingSystem.IsWindows() ? [$"{baseName}.exe", $"{baseName}.cmd", baseName] : [baseName];
 
+    private static IReadOnlyList<string> CandidateVenvBinDirs(PythonInterpreterInfo? active)
+    {
+        if (active is null || !active.IsVirtualEnv)
+            return [];
+
+        var dirs = new List<string>(3);
+        void AddDir(string? dir)
+        {
+            if (!string.IsNullOrEmpty(dir) && !dirs.Contains(dir, StringComparer.Ordinal))
+                dirs.Add(dir);
+        }
+
+        if (!string.IsNullOrEmpty(active.Path))
+            AddDir(Path.GetDirectoryName(active.Path));
+        if (!string.IsNullOrEmpty(active.EnvDir))
+        {
+            AddDir(Path.Join(active.EnvDir, OperatingSystem.IsWindows() ? "Scripts" : "bin"));
+            AddDir(Path.Join(active.EnvDir, OperatingSystem.IsWindows() ? "bin" : "Scripts"));
+        }
+        return dirs;
+    }
+
+    /// <summary>
+    /// Resolves <c>pyright-langserver</c> without spawning a probe process: configured <c>awacode.python.server.path</c>,
+    /// then active virtual environment (<c>bin/pyright-langserver</c> or <c>Scripts/pyright-langserver.exe</c>),
+    /// then <c>PATH</c>, then <c>~/.awacode/tools/pyright-langserver</c>.
+    /// </summary>
+    public static (string? Path, string Source) ResolvePyrightPath(
+        PythonExtensionSettings? settings,
+        PythonWorkspaceSnapshot? workspace,
+        Func<string, bool>? isFile = null,
+        Func<IReadOnlyList<string>, string?>? searchPath = null,
+        string? homeDirectory = null)
+    {
+        isFile ??= FileSystem.IsFile;
+        searchPath ??= ProcessRunner.SearchPath;
+
+        if (settings?.ServerPath?.Trim() is { Length: > 0 } configured && Path.IsPathFullyQualified(configured))
+        {
+            string abs = Path.GetFullPath(configured);
+            if (isFile(abs))
+                return (abs, "config");
+        }
+
+        string[] names = ExeNames("pyright-langserver");
+        string[] scriptsNames = OperatingSystem.IsWindows()
+            ? names
+            : ["pyright-langserver", "pyright-langserver.exe", "pyright-langserver.cmd"];
+
+        foreach (string dir in CandidateVenvBinDirs(workspace?.ActiveInterpreter))
+        {
+            bool isScriptsDir = string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(dir)), "Scripts", StringComparison.OrdinalIgnoreCase);
+            foreach (string name in isScriptsDir ? scriptsNames : names)
+            {
+                string candidate = Path.Join(dir, name);
+                if (isFile(candidate))
+                    return (Path.GetFullPath(candidate), "active-venv");
+            }
+        }
+
+        if (searchPath(names) is { Length: > 0 } fromPath)
+            return (Path.GetFullPath(fromPath), "path");
+
+        string home = homeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length > 0)
+        {
+            foreach (string name in names)
+            {
+                string candidate = Path.Join(home, ".awacode", "tools", "pyright-langserver", name);
+                if (isFile(candidate))
+                    return (Path.GetFullPath(candidate), "awacode-tools");
+            }
+        }
+
+        return (null, "not-found");
+    }
+
     public sealed record CliToolOptions
     {
         public string? ConfiguredPath { get; init; }

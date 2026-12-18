@@ -216,6 +216,9 @@ public static class GoDetector
     public static Task<DetectedGoTool> DetectGofmtAsync(GoExtensionSettings? settings, GoToolEnvironment? environment = null, CancellationToken cancellation = default) =>
         DetectGoToolAsync("gofmt", [], null, settings?.Goroot, settings?.Gopath, environment, true, cancellation);
 
+    public static Task<DetectedGoTool> DetectGoplsAsync(GoExtensionSettings? settings, GoToolEnvironment? environment = null, bool probeVersion = true, CancellationToken cancellation = default) =>
+        DetectGoToolAsync("gopls", ["version"], settings?.GoplsPath, settings?.Goroot, settings?.Gopath, environment, probeVersion, cancellation);
+
     public static Task<DetectedGoTool> DetectDlvAsync(GoExtensionSettings? settings, GoToolEnvironment? environment = null, bool probeVersion = true, CancellationToken cancellation = default) =>
         DetectGoToolAsync("dlv", ["version"], null, settings?.Goroot, settings?.Gopath, environment, probeVersion, cancellation);
 
@@ -225,7 +228,7 @@ public static class GoDetector
         // Probes run concurrently; each is bounded by VersionProbeTimeout.
         var go = DetectGoAsync(settings, env, true, cancellation);
         var gofmt = DetectGofmtAsync(settings, env, cancellation);
-        var gopls = DetectGoToolAsync("gopls", ["version"], settings?.GoplsPath, settings?.Goroot, settings?.Gopath, env, true, cancellation);
+        var gopls = DetectGoplsAsync(settings, env, true, cancellation);
         var dlv = DetectDlvAsync(settings, env, true, cancellation);
         var staticcheck = DetectGoToolAsync("staticcheck", ["-version"], null, settings?.Goroot, settings?.Gopath, env, true, cancellation);
         var golangciLint = DetectGoToolAsync("golangci-lint", ["--version"], null, settings?.Goroot, settings?.Gopath, env, true, cancellation);

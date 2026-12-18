@@ -2,7 +2,7 @@
   "name": "awaui",
   "displayName": "AwAUI Studio",
   "description": "%awaui.description%",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -38,6 +38,9 @@
     "workspaceContains:**/awaui.json",
     "onView:awaui.sessions",
     "onCommand:awaui.run",
+    "onCommand:awaui.preview.open",
+    "onCommand:awaui.hotReload.start",
+    "onCommand:awaui.hotReload.apply",
     "onCommand:awaui.verifyNow",
     "onCommand:awaui.newProject",
     "onCommand:awaui.doctor",
@@ -64,6 +67,12 @@
         }
       }
     ],
+    "snippets": [
+      {
+        "language": "awaui",
+        "path": "./snippets/awaui.code-snippets"
+      }
+    ],
     "awacode": {
       "languageServers": {
         "awaui": {
@@ -74,6 +83,9 @@
     },
     "commands": [
       { "command": "awaui.run", "title": "%awaui.command.run%", "category": "AwAUI", "icon": "$(play)" },
+      { "command": "awaui.preview.open", "title": "%awaui.command.preview.open%", "category": "AwAUI", "icon": "$(open-preview)" },
+      { "command": "awaui.hotReload.start", "title": "%awaui.command.hotReload.start%", "category": "AwAUI", "icon": "$(flame)" },
+      { "command": "awaui.hotReload.apply", "title": "%awaui.command.hotReload.apply%", "category": "AwAUI", "icon": "$(zap)" },
       { "command": "awaui.verifyNow", "title": "%awaui.command.verifyNow%", "category": "AwAUI", "icon": "$(pass)" },
       { "command": "awaui.newProject", "title": "%awaui.command.newProject%", "category": "AwAUI" },
       { "command": "awaui.doctor", "title": "%awaui.command.doctor%", "category": "AwAUI" },
@@ -102,7 +114,8 @@
         { "command": "awaui.sessions.logs", "when": "view == awaui.sessions && viewItem == awaui.session", "group": "inline@3" }
       ],
       "editor/title": [
-        { "command": "awaui.run", "when": "editorLangId == awaui", "group": "navigation" }
+        { "command": "awaui.preview.open", "when": "editorLangId == awaui", "group": "navigation@1" },
+        { "command": "awaui.run", "when": "editorLangId == awaui", "group": "navigation@2" }
       ]
     },
     "configuration": {
@@ -158,6 +171,11 @@
           "type": "boolean",
           "default": false,
           "description": "%awaui.config.run.allowInput%"
+        },
+        "awaui.hotReload.fastPatch": {
+          "type": "boolean",
+          "default": true,
+          "description": "%awaui.config.hotReload.fastPatch%"
         }
       }
     }

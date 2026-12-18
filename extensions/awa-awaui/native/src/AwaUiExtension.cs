@@ -1,17 +1,21 @@
 using System.Text.Json;
 using AwA.Code.Extensibility;
 using AwaUiStudio.Features;
+using AwaUiStudio.Preview;
 
 namespace AwaUiStudio;
 
 /// <summary>Native entry point of awacode.awaui (AwAUI Studio).</summary>
 public sealed class AwaUiExtension : IAwaExtension
 {
-    public const string Version = "0.1.1";
+    public const string Version = "0.2.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
         "awaui.run",
+        "awaui.preview.open",
+        "awaui.hotReload.start",
+        "awaui.hotReload.apply",
         "awaui.verifyNow",
         "awaui.newProject",
         "awaui.doctor",
@@ -28,6 +32,9 @@ public sealed class AwaUiExtension : IAwaExtension
     public LanguageServerFeature? LanguageServer { get; private set; }
     public SessionsFeature? Sessions { get; private set; }
     public VerifyFeature? Verify { get; private set; }
+    public HotReloadFeature? HotReload { get; private set; }
+    public PreviewFeature? Preview { get; private set; }
+    private StudioLspClient? lspBackend;
 
     public async Task ActivateAsync(ExtensionContext context, CancellationToken cancellation)
     {
@@ -42,7 +49,21 @@ public sealed class AwaUiExtension : IAwaExtension
         context.Subscriptions.Add(sessions);
         var verify = Verify = new VerifyFeature(host, sessions);
         context.Subscriptions.Add(verify);
-        var run = new RunFeature(host, sessions);
+        var backend = lspBackend = new StudioLspClient(
+            () => languageServer.Resolve(),
+            () => host.WorkspaceRoots.FirstOrDefault(),
+            host.Log);
+        context.Subscriptions.Add(new Disposable(() =>
+        {
+            if (Interlocked.Exchange(ref lspBackend, null) is { } b)
+                _ = b.DisposeAsync();
+        }));
+        var hotReload = HotReload = new HotReloadFeature(host, backend);
+        hotReload.PatchApplied += verify.ShowFastPatch;
+        context.Subscriptions.Add(hotReload);
+        var preview = Preview = new PreviewFeature(host, backend, SynchronizationContext.Current);
+        context.Subscriptions.Add(preview);
+        var run = new RunFeature(host, sessions, hotReload.BuildLaunchEnvironmentAsync);
         context.Subscriptions.Add(run);
         var newProject = new NewProjectFeature(host);
         var doctor = new DoctorFeature(host, languageServer);
@@ -56,11 +77,19 @@ public sealed class AwaUiExtension : IAwaExtension
 
         var commands = context.Commands;
         context.Subscriptions.Add(commands.Register("awaui.run", (args, ct) => run.RunAsync(args.GetString(0), ct)));
+        context.Subscriptions.Add(commands.Register("awaui.preview.open", (args, ct) => preview.OpenAsync(args.GetString(0), ct)));
+        context.Subscriptions.Add(commands.Register("awaui.hotReload.start", ct => hotReload.StartCommandAsync(ct)));
+        context.Subscriptions.Add(commands.Register("awaui.hotReload.apply", (args, ct) => hotReload.ApplyFileCommandAsync(args.GetString(0), ct)));
         context.Subscriptions.Add(commands.Register("awaui.verifyNow", (args, ct) => verify.VerifyNowAsync(StudioHost.SessionIdFrom(args), ct)));
         context.Subscriptions.Add(commands.Register("awaui.newProject", ct => newProject.RunAsync(ct)));
         context.Subscriptions.Add(commands.Register("awaui.doctor", ct => doctor.RunAsync(ct)));
         context.Subscriptions.Add(commands.Register("awaui.explainDiagnostic", (args, ct) => diagnostics.ExplainAsync(ExplainArgument(args), ct)));
-        context.Subscriptions.Add(commands.Register("awaui.restartLanguageServer", ct => languageServer.EnsureAsync(force: true, ct)));
+        context.Subscriptions.Add(commands.Register("awaui.restartLanguageServer", async ct =>
+        {
+            hotReload.Reset();
+            await backend.StopAsync().ConfigureAwait(false);
+            await languageServer.EnsureAsync(force: true, ct).ConfigureAwait(false);
+        }));
         context.Subscriptions.Add(commands.Register("awaui.sessions.refresh", _ =>
         {
             sessions.Rescan();
@@ -72,7 +101,7 @@ public sealed class AwaUiExtension : IAwaExtension
         context.Subscriptions.Add(commands.Register("awaui.sessions.logs", (args, ct) => sessions.ShowLogAsync(StudioHost.SessionIdFrom(args), ct)));
 
         // Settings can point at another server or turn it off; trust allows servers to start.
-        Action onConfigChanged = () => _ = EnsureLanguageServerSafelyAsync(languageServer, host, force: false);
+        Action onConfigChanged = () => _ = RefreshLanguageServerAndBackendAsync(languageServer, hotReload, backend, host, force: false);
         Action onTrustGranted = () => _ = EnsureLanguageServerSafelyAsync(languageServer, host, force: true);
         context.Workspace.ConfigurationChanged += onConfigChanged;
         context.Workspace.TrustGranted += onTrustGranted;
@@ -83,6 +112,30 @@ public sealed class AwaUiExtension : IAwaExtension
         }));
 
         await languageServer.EnsureAsync(force: false, cancellation);
+    }
+
+    public async Task DeactivateAsync(CancellationToken cancellation)
+    {
+        Preview?.Dispose();
+        HotReload?.Dispose();
+        if (Interlocked.Exchange(ref lspBackend, null) is { } backend)
+            await backend.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private static async Task RefreshLanguageServerAndBackendAsync(
+        LanguageServerFeature languageServer,
+        HotReloadFeature hotReload,
+        StudioLspClient backend,
+        StudioHost host,
+        bool force)
+    {
+        var before = languageServer.Current;
+        await EnsureLanguageServerSafelyAsync(languageServer, host, force);
+        if (!Equals(before, languageServer.Current) && backend.IsRunning)
+        {
+            hotReload.Reset();
+            await backend.StopAsync();
+        }
     }
 
     private static async Task EnsureLanguageServerSafelyAsync(LanguageServerFeature languageServer, StudioHost host, bool force)

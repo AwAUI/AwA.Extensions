@@ -1,3 +1,6 @@
+using System.Text.Json.Nodes;
+using AwA.Code.Extensibility;
+
 namespace AwaRust;
 
 /// <summary>A text document a command acts on (the <c>TextDocument</c> subset the TS commands use).</summary>
@@ -31,6 +34,14 @@ public interface IStatusBarItemView : IDisposable
     void Show();
 }
 
+/// <summary>A tree view handle (<c>TreeView&lt;T&gt;</c> subset).</summary>
+public interface IRustTreeView : IDisposable
+{
+    string ViewId { get; }
+    string? Message { get; set; }
+    void Refresh();
+}
+
 /// <summary>
 /// Host services used by the commands (port of <c>HostRuntime</c> from host/vscodeSafe.ts). <see cref="RustHost"/>
 /// implements it over AwA.Code.Extensibility; tests use an in-memory implementation.
@@ -38,6 +49,8 @@ public interface IStatusBarItemView : IDisposable
 public interface IRustHost
 {
     HostCapabilities Capabilities { get; }
+
+    bool IsWorkspaceTrusted { get; }
 
     /// <summary>The last <see cref="RustHost.MaxLogEntries"/> log lines.</summary>
     IReadOnlyList<string> Logs { get; }
@@ -68,4 +81,16 @@ public interface IRustHost
 
     /// <summary>Creates a left-aligned status bar item, or null when the host has no status bar.</summary>
     IStatusBarItemView? CreateStatusBarItem(string id, double priority);
+
+    /// <summary>Registers a CodeLens provider, or returns null when unsupported.</summary>
+    IDisposable? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider);
+
+    /// <summary>Creates a tree view, or returns null when unsupported.</summary>
+    IRustTreeView? CreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull;
+
+    /// <summary>Registers a language server with AwA.Code's built-in LSP client.</summary>
+    Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation);
+
+    /// <summary>Launches a debug session using the given configuration.</summary>
+    Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation);
 }

@@ -42,17 +42,19 @@ public sealed class ProtocolEndToEndTests
 
         await using var host = await NativeHostHarness.StartAsync(root, data.Path, config);
         var registered = await host.ActivateAsync();
-        Assert.Equal(15, registered.Count);
+        Assert.Equal(18, registered.Count);
         Assert.Equal(ManifestCommands().Order(StringComparer.Ordinal), registered.Order(StringComparer.Ordinal));
         Assert.Equal(AwaPython.PythonExtension.RegisteredCommands.Order(StringComparer.Ordinal), registered.Order(StringComparer.Ordinal));
 
-        // Tree views, debug type, output channel and status bar items light up.
+        // Tree views, debug type, CodeLens provider, output channel and status bar items light up.
         var treeViews = host.Events("ui/treeViewRegister").Select(e => Str(e, "treeViewId")).ToList();
         Assert.Contains("awacode.python.environments", treeViews);
         Assert.Contains("awacode.python.testExplorer", treeViews);
         Assert.Contains(host.Events("debugTypesRegistered"), e => e.GetProperty("debugTypes").EnumerateArray().Any(t => t.GetString() == "awa-debugpy"));
+        var codeLensReg = Assert.Single(host.Events("languageFeatureRegistered"), e => Str(e, "kind") == "codeLens");
+        int codeLensHandle = Int(codeLensReg, "handle");
         Assert.Contains(host.Events("ui/outputChannelUpdate"), e => Str(e, "kind") == "register" && Str(e, "label") == "AwA Python & Pytest");
-        await host.WaitForEventAsync("ui/outputChannelUpdate", e => e.GetProperty("content").GetString()?.Contains("Activated awacode.python v0.2.0 (15 commands", StringComparison.Ordinal) == true);
+        await host.WaitForEventAsync("ui/outputChannelUpdate", e => e.GetProperty("content").GetString()?.Contains("Activated awacode.python v0.3.0 (18 commands", StringComparison.Ordinal) == true);
         var interpreterBadge = await host.WaitForEventAsync("ui/statusBarSet", e => Str(e, "id") == "python.interpreter" && Str(e, "text").StartsWith("Python ", StringComparison.Ordinal));
         Assert.Equal("awacode.python.selectInterpreter", Str(interpreterBadge, "commandId"));
         Assert.Equal("awacode.python.python.interpreter", Str(interpreterBadge, "entryId"));
@@ -161,6 +163,35 @@ public sealed class ProtocolEndToEndTests
         Assert.True(Bool(atCursor, "ok"), atCursor.GetRawText());
         Assert.Equal("test_truth", Str(atCursor.GetProperty("test"), "name"));
 
+        // CodeLens over protocol for test_sample.py: class TestSample + def test_truth (2 lenses each = 4).
+        await host.OpenEditorAsync(samplePath, SampleTest, line: 0);
+        var lensesRes = await host.RequestAsync("provideCodeLenses", new JsonObject
+        {
+            ["handle"] = codeLensHandle,
+            ["uri"] = NativeHostHarness.UriOf(samplePath),
+        });
+        var lenses = lensesRes.GetProperty("lenses");
+        Assert.Equal(4, lenses.GetArrayLength());
+        Assert.Equal("awacode.python.runTestItem", Str(lenses[0], "commandId"));
+        Assert.Equal("awacode.python.debugTestItem", Str(lenses[1], "commandId"));
+
+        // runTestItem + debugTestItem + runFile over protocol.
+        var runItemRes = await host.ExecuteCommandAsync("awacode.python.runTestItem",
+            new JsonObject { ["nodeId"] = "test_sample.py::TestSample::test_truth", ["framework"] = "unittest" });
+        Assert.True(Bool(runItemRes, "ok"), runItemRes.GetRawText());
+        Assert.Equal("test_sample.py::TestSample::test_truth", Str(runItemRes, "nodeId"));
+
+        var dbgItemRes = await host.ExecuteCommandAsync("awacode.python.debugTestItem",
+            new JsonObject { ["nodeId"] = "test_sample.py::TestSample::test_truth", ["framework"] = "unittest" });
+        Assert.True(Bool(dbgItemRes, "ok"));
+        Assert.True(Bool(dbgItemRes, "started"));
+        Assert.Equal("unittest", Str(dbgItemRes.GetProperty("config"), "module"));
+
+        string scriptPath = temp.Write("hello.py", "print('hello-from-awa-python')\n");
+        var runFileRes = await host.ExecuteCommandAsync("awacode.python.runFile", scriptPath);
+        Assert.True(Bool(runFileRes, "ok"), runFileRes.GetRawText());
+        Assert.Contains("hello-from-awa-python", Str(runFileRes, "stdout"));
+
         var nodeRun = await host.ExecuteCommandAsync("awacode.python.runTestAtCursor",
             new JsonObject { ["kind"] = "class", ["cls"] = new JsonObject { ["relativePath"] = "test_sample.py", ["name"] = "TestSample" } });
         Assert.Equal("test_sample.py::TestSample", Str(nodeRun, "nodeId"));
@@ -244,7 +275,7 @@ public sealed class ProtocolEndToEndTests
                 },
             },
         }, strict: true);
-        Assert.Equal(15, (await host.ActivateAsync()).Count);
+        Assert.Equal(18, (await host.ActivateAsync()).Count);
 
         var pyprojRes = await host.ExecuteCommandAsync("awacode.python.generatePyprojectToml", "strict-app", temp.Path);
         Assert.True(Bool(pyprojRes, "ok"));

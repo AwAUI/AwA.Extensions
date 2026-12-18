@@ -13,6 +13,8 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
 const pkg = JSON.parse(readFileSync(join(extDir, 'package.json'), 'utf8'));
+const nlsEn = JSON.parse(readFileSync(join(extDir, 'package.nls.json'), 'utf8'));
+const nlsZh = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
 const vsixPath = join(repoRoot, 'artifacts', `awacode.rust-${pkg.version}.vsix`);
 const shaPath = `${vsixPath}.sha256`;
 const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
@@ -22,6 +24,9 @@ const expectedCommands = [
 	'awacode.rust.build',
 	'awacode.rust.testAll',
 	'awacode.rust.testAtCursor',
+	'awacode.rust.runTest',
+	'awacode.rust.debugTest',
+	'awacode.rust.debugBin',
 	'awacode.rust.clippy',
 	'awacode.rust.fmt',
 	'awacode.rust.run',
@@ -30,12 +35,26 @@ const expectedCommands = [
 	'awacode.rust.expandMacroHint',
 	'awacode.rust.generateLaunchJson',
 	'awacode.rust.doctor',
+	'awacode.rust.explorer.refresh',
+	'awacode.rust.explorer.openItem',
 ];
+
+function collectNlsPlaceholders(node, found = new Set()) {
+	if (typeof node === 'string') {
+		const match = /^%([^%]+)%$/.exec(node);
+		if (match) found.add(match[1]);
+	} else if (Array.isArray(node)) {
+		for (const item of node) collectNlsPlaceholders(item, found);
+	} else if (node && typeof node === 'object') {
+		for (const val of Object.values(node)) collectNlsPlaceholders(val, found);
+	}
+	return found;
+}
 
 test('1. awacode.rust v0.2.0 manifest: native C# host (awa.nativeMain), no Node entry, contributions', () => {
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'rust');
-	assert.equal(pkg.version, '0.2.0');
+	assert.equal(pkg.version, '0.3.0');
 	assert.equal(pkg.license, 'MIT');
 	assert.equal(pkg.main, undefined, 'official extensions ship only as NativeAOT C# hosts: no Node `main`');
 	assert.equal(pkg.browser, undefined);
@@ -54,8 +73,8 @@ test('1. awacode.rust v0.2.0 manifest: native C# host (awa.nativeMain), no Node 
 	assert.ok(!existsSync(join(extDir, 'src')), 'TypeScript sources were removed');
 	assert.ok(!existsSync(join(extDir, 'tsconfig.json')));
 
-	// Activation: languages, Cargo workspaces, debug provider and every command
-	for (const evt of ['onLanguage:rust', 'onLanguage:toml', 'workspaceContains:**/Cargo.toml', 'onDebugInitialConfigurations', 'onDebugResolve:awa-lldb']) {
+	// Activation: languages, Cargo workspaces, explorer view, debug provider and every command
+	for (const evt of ['onLanguage:rust', 'onLanguage:toml', 'workspaceContains:**/Cargo.toml', 'onView:awacode.rust.explorer', 'onDebugInitialConfigurations', 'onDebugResolve:awa-lldb']) {
 		assert.ok(pkg.activationEvents.includes(evt), `Missing activation event ${evt}`);
 	}
 	for (const cmd of expectedCommands) {
@@ -75,18 +94,41 @@ test('1. awacode.rust v0.2.0 manifest: native C# host (awa.nativeMain), no Node 
 	assert.deepEqual(ra.args, []);
 	assert.deepEqual(ra.languages, ['rust']);
 
-	// Task definitions, debuggers, submenus, settings & commands
+	// Explorer view, task definitions, debuggers, submenus, settings & commands
+	assert.deepEqual(pkg.contributes.views.explorer.map(v => v.id), ['awacode.rust.explorer']);
 	assert.equal(pkg.contributes.taskDefinitions[0].type, 'awa-cargo');
 	assert.equal(pkg.contributes.debuggers[0].type, 'awa-lldb');
 	assert.equal(pkg.contributes.debuggers[0].initialConfigurations.length, 2);
 	assert.ok(pkg.contributes.debuggers[0].configurationSnippets.length >= 3);
 	assert.equal(pkg.contributes.problemMatchers[0].name, 'awa-rustc');
-	assert.equal(pkg.contributes.submenus[0].label, 'Rust / Cargo 工具');
+	assert.equal(pkg.contributes.submenus[0].label, '%awacode.rust.submenu.tools%');
 	assert.equal(Object.keys(pkg.contributes.configuration.properties).length, 14);
 	for (const key of ['awacode.rust.cargoPath', 'awacode.rust.rustcPath', 'awacode.rust.rustAnalyzer.path']) {
 		assert.equal(pkg.contributes.configuration.properties[key].scope, 'application', `${key} is machine-level (tool path)`);
 	}
 	assert.deepEqual(pkg.contributes.commands.map(c => c.command), expectedCommands);
+
+	// editor/title menu must use editorLangId (never resourceLangId)
+	const editorTitle = pkg.contributes.menus['editor/title'];
+	assert.ok(Array.isArray(editorTitle) && editorTitle.length >= 2, 'Missing editor/title menu');
+	assert.equal(editorTitle.find(m => m.command === 'awacode.rust.run')?.when, 'editorLangId == rust');
+	assert.equal(editorTitle.find(m => m.command === 'awacode.rust.testAll')?.when, 'editorLangId == rust');
+	assert.ok(!JSON.stringify(pkg.contributes.menus).includes('resourceLangId'), 'Menus must not use resourceLangId');
+	assert.ok(pkg.contributes.menus['view/title']?.some(m => m.command === 'awacode.rust.explorer.refresh'));
+	assert.ok(pkg.contributes.menus['view/item/context']?.some(m => m.command === 'awacode.rust.runTest'));
+	assert.ok(pkg.contributes.menus['view/item/context']?.some(m => m.command === 'awacode.rust.debugTest'));
+	assert.ok(pkg.contributes.menus['view/item/context']?.some(m => m.command === 'awacode.rust.debugBin'));
+
+	// Bilingual NLS completeness across package.nls.json and package.nls.zh.json
+	const placeholders = collectNlsPlaceholders(pkg);
+	assert.ok(placeholders.size >= 40, `Expected >= 40 NLS keys, got ${placeholders.size}`);
+	assert.deepEqual(Object.keys(nlsEn).sort(), Object.keys(nlsZh).sort(), 'NLS key sets differ between en and zh');
+	for (const key of placeholders) {
+		assert.equal(typeof nlsEn[key], 'string', `Missing key '${key}' in package.nls.json`);
+		assert.ok(nlsEn[key].trim().length > 0, `Empty value for '${key}' in package.nls.json`);
+		assert.equal(typeof nlsZh[key], 'string', `Missing key '${key}' in package.nls.zh.json`);
+		assert.ok(nlsZh[key].trim().length > 0, `Empty value for '${key}' in package.nls.zh.json`);
+	}
 
 	// Strict VsixPackageInspector compliance
 	for (const kb of pkg.contributes.keybindings) {
@@ -152,6 +194,8 @@ test('3. Deterministic universal VSIX & catalog integrity', () => {
 		'[Content_Types].xml',
 		'extension.vsixmanifest',
 		'extension/package.json',
+		'extension/package.nls.json',
+		'extension/package.nls.zh.json',
 		'extension/syntaxes/rust.tmLanguage.json',
 		'extension/syntaxes/toml.tmLanguage.json',
 		'extension/snippets/rust.code-snippets',
@@ -174,18 +218,18 @@ test('3. Deterministic universal VSIX & catalog integrity', () => {
 	const packedPkg = JSON.parse(execFileSync('unzip', ['-p', vsixPath, 'extension/package.json'], { encoding: 'utf8' }));
 	assert.equal(packedPkg.main, undefined);
 	assert.equal(packedPkg.awa?.nativeMain, undefined);
-	assert.equal(packedPkg.version, '0.2.0');
+	assert.equal(packedPkg.version, '0.3.0');
 	assert.deepEqual(packedPkg.contributes, pkg.contributes);
 
 	const vsixManifestXml = execFileSync('unzip', ['-p', vsixPath, 'extension.vsixmanifest'], { encoding: 'utf8' });
-	assert.match(vsixManifestXml, /<Identity[^>]*Id="rust"[^>]*Version="0\.2\.0"[^>]*Publisher="awacode"/);
+	assert.match(vsixManifestXml, /<Identity[^>]*Id="rust"[^>]*Version="0\.3\.0"[^>]*Publisher="awacode"/);
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	const catRust = catalog.extensions.find(e => e.id === 'awacode.rust');
 	assert.ok(catRust, 'Missing awacode.rust in artifacts/catalog.json');
-	assert.equal(catRust.version, '0.2.0');
-	assert.equal(catRust.vsixRelativePath, 'artifacts/awacode.rust-0.2.0.vsix');
-	assert.equal(catRust.commandCount, 12);
+	assert.equal(catRust.version, '0.3.0');
+	assert.equal(catRust.vsixRelativePath, 'artifacts/awacode.rust-0.3.0.vsix');
+	assert.equal(catRust.commandCount, expectedCommands.length);
 	assert.equal(catRust.settingCount, 14);
 	assert.ok(catRust.capabilities.includes('languageServers'));
 	assert.ok(catRust.capabilities.includes('debuggers'));

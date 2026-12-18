@@ -40,7 +40,8 @@ public static partial class PythonCommands
         PythonTestManager testManager,
         PythonTestExplorerProvider testExplorerProvider,
         PythonStatusBarManager statusBar,
-        PythonDebugManager debugManager)
+        PythonDebugManager debugManager,
+        Func<CancellationToken, Task>? onEnvironmentChanged = null)
     {
         void Reg(string id, Func<CommandArgs, CancellationToken, Task<JsonNode?>> handler) =>
             host.Context.Subscriptions.Add(host.Commands.Register(id, handler));
@@ -120,6 +121,8 @@ public static partial class PythonCommands
 
             await host.WorkspaceStore.UpdateAsync(PythonEnvironmentDetector.StateActiveInterpreter, selectedPath);
             var nextSnap = await RefreshAllAsync(ct);
+            if (onEnvironmentChanged is not null)
+                await onEnvironmentChanged(ct);
             await host.NotifyAsync(NotifyLevel.Info, $"Active Python interpreter: {nextSnap.ActiveInterpreter?.DisplayLabel ?? selectedPath}");
             return new JsonObject
             {
@@ -351,6 +354,8 @@ public static partial class PythonCommands
             {
                 await host.WorkspaceStore.UpdateAsync(PythonEnvironmentDetector.StateActiveInterpreter, createdInterp.Path);
                 await RefreshAllAsync(ct);
+                if (onEnvironmentChanged is not null)
+                    await onEnvironmentChanged(ct);
             }
             await host.NotifyAsync(NotifyLevel.Info, $"Created virtual environment at {venvPath}.");
             return new JsonObject { ["ok"] = true, ["venvPath"] = venvPath, ["interpreter"] = createdInterp?.ToJson() };
@@ -446,6 +451,152 @@ public static partial class PythonCommands
             result["shown"] = res.Shown;
             if (res.Uri is not null) result["uri"] = res.Uri;
             return result;
+        });
+
+        // 16. runFile
+        Reg("awacode.python.runFile", async (args, ct) =>
+        {
+            var active = await host.GetActiveDocumentAsync(CommandJs.StringArg(args, 0));
+            if (active is null)
+            {
+                await host.NotifyAsync(NotifyLevel.Warning, "No active Python file to run.");
+                return new JsonObject { ["ok"] = false, ["reason"] = "no-document" };
+            }
+
+            string filePath = active.Document.FileName;
+            string pythonExe = await debugManager.GetActivePythonPathAsync(ct);
+            string? exe = ProcessRunner.ResolveExecutable(pythonExe);
+            string cwd = host.GetWorkspaceRoots().FirstOrDefault() ?? Path.GetDirectoryName(filePath) ?? Directory.GetCurrentDirectory();
+            if (exe is null)
+            {
+                string err = $"Python interpreter '{pythonExe}' was not found (only absolute paths or PATH commands are run).";
+                await host.NotifyAsync(NotifyLevel.Error, err);
+                return new JsonObject { ["ok"] = false, ["filePath"] = filePath, ["python"] = pythonExe, ["error"] = err };
+            }
+
+            host.Log($"Running Python file '{filePath}' with {exe}");
+            var proc = await ProcessRunner.RunAsync(exe, [filePath], cwd, VenvTimeout, cancellation: ct);
+            if (proc.Stdout.Trim().Length > 0) host.Log(proc.Stdout.Trim());
+            if (proc.Stderr.Trim().Length > 0) host.Log(proc.Stderr.Trim());
+            int exitCode = proc.FailedToStart || proc.TimedOut ? 1 : proc.ExitCode;
+            bool ok = !proc.FailedToStart && !proc.TimedOut && exitCode == 0;
+            await host.NotifyAsync(
+                ok ? NotifyLevel.Info : NotifyLevel.Error,
+                ok ? $"Finished running {Path.GetFileName(filePath)}." : $"Python file {Path.GetFileName(filePath)} failed (exit {exitCode}).");
+            return new JsonObject
+            {
+                ["ok"] = ok,
+                ["filePath"] = filePath,
+                ["python"] = exe,
+                ["command"] = $"{exe} {filePath}",
+                ["exitCode"] = exitCode,
+                ["stdout"] = proc.Stdout,
+                ["stderr"] = proc.FailedToStart ? (proc.StartError ?? "") : proc.Stderr,
+                ["cwd"] = cwd,
+            };
+        });
+
+        // 17. runTestItem (CodeLens / Test Explorer single test or class)
+        Reg(PythonTestCodeLensProvider.RunTestItemCommand, async (args, ct) =>
+        {
+            string? targetNodeId = null;
+            string? targetFramework = null;
+            if (CommandJs.ObjectArg(args, 0) is { } obj)
+            {
+                targetNodeId = CommandJs.Str(obj, "nodeId");
+                targetFramework = CommandJs.Str(obj, "framework");
+            }
+            else if (CommandJs.TrimmedStringArg(args, 0) is { } rawNodeId)
+            {
+                targetNodeId = rawNodeId;
+                targetFramework = CommandJs.TrimmedStringArg(args, 1);
+            }
+
+            if (string.IsNullOrEmpty(targetNodeId))
+            {
+                var active = await host.GetActiveDocumentAsync();
+                if (active is null)
+                {
+                    await host.NotifyAsync(NotifyLevel.Warning, "No active Python test file.");
+                    return new JsonObject { ["ok"] = false, ["reason"] = "no-document" };
+                }
+                int oneBasedLine = (active.Editor?.Selection.Active.Line ?? 0) + 1;
+                var parsed = PythonTestDiscovery.DiscoverPythonTestsInSource(active.Document.GetText(), active.Document.FileName, host.GetWorkspaceRoots().FirstOrDefault());
+                var found = PythonTestDiscovery.FindPythonTestAtLine(parsed, oneBasedLine);
+                if (found is null)
+                {
+                    await host.NotifyAsync(NotifyLevel.Warning, $"No test function found in {active.Document.FileName}.");
+                    return new JsonObject { ["ok"] = false, ["reason"] = "no-test-found" };
+                }
+                targetNodeId = found.NodeId;
+                targetFramework = found.Framework;
+            }
+
+            var summary = await testManager.RunTestsAsync(
+                [targetNodeId],
+                targetFramework is "pytest" or "unittest" ? targetFramework : null,
+                ct);
+            await host.NotifyAsync(
+                summary.Ok ? NotifyLevel.Info : NotifyLevel.Error,
+                summary.Ok ? $"Python test '{targetNodeId}' passed." : $"Python test '{targetNodeId}' failed (exit {summary.ExitCode}).");
+            var result = summary.ToJson();
+            result["nodeId"] = targetNodeId;
+            return result;
+        });
+
+        // 18. debugTestItem (CodeLens debug test or class via awa-debugpy)
+        Reg(PythonTestCodeLensProvider.DebugTestItemCommand, async (args, ct) =>
+        {
+            string? targetNodeId = null;
+            string? targetFramework = null;
+            if (CommandJs.ObjectArg(args, 0) is { } obj)
+            {
+                targetNodeId = CommandJs.Str(obj, "nodeId");
+                targetFramework = CommandJs.Str(obj, "framework");
+            }
+            else if (CommandJs.TrimmedStringArg(args, 0) is { } rawNodeId)
+            {
+                targetNodeId = rawNodeId;
+                targetFramework = CommandJs.TrimmedStringArg(args, 1);
+            }
+
+            if (string.IsNullOrEmpty(targetNodeId))
+            {
+                var active = await host.GetActiveDocumentAsync();
+                if (active is null)
+                {
+                    await host.NotifyAsync(NotifyLevel.Warning, "No active Python test file to debug.");
+                    return new JsonObject { ["ok"] = false, ["started"] = false, ["reason"] = "no-document" };
+                }
+                int oneBasedLine = (active.Editor?.Selection.Active.Line ?? 0) + 1;
+                var parsed = PythonTestDiscovery.DiscoverPythonTestsInSource(active.Document.GetText(), active.Document.FileName, host.GetWorkspaceRoots().FirstOrDefault());
+                var found = PythonTestDiscovery.FindPythonTestAtLine(parsed, oneBasedLine);
+                if (found is null)
+                {
+                    await host.NotifyAsync(NotifyLevel.Warning, $"No test function found in {active.Document.FileName}.");
+                    return new JsonObject { ["ok"] = false, ["started"] = false, ["reason"] = "no-test-found" };
+                }
+                targetNodeId = found.NodeId;
+                targetFramework = found.Framework;
+            }
+
+            var settings = host.GetSettings();
+            string fw = targetFramework is "pytest" or "unittest"
+                ? targetFramework
+                : (settings.UnittestEnabled && !settings.PytestEnabled ? "unittest" : "pytest");
+            var config = fw == "unittest"
+                ? await debugManager.BuildUnittestDebugConfigurationAsync(targetNodeId, ct)
+                : await debugManager.BuildPytestDebugConfigurationAsync(targetNodeId, ct);
+            bool started = await host.StartDebuggingAsync(config);
+            host.Log($"Debug Python test '{targetNodeId}' ({fw}) with awa-debugpy (started={(started ? "true" : "false")})");
+            return new JsonObject
+            {
+                ["ok"] = true,
+                ["started"] = started,
+                ["nodeId"] = targetNodeId,
+                ["framework"] = fw,
+                ["config"] = config,
+            };
         });
     }
 

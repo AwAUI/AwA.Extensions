@@ -48,9 +48,11 @@ public sealed class HostCapabilities
     public bool StatusBar { get; set; }
     public bool TreeViews { get; set; }
     public bool DebugProvider { get; set; }
+    public bool CodeLens { get; set; }
+    public bool LanguageServer { get; set; }
 
     public string ToJsonText() =>
-        $"{{\"outputChannel\":{Js(OutputChannel)},\"statusBar\":{Js(StatusBar)},\"treeViews\":{Js(TreeViews)},\"debugProvider\":{Js(DebugProvider)}}}";
+        $"{{\"outputChannel\":{Js(OutputChannel)},\"statusBar\":{Js(StatusBar)},\"treeViews\":{Js(TreeViews)},\"debugProvider\":{Js(DebugProvider)},\"codeLens\":{Js(CodeLens)},\"languageServer\":{Js(LanguageServer)}}}";
 
     private static string Js(bool value) => value ? "true" : "false";
 }

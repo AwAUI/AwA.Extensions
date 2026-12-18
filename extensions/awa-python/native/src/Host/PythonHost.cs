@@ -50,6 +50,7 @@ public sealed class PythonHost : IPythonRuntime, IDisposable
     public ExtensionWindow Window => Context.Window;
     public ExtensionWorkspace Workspace => Context.Workspace;
     public ExtensionDebug Debug => Context.Debug;
+    public ExtensionLanguages Languages => Context.Languages;
     public CommandRegistry Commands => Context.Commands;
     public IStateStore WorkspaceStore { get; }
     public IStateStore GlobalStore { get; }
@@ -319,6 +320,22 @@ public sealed class PythonHost : IPythonRuntime, IDisposable
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             Log($"Debug provider {debugType} unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
+    public ProviderRegistration? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        try
+        {
+            var registration = Languages.RegisterCodeLensProvider(selector, provider);
+            Capabilities.CodeLens = true;
+            owned.Add(registration);
+            return registration;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Log($"CodeLens provider unavailable: {ex.Message}");
             return null;
         }
     }

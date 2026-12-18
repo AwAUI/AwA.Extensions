@@ -5,7 +5,7 @@ namespace AwaCSharp;
 /// <summary>Entry point of awacode.csharp: the NativeAOT host AwA.Code runs for <c>awa.nativeMain</c>.</summary>
 public sealed class CSharpExtension : IAwaExtension
 {
-    public const string Version = "0.4.0";
+    public const string Version = "0.5.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -64,12 +64,15 @@ public sealed class CSharpExtension : IAwaExtension
     public CSharpHost? Host { get; private set; }
     public CSharpWorkspaceModel? WorkspaceModel { get; private set; }
     public CSharpStatusBarManager? StatusBar { get; private set; }
+    public CSharpLanguageServerManager? LanguageServer { get; private set; }
     public SolutionExplorerProvider? SolutionExplorer { get; private set; }
     public TestExplorerProvider? TestExplorer { get; private set; }
     public CSharpTestManager? TestManager { get; private set; }
     public CSharpTestCodeLensProvider? TestCodeLens { get; private set; }
     public DotnetDebugManager? DebugManager { get; private set; }
     public Task InitialScanTask { get; private set; } = Task.CompletedTask;
+    public Task InitialLanguageServerTask { get; private set; } = Task.CompletedTask;
+    internal Func<ExtensionSettings, CSharpLanguageServerLaunch?>? LanguageServerResolverOverride { get; set; }
 
     private static bool IsWorkspaceStructureFile(string filePath)
     {
@@ -93,6 +96,8 @@ public sealed class CSharpExtension : IAwaExtension
         var workspaceModel = WorkspaceModel = new CSharpWorkspaceModel();
         var statusBar = StatusBar = new CSharpStatusBarManager(host);
         context.Subscriptions.Add(statusBar);
+        var languageServer = LanguageServer = new CSharpLanguageServerManager(host, LanguageServerResolverOverride);
+        context.Subscriptions.Add(languageServer);
 
         var shutdownCts = new CancellationTokenSource();
         var schedulerLock = new Lock();
@@ -236,6 +241,22 @@ public sealed class CSharpExtension : IAwaExtension
             ScheduleBackgroundRefresh(scanWorkspace: true, discoverTests: false, debounce: TimeSpan.FromMilliseconds(150));
         }
 
+        async Task RefreshLanguageServerSafelyAsync(bool force)
+        {
+            try
+            {
+                await languageServer.EnsureAsync(force, shutdownCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Extension shutting down.
+            }
+            catch (Exception ex)
+            {
+                host.Log($"C# language server registration refresh failed: {ex.Message}");
+            }
+        }
+
         // Zero-config debug provider (awa-coreclr / netcoredbg), Hot Reload and tooling manager
         var debugSetup = DotnetDebugManager.RegisterDebugAndToolingCommands(host, workspaceModel, RefreshWorkspaceViews);
         DebugManager = debugSetup.Manager;
@@ -258,17 +279,32 @@ public sealed class CSharpExtension : IAwaExtension
         });
         DotnetCliCommands.Register(host, workspaceModel, (errors, warnings) =>
             statusBar.UpdateDiagnostics((int)Math.Min(errors, int.MaxValue), (int)Math.Min(warnings, int.MaxValue)));
-        DoctorCommand.Register(host, workspaceModel, statusBar.UpdateFromDoctor);
+        DoctorCommand.Register(
+            host,
+            workspaceModel,
+            statusBar.UpdateFromDoctor,
+            () => _ = RefreshLanguageServerSafelyAsync(force: false));
 
-        // React to configuration changes (AwA.Code does not scope the event by section).
+        // React to configuration changes (AwA.Code does not scope the event by section) and Workspace Trust grants.
         void OnConfigurationChanged()
         {
             var settings = host.GetSettings();
             host.Log($"Configuration updated: backend={settings.ServerBackend}, config={settings.BuildConfiguration}");
             ScheduleBackgroundRefresh(scanWorkspace: true, discoverTests: false, debounce: TimeSpan.FromMilliseconds(200));
+            _ = RefreshLanguageServerSafelyAsync(force: false);
+        }
+        void OnTrustGranted()
+        {
+            host.Log("Workspace trust granted; evaluating C# language server registration.");
+            _ = RefreshLanguageServerSafelyAsync(force: true);
         }
         host.Workspace.ConfigurationChanged += OnConfigurationChanged;
-        context.Subscriptions.Add(new Disposable(() => host.Workspace.ConfigurationChanged -= OnConfigurationChanged));
+        host.Workspace.TrustGranted += OnTrustGranted;
+        context.Subscriptions.Add(new Disposable(() =>
+        {
+            host.Workspace.ConfigurationChanged -= OnConfigurationChanged;
+            host.Workspace.TrustGranted -= OnTrustGranted;
+        }));
 
         // Debounced file-save watcher: re-scan workspace on project/solution changes, or refresh tests on test .cs saves.
         void OnDocumentSaved(TextDocument doc)
@@ -296,8 +332,9 @@ public sealed class CSharpExtension : IAwaExtension
         host.Workspace.DidSaveTextDocument += OnDocumentSaved;
         context.Subscriptions.Add(new Disposable(() => host.Workspace.DidSaveTextDocument -= OnDocumentSaved));
 
-        // Non-blocking initial workspace scan, status bar hydration and background test discovery
+        // Non-blocking initial workspace scan, status bar hydration, background test discovery, and LSP auto-registration
         InitialScanTask = RunCoalescedRefreshAsync(scanWorkspace: true, discoverTests: true);
+        InitialLanguageServerTask = RefreshLanguageServerSafelyAsync(force: false);
 
         var caps = host.Capabilities;
         host.Log(

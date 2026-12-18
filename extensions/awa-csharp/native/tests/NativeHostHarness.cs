@@ -69,13 +69,22 @@ internal sealed class NativeHostHarness : IAsyncDisposable
     public string WorkspaceRoot { get; }
     public ConcurrentQueue<HostEvent> Events { get; } = new();
     public ConcurrentQueue<HostCallback> Callbacks { get; } = new();
+    /// <summary>When set, <c>registerLanguageServer</c> callbacks fail with this error message.</summary>
+    public string? LanguageServerRejectionError { get; set; }
     /// <summary><c>registeredCommands</c> of the <c>activate</c> response.</summary>
     public IReadOnlyList<string> RegisteredCommands { get; private set; } = [];
 
     /// <summary>Initializes and activates the extension for <paramref name="workspaceRoot"/> and awaits the initial scan.</summary>
-    public static async Task<NativeHostHarness> StartAsync(string workspaceRoot, IReadOnlyDictionary<string, JsonNode?>? settings = null)
+    public static async Task<NativeHostHarness> StartAsync(
+        string workspaceRoot,
+        IReadOnlyDictionary<string, JsonNode?>? settings = null,
+        bool isWorkspaceTrusted = true,
+        Func<ExtensionSettings, CSharpLanguageServerLaunch?>? languageServerResolver = null,
+        string? languageServerRejectionError = null)
     {
         var harness = new NativeHostHarness(workspaceRoot);
+        harness.Extension.LanguageServerResolverOverride = languageServerResolver;
+        harness.LanguageServerRejectionError = languageServerRejectionError;
         try
         {
             var values = new JsonObject();
@@ -88,7 +97,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
                 ["generation"] = 1,
                 ["extensionPaths"] = new JsonArray(ExtensionDirectory),
                 ["uiLocale"] = "zh-cn",
-                ["isWorkspaceTrusted"] = true,
+                ["isWorkspaceTrusted"] = isWorkspaceTrusted,
                 ["workspaceFolders"] = new JsonArray(new JsonObject
                 {
                     ["uri"] = new Uri(Path.GetFullPath(workspaceRoot)).AbsoluteUri,
@@ -101,6 +110,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
             var activated = await harness.RequestAsync("activate", new JsonObject { ["reason"] = "*" });
             harness.RegisteredCommands = [.. activated.GetProperty("registeredCommands").EnumerateArray().Select(static e => e.GetString()!)];
             await harness.Extension.InitialScanTask.WaitAsync(RequestTimeout);
+            await harness.Extension.InitialLanguageServerTask.WaitAsync(RequestTimeout);
             return harness;
         }
         catch
@@ -108,6 +118,22 @@ internal sealed class NativeHostHarness : IAsyncDisposable
             await harness.DisposeAsync();
             throw;
         }
+    }
+
+    public Task GrantTrustAsync() => RequestAsync("grantWorkspaceTrust", new JsonObject());
+
+    public Task UpdateConfigurationAsync(IReadOnlyDictionary<string, JsonNode?> settings)
+    {
+        var values = new JsonObject();
+        foreach (var (key, value) in settings)
+            values[key] = value?.DeepClone();
+        return RequestAsync("syncConfigurationChanged", new JsonObject
+        {
+            ["configuration"] = new JsonObject
+            {
+                ["workspace"] = new JsonObject { ["values"] = values },
+            },
+        });
     }
 
     /// <summary>Runs <paramref name="command"/> through the protocol and returns its JSON result.</summary>
@@ -225,6 +251,10 @@ internal sealed class NativeHostHarness : IAsyncDisposable
                 "applyWorkspaceEdit" => new JsonObject { ["applied"] = true },
                 "saveDocument" => new JsonObject { ["saved"] = true },
                 "executeWorkbenchCommand" => new JsonObject { ["handled"] = false, ["rejectionReason"] = "not available in the test host" },
+                "registerLanguageServer" => LanguageServerRejectionError is { Length: > 0 } err
+                    ? new JsonObject { ["registered"] = false, ["error"] = err }
+                    : new JsonObject { ["registered"] = true },
+                "unregisterLanguageServer" => new JsonObject { ["unregistered"] = true },
                 // ui/showMessage (dismissed), showQuickPick / showInputBox (cancelled), quick input sessions, ...
                 _ => new JsonObject(),
             };

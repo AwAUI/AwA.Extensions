@@ -6,7 +6,11 @@ namespace AwaCSharp;
 /// <summary>Port of commands/doctorCommand.ts: awacode.csharp.doctor and awacode.csharp.selectLanguageServer.</summary>
 public static class DoctorCommand
 {
-    public static void Register(CSharpHost host, CSharpWorkspaceModel workspaceModel, Action<CSharpDoctorReport>? onDoctorUpdated = null)
+    public static void Register(
+        CSharpHost host,
+        CSharpWorkspaceModel workspaceModel,
+        Action<CSharpDoctorReport>? onDoctorUpdated = null,
+        Action? onLanguageServerConfigChanged = null)
     {
         var subs = host.Context.Subscriptions;
 
@@ -149,6 +153,7 @@ public static class DoctorCommand
             if (customPath is not null)
                 persistPath = (await host.UpdateSettingAsync("server.path", customPath.Trim(), SettingScope.Global)).ToJson();
 
+            onLanguageServerConfigChanged?.Invoke();
             await host.NotifyAsync(NotifyLevel.Info, $"C# Language Server backend updated to '{backend}'.");
             return new JsonObject
             {

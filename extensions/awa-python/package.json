@@ -1,8 +1,8 @@
 {
   "name": "python",
   "displayName": "AwA Python & Pytest",
-  "description": "100% open-source MIT Python 3.12+, Pyright, Pytest & debugpy companion extension for AwA.Code (native C# NativeAOT host): pyright-langserver preset, Virtual Environment & Interpreter Detector (.venv/venv/conda/pyenv/uv/system) with workspaceState persistence and live Status Bar, Environments & Dependencies Explorer TreeView, Pytest/Unittest Test Explorer TreeView with parametrize discovery, awa-debugpy DebugConfigurationProvider, PEP 8/isort Import Organizer, Type Annotation Stub generator, pyproject.toml scaffolding, Python 3.12+ grammar, 30 snippets, and Python Doctor.",
-  "version": "0.2.0",
+  "description": "%python.description%",
+  "version": "0.3.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -87,7 +87,10 @@
     "onCommand:awacode.python.inspectDependencies",
     "onCommand:awacode.python.generatePyprojectToml",
     "onCommand:awacode.python.showOutput",
-    "onCommand:awacode.python.goToTest"
+    "onCommand:awacode.python.goToTest",
+    "onCommand:awacode.python.runFile",
+    "onCommand:awacode.python.runTestItem",
+    "onCommand:awacode.python.debugTestItem"
   ],
   "contributes": {
     "languages": [
@@ -130,7 +133,7 @@
       "activitybar": [
         {
           "id": "awacode-python-testing",
-          "title": "Python 测试",
+          "title": "%python.viewsContainer.testing%",
           "icon": "beaker.svg"
         }
       ]
@@ -139,15 +142,15 @@
       "explorer": [
         {
           "id": "awacode.python.environments",
-          "name": "Python 环境与依赖",
-          "contextualTitle": "Python 环境与依赖"
+          "name": "%python.view.environments%",
+          "contextualTitle": "%python.view.environments%"
         }
       ],
       "awacode-python-testing": [
         {
           "id": "awacode.python.testExplorer",
-          "name": "Python 测试资源管理器",
-          "contextualTitle": "Python 测试"
+          "name": "%python.view.testExplorer%",
+          "contextualTitle": "%python.view.testExplorer.contextualTitle%"
         }
       ]
     },
@@ -164,7 +167,7 @@
           "type": "string",
           "default": "python3",
           "scope": "resource",
-          "description": "默认 Python 解释器路径 / Default Python interpreter path used when no workspace virtual environment is selected."
+          "description": "%python.config.defaultInterpreterPath%"
         },
         "awacode.python.analysis.typeCheckingMode": {
           "type": "string",
@@ -176,13 +179,13 @@
           ],
           "default": "basic",
           "scope": "resource",
-          "description": "Pyright 类型检查严格级别 / Type checking strictness for pyright-langserver (off, basic, standard, strict)."
+          "description": "%python.config.analysis.typeCheckingMode%"
         },
         "awacode.python.analysis.autoImportCompletions": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "启用自动导入补全 / Enable auto-import completions in Python files."
+          "description": "%python.config.analysis.autoImportCompletions%"
         },
         "awacode.python.analysis.diagnosticMode": {
           "type": "string",
@@ -192,19 +195,19 @@
           ],
           "default": "openFilesOnly",
           "scope": "resource",
-          "description": "Pyright 诊断范围 / Analyze open files only or the entire workspace."
+          "description": "%python.config.analysis.diagnosticMode%"
         },
         "awacode.python.testing.pytestEnabled": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "启用 pytest 测试发现与运行 / Enable pytest test discovery and execution."
+          "description": "%python.config.testing.pytestEnabled%"
         },
         "awacode.python.testing.unittestEnabled": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "启用标准库 unittest 测试发现与运行 / Enable standard library unittest discovery and execution."
+          "description": "%python.config.testing.unittestEnabled%"
         },
         "awacode.python.testing.pytestArgs": {
           "type": "array",
@@ -213,13 +216,13 @@
           },
           "default": [],
           "scope": "resource",
-          "description": "传递给 pytest 的附加命令行参数 / Additional CLI arguments passed to pytest."
+          "description": "%python.config.testing.pytestArgs%"
         },
         "awacode.python.testing.cwd": {
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "运行 Python 测试的工作目录 / Optional working directory for running Python tests."
+          "description": "%python.config.testing.cwd%"
         },
         "awacode.python.formatting.provider": {
           "type": "string",
@@ -231,19 +234,19 @@
           ],
           "default": "ruff",
           "scope": "resource",
-          "description": "Python 代码格式化工具 / Formatting provider (ruff, black, autopep8, or none)."
+          "description": "%python.config.formatting.provider%"
         },
         "awacode.python.inlayHints.variableTypes": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：启用变量推断类型提示 / Enable inlay hints for inferred Python variable types."
+          "description": "%python.config.inlayHints.variableTypes%"
         },
         "awacode.python.inlayHints.functionReturnTypes": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：启用函数返回类型提示 / Enable inlay hints for inferred Python function return types."
+          "description": "%python.config.inlayHints.functionReturnTypes%"
         },
         "awacode.python.inlayHints.callArgumentNames": {
           "type": "string",
@@ -254,19 +257,19 @@
           ],
           "default": "partial",
           "scope": "window",
-          "description": "内嵌提示：函数调用实参名称提示 / Enable inlay hints for call argument names (off, partial, all)."
+          "description": "%python.config.inlayHints.callArgumentNames%"
         },
         "awacode.python.inlayHints.pytestParameters": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：为 pytest fixture 参数显示推断类型 / Enable inlay hints for pytest fixture parameter types."
+          "description": "%python.config.inlayHints.pytestParameters%"
         },
         "awacode.python.server.path": {
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "自定义 pyright-langserver 可执行文件路径 / Custom absolute path to pyright-langserver."
+          "description": "%python.config.server.path%"
         }
       }
     },
@@ -324,7 +327,7 @@
     "debuggers": [
       {
         "type": "awa-debugpy",
-        "label": "Python Debugger (debugpy)",
+        "label": "%python.debugger.label%",
         "languages": [
           "python"
         ],
@@ -558,102 +561,134 @@
     "commands": [
       {
         "command": "awacode.python.doctor",
-        "title": "Run Python Doctor (环境、虚拟环境、Pyright 与 debugpy 诊断)",
-        "shortTitle": "Python Doctor",
+        "title": "%python.command.doctor.title%",
+        "shortTitle": "%python.command.doctor.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.selectInterpreter",
-        "title": "Select Python Interpreter (选择 Python 解释器 / 虚拟环境)",
-        "shortTitle": "选择解释器",
+        "title": "%python.command.selectInterpreter.title%",
+        "shortTitle": "%python.command.selectInterpreter.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.refreshEnvironments",
-        "title": "Refresh Python Environments & Dependencies (刷新 Python 环境)",
-        "shortTitle": "刷新环境",
+        "title": "%python.command.refreshEnvironments.title%",
+        "shortTitle": "%python.command.refreshEnvironments.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.discoverTests",
-        "title": "Discover Python Tests (扫描 pytest / unittest 测试)",
-        "shortTitle": "扫描测试",
+        "title": "%python.command.discoverTests.title%",
+        "shortTitle": "%python.command.discoverTests.shortTitle%",
         "category": "Python Test"
       },
       {
         "command": "awacode.python.runAllTests",
-        "title": "Run All Python Tests (运行全部 Python 测试)",
-        "shortTitle": "运行全部测试",
-        "category": "Python Test"
+        "title": "%python.command.runAllTests.title%",
+        "shortTitle": "%python.command.runAllTests.shortTitle%",
+        "category": "Python Test",
+        "icon": "$(beaker)"
       },
       {
         "command": "awacode.python.runTestAtCursor",
-        "title": "Run Python Test at Cursor (运行光标处测试)",
-        "shortTitle": "运行当前测试",
+        "title": "%python.command.runTestAtCursor.title%",
+        "shortTitle": "%python.command.runTestAtCursor.shortTitle%",
         "category": "Python Test"
       },
       {
         "command": "awacode.python.runFailedTests",
-        "title": "Run Failed Python Tests (重跑失败测试)",
-        "shortTitle": "重跑失败测试",
+        "title": "%python.command.runFailedTests.title%",
+        "shortTitle": "%python.command.runFailedTests.shortTitle%",
         "category": "Python Test"
       },
       {
         "command": "awacode.python.debugCurrentFile",
-        "title": "Debug Current Python File (使用 debugpy 调试当前文件)",
-        "shortTitle": "调试当前文件",
+        "title": "%python.command.debugCurrentFile.title%",
+        "shortTitle": "%python.command.debugCurrentFile.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.organizeImports",
-        "title": "Organize Python Imports (按标准库/第三方/本地分组整理导入)",
-        "shortTitle": "整理导入",
+        "title": "%python.command.organizeImports.title%",
+        "shortTitle": "%python.command.organizeImports.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.addTypeAnnotationsStub",
-        "title": "Add Type Annotations Stub (为函数生成类型标注桩)",
-        "shortTitle": "生成类型标注桩",
+        "title": "%python.command.addTypeAnnotationsStub.title%",
+        "shortTitle": "%python.command.addTypeAnnotationsStub.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.createVirtualEnv",
-        "title": "Create Virtual Environment (.venv) (创建虚拟环境)",
-        "shortTitle": "创建虚拟环境",
+        "title": "%python.command.createVirtualEnv.title%",
+        "shortTitle": "%python.command.createVirtualEnv.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.inspectDependencies",
-        "title": "Inspect Python Dependencies (查看 pyproject.toml / requirements 依赖)",
-        "shortTitle": "查看项目依赖",
+        "title": "%python.command.inspectDependencies.title%",
+        "shortTitle": "%python.command.inspectDependencies.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.generatePyprojectToml",
-        "title": "Generate pyproject.toml (生成标准 PEP 621 pyproject.toml)",
-        "shortTitle": "生成 pyproject.toml",
+        "title": "%python.command.generatePyprojectToml.title%",
+        "shortTitle": "%python.command.generatePyprojectToml.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.showOutput",
-        "title": "Show Python Output Log (显示 Python 输出日志)",
-        "shortTitle": "显示输出日志",
+        "title": "%python.command.showOutput.title%",
+        "shortTitle": "%python.command.showOutput.shortTitle%",
         "category": "Python"
       },
       {
         "command": "awacode.python.goToTest",
-        "title": "Go to Python Test Source (跳转到测试源码)",
-        "shortTitle": "跳转到测试",
+        "title": "%python.command.goToTest.title%",
+        "shortTitle": "%python.command.goToTest.shortTitle%",
+        "category": "Python Test"
+      },
+      {
+        "command": "awacode.python.runFile",
+        "title": "%python.command.runFile.title%",
+        "shortTitle": "%python.command.runFile.shortTitle%",
+        "category": "Python",
+        "icon": "$(play)"
+      },
+      {
+        "command": "awacode.python.runTestItem",
+        "title": "%python.command.runTestItem.title%",
+        "shortTitle": "%python.command.runTestItem.shortTitle%",
+        "category": "Python Test"
+      },
+      {
+        "command": "awacode.python.debugTestItem",
+        "title": "%python.command.debugTestItem.title%",
+        "shortTitle": "%python.command.debugTestItem.shortTitle%",
         "category": "Python Test"
       }
     ],
     "submenus": [
       {
         "id": "awacode.python.refactorSubmenu",
-        "label": "Python 重构与工具"
+        "label": "%python.submenu.refactor%"
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "awacode.python.runFile",
+          "when": "editorLangId == python",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.python.runAllTests",
+          "when": "editorLangId == python",
+          "group": "navigation@2"
+        }
+      ],
       "view/title": [
         {
           "command": "awacode.python.refreshEnvironments",
@@ -747,7 +782,19 @@
           "when": "editorLangId == python"
         },
         {
+          "command": "awacode.python.runFile",
+          "when": "editorLangId == python"
+        },
+        {
           "command": "awacode.python.goToTest",
+          "when": "false"
+        },
+        {
+          "command": "awacode.python.runTestItem",
+          "when": "false"
+        },
+        {
+          "command": "awacode.python.debugTestItem",
           "when": "false"
         }
       ]

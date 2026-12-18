@@ -12,7 +12,7 @@ import { packAllExtensions, packExtensionInMemory } from '../../../tools/pack-vs
 const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const vsixPath = join(repoRoot, 'artifacts', `awacode.csharp-${VERSION}.vsix`);
 const shaPath = `${vsixPath}.sha256`;
 const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
@@ -101,6 +101,23 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	// Strict VsixPackageInspector rules: no duplicate command IDs, no F9 keybinding, no submenu in commandPalette, valid group@int
 	const cmdSet = new Set(pkg.contributes.commands.map(c => c.command));
 	assert.equal(cmdSet.size, pkg.contributes.commands.length, 'Duplicate command IDs found');
+	const cmdById = new Map(pkg.contributes.commands.map(c => [c.command, c]));
+
+	// editor/title quick actions for C# editors (must use editorLangId, never resourceLangId)
+	const editorTitle = pkg.contributes.menus['editor/title'];
+	assert.ok(Array.isArray(editorTitle) && editorTitle.length >= 2, 'Missing editor/title menu');
+	const runTitleItem = editorTitle.find(m => m.command === 'awacode.csharp.solutionExplorer.runProject');
+	assert.ok(runTitleItem, 'Missing runProject action in editor/title');
+	assert.equal(runTitleItem.when, 'editorLangId == csharp');
+	assert.equal(runTitleItem.group, 'navigation@1');
+	assert.equal(cmdById.get('awacode.csharp.solutionExplorer.runProject')?.icon, '$(play)');
+	const testTitleItem = editorTitle.find(m => m.command === 'awacode.csharp.dotnetTest');
+	assert.ok(testTitleItem, 'Missing dotnetTest action in editor/title');
+	assert.equal(testTitleItem.when, 'editorLangId == csharp');
+	assert.equal(testTitleItem.group, 'navigation@2');
+	assert.equal(cmdById.get('awacode.csharp.dotnetTest')?.icon, '$(beaker)');
+	assert.ok(!JSON.stringify(pkg.contributes.menus).includes('resourceLangId'), 'Menus must not use resourceLangId');
+
 	for (const kb of pkg.contributes.keybindings) {
 		assert.ok(!/\bf9\b/i.test(kb.key ?? ''), `Keybinding must never bind F9: ${kb.command}`);
 		assert.ok(!/\bf9\b/i.test(kb.mac ?? ''), `Mac keybinding must never bind F9: ${kb.command}`);
@@ -112,6 +129,9 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 		for (const entry of entries) {
 			if (entry.group) {
 				assert.match(entry.group, /^[^@]+(?:@-?\d+)?$/, `Invalid menu group '${entry.group}' in '${menuId}'`);
+			}
+			if (entry.command) {
+				assert.ok(cmdSet.has(entry.command), `Menu '${menuId}' references unknown command '${entry.command}'`);
 			}
 		}
 	}
@@ -184,7 +204,7 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	assert.equal(packagedPkg.awa?.nativeMain, undefined);
 
 	const vsixManifestXml = execFileSync('unzip', ['-p', vsixPath, 'extension.vsixmanifest'], { encoding: 'utf8' });
-	assert.match(vsixManifestXml, /<Identity[^>]*Id="csharp"[^>]*Version="0\.4\.0"[^>]*Publisher="awacode"/);
+	assert.match(vsixManifestXml, /<Identity[^>]*Id="csharp"[^>]*Version="0\.5\.0"[^>]*Publisher="awacode"/);
 	assert.doesNotMatch(vsixManifestXml, /TargetPlatform=/);
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
@@ -195,7 +215,7 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	assert.equal(catCSharp.version, VERSION);
 	assert.equal(catCSharp.assetName, `awacode.csharp-${VERSION}.vsix`);
 	assert.equal(catCSharp.vsixRelativePath, `artifacts/awacode.csharp-${VERSION}.vsix`);
-	assert.match(catCSharp.downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.csharp-0\.4\.0\.vsix$/);
+	assert.match(catCSharp.downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.csharp-0\.5\.0\.vsix$/);
 	assert.match(catCSharp.iconUrl, /^https:\/\/raw\.githubusercontent\.com\/AwAUI\/AwA\.Extensions\/.*\/extensions\/awa-csharp\/icon\.svg$/);
 	assert.equal(catCSharp.commandCount, 50);
 	assert.equal(catCSharp.settingCount, 28);

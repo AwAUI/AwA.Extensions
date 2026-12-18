@@ -1,6 +1,9 @@
 {
-  "awaui.description": "AwA.Code 的 AwAUI Studio：.awaui 语言服务器、一键热重载运行、保存即验证真实窗口、会话管理、AW 诊断百科、项目向导与 Doctor。原生 C#（NativeAOT）。",
+  "awaui.description": "AwA.Code 的 AwAUI Studio：.awaui 语法高亮与语言服务器、交互式实时预览、毫秒级 CSS/组件快速热重载、保存即验证真实窗口、会话管理、AW 诊断百科、项目向导与 Doctor。原生 C#（NativeAOT）。",
   "awaui.command.run": "热重载运行",
+  "awaui.command.preview.open": "打开实时预览",
+  "awaui.command.hotReload.start": "启动快速热重载服务",
+  "awaui.command.hotReload.apply": "推送热重载补丁",
   "awaui.command.verifyNow": "立即验证热重载",
   "awaui.command.newProject": "新建 AwAUI 项目...",
   "awaui.command.doctor": "环境诊断",
@@ -20,5 +23,6 @@
   "awaui.config.verify.onSave": "保存 .awaui、.css 或 .cs 文件后，等待运行中窗口的热重载新帧，并在状态栏显示结果。",
   "awaui.config.verify.timeoutMs": "保存即验证等待热重载新帧的时长（毫秒）。",
   "awaui.config.sessions.autoClean": "扫描会话时删除已失效（进程已退出）的调试会话标记。",
-  "awaui.config.run.allowInput": "运行时加上 --allow-input，允许本地测试回放（点击/输入）。"
+  "awaui.config.run.allowInput": "运行时加上 --allow-input，允许本地测试回放（点击/输入）。",
+  "awaui.config.hotReload.fastPatch": "运行 AwAUI 应用时自动注入 AwAUI.HotReload.Agent，保存 .awaui 或 .css 时毫秒级推送热重载补丁。"
 }

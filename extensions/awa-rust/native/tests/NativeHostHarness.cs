@@ -73,7 +73,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
     public IReadOnlyList<string> RegisteredCommands { get; private set; } = [];
 
     /// <summary>Initializes and activates the extension for <paramref name="workspaceRoot"/>.</summary>
-    public static async Task<NativeHostHarness> StartAsync(string workspaceRoot, IReadOnlyDictionary<string, JsonNode?>? settings = null)
+    public static async Task<NativeHostHarness> StartAsync(string workspaceRoot, IReadOnlyDictionary<string, JsonNode?>? settings = null, bool trusted = true)
     {
         var harness = new NativeHostHarness(workspaceRoot);
         try
@@ -88,7 +88,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
                 ["generation"] = 1,
                 ["extensionPaths"] = new JsonArray(ExtensionDirectory),
                 ["uiLocale"] = "zh-cn",
-                ["isWorkspaceTrusted"] = true,
+                ["isWorkspaceTrusted"] = trusted,
                 ["workspaceFolders"] = new JsonArray(new JsonObject
                 {
                     ["uri"] = new Uri(Path.GetFullPath(workspaceRoot)).AbsoluteUri,
@@ -215,6 +215,8 @@ internal sealed class NativeHostHarness : IAsyncDisposable
                 "openDocument" => await PublishDocumentAsync(callback.Params.GetProperty("uri").GetString()!, withEditor: false),
                 "applyWorkspaceEdit" => new JsonObject { ["applied"] = true },
                 "saveDocument" => new JsonObject { ["saved"] = true },
+                "registerLanguageServer" => new JsonObject { ["registered"] = true },
+                "unregisterLanguageServer" => new JsonObject { ["unregistered"] = true },
                 "executeWorkbenchCommand" => new JsonObject { ["handled"] = false, ["rejectionReason"] = "not available in the test host" },
                 // ui/showMessage (dismissed), showQuickPick / showInputBox (cancelled), quick input sessions, ...
                 _ => new JsonObject(),

@@ -21,13 +21,15 @@ public sealed class GoExtension : IAwaExtension
 /// </summary>
 public sealed class GoExtensionCore : IDisposable
 {
-    public const string Version = "0.2.0";
+    public const string Version = "0.3.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
         "awacode.go.testAll",
         "awacode.go.testPackage",
         "awacode.go.testAtCursor",
+        "awacode.go.runTest",
+        "awacode.go.debugTest",
         "awacode.go.build",
         "awacode.go.run",
         "awacode.go.vet",
@@ -37,6 +39,8 @@ public sealed class GoExtensionCore : IDisposable
         "awacode.go.inspectModule",
         "awacode.go.generateLaunchJson",
         "awacode.go.doctor",
+        "awacode.go.explorer.refresh",
+        "awacode.go.explorer.openItem",
     ];
 
     private readonly List<IDisposable> registrations = [];
@@ -49,6 +53,9 @@ public sealed class GoExtensionCore : IDisposable
         ToolEnvironment = toolEnvironment;
         StatusBar = new GoStatusBarManager(host);
         DebugProvider = new GoDebugConfigurationProvider(host, () => CachedWorkspace, toolEnvironment);
+        LanguageServer = new GoLanguageServerManager(host, toolEnvironment);
+        CodeLensProvider = new GoTestCodeLensProvider();
+        Explorer = new GoExplorerProvider();
         Commands = new GoCommands(this);
     }
 
@@ -57,6 +64,12 @@ public sealed class GoExtensionCore : IDisposable
     public GoStatusBarManager StatusBar { get; }
 
     public GoDebugConfigurationProvider DebugProvider { get; }
+
+    public GoLanguageServerManager LanguageServer { get; }
+
+    public GoTestCodeLensProvider CodeLensProvider { get; }
+
+    public GoExplorerProvider Explorer { get; }
 
     public GoCommands Commands { get; }
 
@@ -78,6 +91,9 @@ public sealed class GoExtensionCore : IDisposable
             core.StatusBar.UpdateFromWorkspace(core.CachedWorkspace);
 
             host.SafeRegisterDebugConfigurationProvider(GoDebugConfigurationProvider.DebugType, core.DebugProvider);
+            host.SafeRegisterCodeLensProvider([DocumentFilter.ForLanguage("go")], core.CodeLensProvider.ProvideCodeLensesAsync);
+            core.Explorer.View = host.SafeCreateTreeView(GoExplorerProvider.ViewId, core.Explorer, new TreeViewOptions { ShowCollapseAll = true });
+            core.Explorer.UpdateSnapshot(core.CachedWorkspace);
 
             foreach (var (id, handler) in core.Commands.CreateHandlers())
                 core.registrations.Add(platform.RegisterCommand(id, handler));
@@ -91,6 +107,18 @@ public sealed class GoExtensionCore : IDisposable
             {
                 // Guard optional configuration listener differences.
             }
+
+            try
+            {
+                platform.TrustGranted += core.OnTrustGranted;
+                core.registrations.Add(new Disposable(() => platform.TrustGranted -= core.OnTrustGranted));
+            }
+            catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+            {
+                // Guard optional trust listener differences.
+            }
+
+            await core.LanguageServer.EnsureAsync(force: false, cancellation);
 
             host.Log(
                 $"Activated awacode.go v{Version} ({RegisteredCommands.Count} commands, {core.CachedWorkspace.Modules.Count} module(s), " +
@@ -117,18 +145,23 @@ public sealed class GoExtensionCore : IDisposable
         var report = GoDetector.BuildGoDoctorReport(tooling, CachedWorkspace);
         StatusBar.UpdateFromWorkspace(CachedWorkspace);
         StatusBar.UpdateFromDoctor(report);
+        Explorer.UpdateSnapshot(CachedWorkspace);
         return report;
     }
 
     /// <summary>AwA.Code does not scope configuration events by section: refresh on every change.</summary>
-    private void OnConfigurationChanged() => _ = RefreshWorkspaceAsync();
+    private void OnConfigurationChanged() => _ = RefreshAfterConfigurationChangedAsync();
 
-    private async Task RefreshWorkspaceAsync()
+    private void OnTrustGranted() => _ = EnsureLanguageServerBackgroundAsync();
+
+    private async Task RefreshAfterConfigurationChangedAsync()
     {
         try
         {
             CachedWorkspace = await DiscoverAsync(Host.GetWorkspaceRoots(), shutdown.Token);
             StatusBar.UpdateFromWorkspace(CachedWorkspace);
+            Explorer.UpdateSnapshot(CachedWorkspace);
+            await LanguageServer.EnsureAsync(force: false, shutdown.Token);
         }
         catch (OperationCanceledException)
         {
@@ -140,11 +173,28 @@ public sealed class GoExtensionCore : IDisposable
         }
     }
 
+    private async Task EnsureLanguageServerBackgroundAsync()
+    {
+        try
+        {
+            await LanguageServer.EnsureAsync(force: false, shutdown.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Extension shutting down.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            Host.Log($"Language server refresh failed: {ex.Message}");
+        }
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         try { shutdown.Cancel(); }
         catch (ObjectDisposedException) { }
+        LanguageServer.Dispose();
         for (int i = registrations.Count - 1; i >= 0; i--)
         {
             try { registrations[i].Dispose(); }

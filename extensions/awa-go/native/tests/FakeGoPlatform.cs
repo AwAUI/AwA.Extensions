@@ -53,12 +53,27 @@ internal sealed class FakeOutputChannel(string name) : IGoOutputChannel
     public void Dispose() => Disposed = true;
 }
 
+internal sealed class FakeTreeView(string viewId) : IGoTreeView
+{
+    public string ViewId => viewId;
+
+    public string? Message { get; set; }
+
+    public int RefreshCount { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public void Refresh() => RefreshCount++;
+
+    public void Dispose() => Disposed = true;
+}
+
 /// <summary>
 /// In-memory host (port of the TS tests' <c>createMockVsCodeHost</c>). <c>full</c> implements every optional API;
 /// strict-minimal mimics a bridge where messages, output channels, status bar and debug registration all throw
 /// "Unsupported MainThread RPC".
 /// </summary>
-internal sealed class FakeGoPlatform(bool full, string? workspaceRoot = null, IReadOnlyDictionary<string, JsonNode?>? config = null) : IGoPlatform
+internal sealed class FakeGoPlatform(bool full, string? workspaceRoot = null, IReadOnlyDictionary<string, JsonNode?>? config = null, bool trusted = true) : IGoPlatform
 {
     private readonly Dictionary<string, FakeDocument> documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonNode?> configValues = new(config ?? new Dictionary<string, JsonNode?>(), StringComparer.Ordinal);
@@ -66,6 +81,14 @@ internal sealed class FakeGoPlatform(bool full, string? workspaceRoot = null, IR
     public Dictionary<string, GoCommandHandler> Commands { get; } = new(StringComparer.Ordinal);
 
     public Dictionary<string, DebugConfigurationProvider> DebugProviders { get; } = new(StringComparer.Ordinal);
+
+    public List<(IReadOnlyList<DocumentFilter> Selector, CodeLensProvider Provider)> CodeLensProviders { get; } = [];
+
+    public Dictionary<string, FakeTreeView> TreeViews { get; } = new(StringComparer.Ordinal);
+
+    public List<(LanguageServerOptions Options, bool Disposed)> LanguageServerRegistrations { get; } = [];
+
+    public List<JsonObject> StartedDebugConfigurations { get; } = [];
 
     public List<FakeStatusBarItem> StatusBarItems { get; } = [];
 
@@ -83,9 +106,20 @@ internal sealed class FakeGoPlatform(bool full, string? workspaceRoot = null, IR
 
     public IReadOnlyList<string> WorkspaceFolderPaths => workspaceRoot is null ? [] : [workspaceRoot];
 
+    public bool IsWorkspaceTrusted { get; private set; } = trusted;
+
     public IReadOnlyList<IGoDocument> TextDocuments => [.. documents.Values];
 
     public event Action? ConfigurationChanged;
+
+    public event Action? TrustGranted;
+
+    public void GrantTrust()
+    {
+        if (IsWorkspaceTrusted) return;
+        IsWorkspaceTrusted = true;
+        TrustGranted?.Invoke();
+    }
 
     public FakeDocument MakeDocument(string filePath, string content, string languageId = "go")
     {
@@ -145,6 +179,41 @@ internal sealed class FakeGoPlatform(bool full, string? workspaceRoot = null, IR
         if (!full) throw new InvalidOperationException("[AwA.Code Bridge] Unsupported MainThread RPC: MainThreadDebugService.$registerDebugConfigurationProvider");
         DebugProviders[debugType] = provider;
         return new Disposable(() => DebugProviders.Remove(debugType));
+    }
+
+    public IDisposable RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        if (!full) throw new InvalidOperationException("[AwA.Code Bridge] Unsupported MainThread RPC: MainThreadLanguageFeatures.$registerCodeLens");
+        var entry = (selector, provider);
+        CodeLensProviders.Add(entry);
+        return new Disposable(() => CodeLensProviders.Remove(entry));
+    }
+
+    public IGoTreeView CreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull
+    {
+        if (!full) throw new InvalidOperationException("[AwA.Code Bridge] Unsupported MainThread RPC: MainThreadTreeViews.$register");
+        var view = new FakeTreeView(viewId);
+        TreeViews[viewId] = view;
+        return view;
+    }
+
+    public Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation)
+    {
+        if (!full) throw new InvalidOperationException("[AwA.Code Bridge] Unsupported MainThread RPC: registerLanguageServer");
+        int index = LanguageServerRegistrations.Count;
+        LanguageServerRegistrations.Add((options, false));
+        return Task.FromResult<IDisposable>(new Disposable(() =>
+        {
+            var cur = LanguageServerRegistrations[index];
+            LanguageServerRegistrations[index] = (cur.Options, true);
+        }));
+    }
+
+    public Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation)
+    {
+        if (!full) return Task.FromResult(false);
+        StartedDebugConfigurations.Add((JsonObject)configuration.DeepClone());
+        return Task.FromResult(true);
     }
 
     public Task ShowMessageAsync(NotifyLevel level, string message)

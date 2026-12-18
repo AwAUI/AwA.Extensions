@@ -13,7 +13,7 @@ import { packAllExtensions, packExtensionInMemory } from '../../../tools/pack-vs
 const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const ASSET = `awacode.python-${VERSION}.vsix`;
 const hostPlatform = `${process.platform}-${process.arch}`;
 const platformVsixPath = join(repoRoot, 'artifacts', `awacode.python-${VERSION}-${hostPlatform}.vsix`);
@@ -34,6 +34,9 @@ const EXPECTED_COMMANDS = [
 	'awacode.python.generatePyprojectToml',
 	'awacode.python.showOutput',
 	'awacode.python.goToTest',
+	'awacode.python.runFile',
+	'awacode.python.runTestItem',
+	'awacode.python.debugTestItem',
 ];
 
 function readJson(...segments) {
@@ -120,8 +123,38 @@ test('1. v0.2.0 native-only manifest: awa.nativeMain, no Node entry point, activ
 			if (entry.group) {
 				assert.match(entry.group, /^[^@]+(?:@-?\d+)?$/, `Invalid group '${entry.group}' in '${menuId}'`);
 			}
+			if (entry.when) {
+				assert.ok(!entry.when.includes('resourceLangId'), `Menu '${menuId}' must use editorLangId instead of resourceLangId`);
+			}
 		}
 	}
+
+	// editor/title menu
+	const editorTitle = pkg.contributes.menus['editor/title'];
+	assert.ok(Array.isArray(editorTitle), 'Missing editor/title menu');
+	assert.deepEqual(editorTitle, [
+		{ command: 'awacode.python.runFile', when: 'editorLangId == python', group: 'navigation@1' },
+		{ command: 'awacode.python.runAllTests', when: 'editorLangId == python', group: 'navigation@2' },
+	]);
+	assert.equal(pkg.contributes.commands.find(c => c.command === 'awacode.python.runFile').icon, '$(play)');
+	assert.equal(pkg.contributes.commands.find(c => c.command === 'awacode.python.runAllTests').icon, '$(beaker)');
+
+	// Bilingual NLS completeness & matching key sets
+	const nlsEn = readJson('package.nls.json');
+	const nlsZh = readJson('package.nls.zh.json');
+	assert.deepEqual(Object.keys(nlsEn).sort(), Object.keys(nlsZh).sort(), 'package.nls.json and package.nls.zh.json keys must match');
+	for (const [key, val] of Object.entries(nlsEn)) {
+		assert.ok(typeof val === 'string' && val.trim().length > 0, `Empty EN NLS value for ${key}`);
+		assert.ok(typeof nlsZh[key] === 'string' && nlsZh[key].trim().length > 0, `Empty ZH NLS value for ${key}`);
+	}
+	const pkgRaw = readFileSync(join(extDir, 'package.json'), 'utf8');
+	const usedKeys = new Set([...pkgRaw.matchAll(/%([A-Za-z0-9._-]+)%/g)].map(m => m[1]));
+	assert.ok(usedKeys.size > 0, 'package.json must externalize strings to %key% placeholders');
+	for (const key of usedKeys) {
+		assert.ok(key in nlsEn, `Missing EN NLS key: ${key}`);
+		assert.ok(key in nlsZh, `Missing ZH NLS key: ${key}`);
+	}
+	assert.deepEqual([...usedKeys].sort(), Object.keys(nlsEn).sort(), 'Unused keys in package.nls.json');
 
 	assert.equal(Object.keys(pkg.contributes.configuration.properties).length, 14);
 	for (const key of Object.keys(pkg.contributes.configuration.properties)) {
@@ -161,16 +194,22 @@ test('2. Python 3.12+ grammar, language configuration, 30 snippets, views, debug
 	assert.deepEqual(pyright.languages, ['python']);
 
 	// Views & Activity Bar beaker container
+	const nlsEn = readJson('package.nls.json');
+	const nlsZh = readJson('package.nls.zh.json');
 	const container = contributes.viewsContainers.activitybar[0];
 	assert.equal(container.id, 'awacode-python-testing');
-	assert.equal(container.title, 'Python 测试');
+	assert.equal(container.title, '%python.viewsContainer.testing%');
+	assert.equal(nlsEn['python.viewsContainer.testing'], 'Python Testing');
+	assert.equal(nlsZh['python.viewsContainer.testing'], 'Python 测试');
 	assert.equal(container.icon, 'beaker.svg');
 	assert.ok(existsSync(join(extDir, 'beaker.svg')));
 	assert.ok(existsSync(join(extDir, 'icon.svg')));
 	assert.equal(contributes.views['awacode-python-testing'][0].id, 'awacode.python.testExplorer');
-	assert.equal(contributes.views['awacode-python-testing'][0].name, 'Python 测试资源管理器');
+	assert.equal(contributes.views['awacode-python-testing'][0].name, '%python.view.testExplorer%');
+	assert.equal(nlsZh['python.view.testExplorer'], 'Python 测试资源管理器');
 	assert.equal(contributes.views.explorer[0].id, 'awacode.python.environments');
-	assert.equal(contributes.views.explorer[0].name, 'Python 环境与依赖');
+	assert.equal(contributes.views.explorer[0].name, '%python.view.environments%');
+	assert.equal(nlsZh['python.view.environments'], 'Python 环境与依赖');
 
 	// awa-debugpy debugger schema
 	const debuggerDef = contributes.debuggers[0];
@@ -205,6 +244,8 @@ test('3. VSIX + catalog integrity via packAllExtensions (universal package is de
 			'[Content_Types].xml',
 			'extension.vsixmanifest',
 			'extension/package.json',
+			'extension/package.nls.json',
+			'extension/package.nls.zh.json',
 			'extension/syntaxes/python.tmLanguage.json',
 			'extension/snippets/python.code-snippets',
 			'extension/language-configuration.json',
@@ -232,7 +273,7 @@ test('3. VSIX + catalog integrity via packAllExtensions (universal package is de
 		assert.deepEqual(packagedPkg.contributes, readJson('package.json').contributes);
 
 		const vsixManifestXml = execFileSync('unzip', ['-p', vsixPath, 'extension.vsixmanifest'], { encoding: 'utf8' });
-		assert.match(vsixManifestXml, /<Identity[^>]*Id="python"[^>]*Version="0\.2\.0"[^>]*Publisher="awacode"/);
+		assert.match(vsixManifestXml, /<Identity[^>]*Id="python"[^>]*Version="0\.3\.0"[^>]*Publisher="awacode"/);
 		assert.doesNotMatch(vsixManifestXml, /TargetPlatform=/);
 
 		const catalog = JSON.parse(readFileSync(join(outDir, 'catalog.json'), 'utf8'));
@@ -244,7 +285,7 @@ test('3. VSIX + catalog integrity via packAllExtensions (universal package is de
 		assert.equal(catPy.assetName, ASSET);
 		assert.equal(catPy.vsixRelativePath, `artifacts/${ASSET}`);
 		assert.equal(catPy.sha256, universal.sha256);
-		assert.match(catPy.downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.python-0\.2\.0\.vsix$/);
+		assert.match(catPy.downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.python-0\.3\.0\.vsix$/);
 		assert.match(catPy.iconUrl, /^https:\/\/raw\.githubusercontent\.com\/AwAUI\/AwA\.Extensions\/.*\/extensions\/awa-python\/icon\.svg$/);
 		assert.equal(catPy.commandCount, EXPECTED_COMMANDS.length);
 		assert.equal(catPy.settingCount, 14);

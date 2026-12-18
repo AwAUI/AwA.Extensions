@@ -7,7 +7,10 @@ namespace AwaUiStudio.Features;
 /// <c>awaui.run</c>: picks the AwAUI app project (the active file's project, the only one, or the user's choice) and runs
 /// <c>awaui dev --agent &lt;project&gt;</c> in a terminal. The CLI is the terminal's process (argument list, no shell).
 /// </summary>
-public sealed class RunFeature(StudioHost host, SessionsFeature sessions) : IDisposable
+public sealed class RunFeature(
+    StudioHost host,
+    SessionsFeature sessions,
+    Func<CancellationToken, Task<IReadOnlyDictionary<string, string?>?>>? buildLaunchEnv = null) : IDisposable
 {
     private readonly Dictionary<string, List<Terminal>> terminals = new(StringComparer.Ordinal);
 
@@ -58,15 +61,28 @@ public sealed class RunFeature(StudioHost host, SessionsFeature sessions) : IDis
         string terminalName = runAnother && projectTerminals.Count > 0
             ? $"AwAUI: {project.Name} ({projectTerminals.Count + 1})"
             : $"AwAUI: {project.Name}";
+        IReadOnlyDictionary<string, string?>? env = null;
+        if (buildLaunchEnv is not null)
+        {
+            try
+            {
+                env = await buildLaunchEnv(cancellation);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                host.Log($"Fast hot reload environment setup skipped: {ex.Message}");
+            }
+        }
         var terminal = host.Window.CreateTerminal(new TerminalOptions(terminalName)
         {
             Cwd = project.Directory,
             ShellPath = cli.FileName,
             ShellArgs = cli.With(args),
+            Env = env,
         });
         projectTerminals.Add(terminal);
         terminal.Show();
-        host.Log($"Run: {cli.Display} {string.Join(' ', args)}");
+        host.Log($"Run: {cli.Display} {string.Join(' ', args)}{(env is { Count: > 0 } ? " [fast-hot-reload]" : "")}");
     }
 
     /// <summary>Projects a run can target, the active file's project first.</summary>

@@ -20,6 +20,8 @@ public sealed class ActivationTests
 
         var debugTypes = harness.EventsNamed("debugTypesRegistered").Single().Params.GetProperty("debugTypes");
         Assert.Equal(["awa-lldb"], debugTypes.EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains(harness.EventsNamed("languageFeatureRegistered"), e => e.Params.GetProperty("kind").GetString() == "codeLens");
+        Assert.Contains(harness.EventsNamed("ui/treeViewRegister"), e => e.Params.GetProperty("treeViewId").GetString() == RustExplorerProvider.ViewId);
 
         await NativeHostHarness.WaitUntilAsync(
             () => harness.EventsNamed("ui/statusBarSet").Any(e => e.Params.GetProperty("text").GetString() == "Rust 2021 (awa_demo_rs)"),
@@ -32,7 +34,7 @@ public sealed class ActivationTests
             () => harness.EventsNamed("ui/outputChannelUpdate").Any(e =>
                 e.Params.GetProperty("content").ValueKind == JsonValueKind.String &&
                 e.Params.GetProperty("content").GetString()!.Contains(
-                    "Activated awacode.rust v0.2.0 (12 commands, 1 Cargo.toml manifest(s), capabilities={\"outputChannel\":true,\"statusBar\":true,\"debugProvider\":true}) [native host].",
+                    $"Activated awacode.rust v0.3.0 ({RustCommands.RegisteredCommands.Count} commands, 1 Cargo.toml manifest(s), capabilities={{\"outputChannel\":true,\"statusBar\":true,\"debugProvider\":true}}) [native host].",
                     StringComparison.Ordinal)),
             "the activation line reaches the AwA Rust output channel");
         Assert.Equal("AwA Rust", harness.EventsNamed("ui/outputChannelUpdate").First().Params.GetProperty("label").GetString());

@@ -1,8 +1,8 @@
 {
   "name": "typescript",
   "displayName": "AwA TypeScript & JavaScript",
-  "description": "100% open-source MIT TypeScript 5.x, JavaScript, TSX/JSX & Node companion extension for AwA.Code (native C# NativeAOT host): typescript-language-server preset, NPM Scripts Explorer TreeView with lockfile package-manager detection (npm/pnpm/yarn/bun), pure TS/JS AST-lite refactorings (Organize Imports, Convert to Arrow Function, Toggle Async/Await), Vitest/Jest/Node test discovery & runner, tsc --noEmit typecheck, tsconfig scaffolding, live Status Bar, TS 5.x & JS TextMate grammars, 30 snippets, and TypeScript Doctor.",
-  "version": "0.2.0",
+  "description": "%ts.description%",
+  "version": "0.3.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -22,6 +22,7 @@
     "Programming Languages",
     "Testing",
     "Linters",
+    "Debuggers",
     "Snippets",
     "Formatters",
     "Other"
@@ -64,6 +65,8 @@
     "workspaceContains:**/package.json",
     "workspaceContains:**/tsconfig.json",
     "onView:awacode.typescript.npmScripts",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:awa-node",
     "onCommand:awacode.typescript.doctor",
     "onCommand:awacode.typescript.refreshScripts",
     "onCommand:awacode.typescript.runNpmScript",
@@ -78,7 +81,13 @@
     "onCommand:awacode.typescript.selectPackageManager",
     "onCommand:awacode.typescript.inspectDependencies",
     "onCommand:awacode.typescript.openTsConfig",
-    "onCommand:awacode.typescript.showOutput"
+    "onCommand:awacode.typescript.showOutput",
+    "onCommand:awacode.ts.debugFile",
+    "onCommand:awacode.ts.generateLaunchJson",
+    "onCommand:awacode.ts.runFile",
+    "onCommand:awacode.ts.testAll",
+    "onCommand:awacode.ts.runTestItem",
+    "onCommand:awacode.ts.debugTestItem"
   ],
   "contributes": {
     "languages": [
@@ -180,8 +189,8 @@
       "explorer": [
         {
           "id": "awacode.typescript.npmScripts",
-          "name": "NPM 脚本",
-          "contextualTitle": "NPM 脚本"
+          "name": "%ts.view.npmScripts%",
+          "contextualTitle": "%ts.view.npmScripts%"
         }
       ]
     },
@@ -210,7 +219,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "TypeScript SDK (node_modules/typescript/lib) 路径 / Specifies the folder path to the tsserver and lib*.d.ts files."
+          "description": "%ts.config.tsdk%"
         },
         "awacode.typescript.packageManager": {
           "type": "string",
@@ -222,7 +231,7 @@
             "bun"
           ],
           "enumDescriptions": [
-            "自动探测 lockfile 与 package.json (Auto-detect from lockfiles)",
+            "%ts.config.packageManager.auto%",
             "npm",
             "pnpm",
             "yarn",
@@ -230,13 +239,13 @@
           ],
           "default": "auto",
           "scope": "resource",
-          "description": "工作区包管理器选择 / Select the Node package manager used to run NPM scripts (auto, npm, pnpm, yarn, or bun)."
+          "description": "%ts.config.packageManager%"
         },
         "awacode.typescript.server.path": {
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "自定义 typescript-language-server 可执行文件路径 / Custom absolute path to typescript-language-server."
+          "description": "%ts.config.server.path%"
         },
         "awacode.typescript.server.trace": {
           "type": "string",
@@ -247,7 +256,7 @@
           ],
           "default": "off",
           "scope": "window",
-          "description": "TypeScript 语言服务器 LSP 通信日志级别 / Trace communication with typescript-language-server."
+          "description": "%ts.config.server.trace%"
         },
         "awacode.typescript.inlayHints.parameterNames.enabled": {
           "type": "string",
@@ -258,31 +267,31 @@
           ],
           "default": "literals",
           "scope": "window",
-          "description": "内嵌提示：函数调用参数名称显示策略 / Enable/disable inlay hints for parameter names (none, literals, all)."
+          "description": "%ts.config.inlayHints.parameterNames%"
         },
         "awacode.typescript.inlayHints.parameterTypes.enabled": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：启用函数参数推断类型提示 / Enable inlay hints for inferred parameter types."
+          "description": "%ts.config.inlayHints.parameterTypes%"
         },
         "awacode.typescript.inlayHints.variableTypes.enabled": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：启用变量推断类型提示 / Enable inlay hints for inferred variable types."
+          "description": "%ts.config.inlayHints.variableTypes%"
         },
         "awacode.typescript.inlayHints.functionLikeReturnTypes.enabled": {
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "内嵌提示：启用函数返回值推断类型提示 / Enable inlay hints for implicit function return types."
+          "description": "%ts.config.inlayHints.functionLikeReturnTypes%"
         },
         "awacode.typescript.inlayHints.propertyDeclarationTypes.enabled": {
           "type": "boolean",
           "default": false,
           "scope": "window",
-          "description": "内嵌提示：启用类属性声明类型提示 / Enable inlay hints for implicit class property types."
+          "description": "%ts.config.inlayHints.propertyDeclarationTypes%"
         },
         "awacode.typescript.format.semicolons": {
           "type": "string",
@@ -293,13 +302,13 @@
           ],
           "default": "insert",
           "scope": "resource",
-          "description": "格式化与重构分号风格 / Controls handling of optional semicolons (ignore, insert, remove)."
+          "description": "%ts.config.format.semicolons%"
         },
         "awacode.typescript.format.singleQuote": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "整理导入与生成代码时优先使用单引号 / Prefer single quotes in organized imports and generated snippets."
+          "description": "%ts.config.format.singleQuote%"
         },
         "awacode.typescript.preferences.importModuleSpecifier": {
           "type": "string",
@@ -311,7 +320,7 @@
           ],
           "default": "shortest",
           "scope": "resource",
-          "description": "自动导入模块路径风格 / Preferred path style for auto imports."
+          "description": "%ts.config.preferences.importModuleSpecifier%"
         },
         "awacode.typescript.testRunner": {
           "type": "string",
@@ -323,13 +332,13 @@
           ],
           "default": "auto",
           "scope": "resource",
-          "description": "测试运行器选择 (auto / vitest / jest / node) / Test runner used for running discovered TS/JS tests."
+          "description": "%ts.config.testRunner%"
         },
         "awacode.typescript.organizeImportsOnSave": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "保存 TS/JS 文件时自动整理导入 / Automatically organize ESM imports on save."
+          "description": "%ts.config.organizeImportsOnSave%"
         }
       }
     },
@@ -388,6 +397,196 @@
         }
       }
     ],
+    "debuggers": [
+      {
+        "type": "awa-node",
+        "label": "%ts.debugger.label%",
+        "languages": [
+          "typescript",
+          "typescriptreact",
+          "javascript",
+          "javascriptreact"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "description": "Absolute path to the TypeScript or JavaScript entry file to debug."
+              },
+              "runtimeExecutable": {
+                "type": "string",
+                "description": "Runtime executable used to launch the program (e.g. tsx, ts-node, node)."
+              },
+              "runtimeArgs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Optional arguments passed to the runtime executable."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Command-line arguments passed to the program."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Working directory for the debugged process."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Environment variables for the debuggee."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "integratedTerminal",
+                "description": "Console host for debugged application I/O."
+              },
+              "sourceMaps": {
+                "type": "boolean",
+                "default": true,
+                "description": "Use JavaScript/TypeScript source maps if they exist."
+              },
+              "skipFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [
+                  "<node_internals>/**"
+                ],
+                "description": "Glob patterns for files to skip while stepping."
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "address": {
+                "type": "string",
+                "default": "127.0.0.1",
+                "description": "TCP/IP address of the Node.js inspector port."
+              },
+              "port": {
+                "type": "number",
+                "default": 9229,
+                "description": "Debug port to attach to."
+              },
+              "processId": {
+                "type": "string",
+                "description": "Optional local Node.js process ID to attach to."
+              },
+              "localRoot": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Path to the local directory containing the program."
+              },
+              "remoteRoot": {
+                "type": "string",
+                "description": "Path to the remote directory containing the program."
+              },
+              "sourceMaps": {
+                "type": "boolean",
+                "default": true,
+                "description": "Use source maps if they exist."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "name": "Node.js / TypeScript: Launch Current File",
+            "type": "awa-node",
+            "request": "launch",
+            "program": "${file}",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "sourceMaps": true,
+            "skipFiles": [
+              "<node_internals>/**"
+            ]
+          },
+          {
+            "name": "Node.js / TypeScript: Launch with tsx",
+            "type": "awa-node",
+            "request": "launch",
+            "program": "${file}",
+            "runtimeExecutable": "tsx",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "sourceMaps": true,
+            "skipFiles": [
+              "<node_internals>/**"
+            ]
+          },
+          {
+            "name": "Node.js / TypeScript: Attach by Port",
+            "type": "awa-node",
+            "request": "attach",
+            "address": "127.0.0.1",
+            "port": 9229,
+            "localRoot": "${workspaceFolder}",
+            "sourceMaps": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "AwA Node: Launch Current File",
+            "description": "Debug the currently open TypeScript or JavaScript file",
+            "body": {
+              "name": "${1:Node.js / TypeScript: Launch Current File}",
+              "type": "awa-node",
+              "request": "launch",
+              "program": "${file}",
+              "cwd": "${workspaceFolder}",
+              "console": "integratedTerminal",
+              "sourceMaps": true
+            }
+          },
+          {
+            "label": "AwA Node: Launch TypeScript with tsx",
+            "description": "Debug a TypeScript file using tsx",
+            "body": {
+              "name": "${1:TypeScript: Launch with tsx}",
+              "type": "awa-node",
+              "request": "launch",
+              "program": "${file}",
+              "runtimeExecutable": "tsx",
+              "cwd": "${workspaceFolder}",
+              "console": "integratedTerminal",
+              "sourceMaps": true
+            }
+          },
+          {
+            "label": "AwA Node: Attach by Port",
+            "description": "Attach to a running Node.js inspector port",
+            "body": {
+              "name": "${1:Node.js: Attach}",
+              "type": "awa-node",
+              "request": "attach",
+              "address": "${2:127.0.0.1}",
+              "port": 9229,
+              "sourceMaps": true
+            }
+          }
+        ]
+      }
+    ],
     "awacode": {
       "languageServers": {
         "typescript-language-server": {
@@ -419,102 +618,152 @@
     "commands": [
       {
         "command": "awacode.typescript.doctor",
-        "title": "Run TypeScript & Node Doctor (环境与 LSP 诊断)",
-        "shortTitle": "TypeScript Doctor",
+        "title": "%ts.command.doctor.title%",
+        "shortTitle": "%ts.command.doctor.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.refreshScripts",
-        "title": "Refresh NPM Scripts (刷新 NPM 脚本)",
-        "shortTitle": "刷新脚本",
+        "title": "%ts.command.refreshScripts.title%",
+        "shortTitle": "%ts.command.refreshScripts.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.runNpmScript",
-        "title": "Run NPM Script (运行 NPM 脚本)",
-        "shortTitle": "运行脚本",
+        "title": "%ts.command.runNpmScript.title%",
+        "shortTitle": "%ts.command.runNpmScript.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.typecheck",
-        "title": "Run TypeScript Typecheck (tsc --noEmit)",
-        "shortTitle": "类型检查 (tsc)",
+        "title": "%ts.command.typecheck.title%",
+        "shortTitle": "%ts.command.typecheck.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.organizeImports",
-        "title": "Organize Imports (整理并去重导入语句)",
-        "shortTitle": "整理导入",
+        "title": "%ts.command.organizeImports.title%",
+        "shortTitle": "%ts.command.organizeImports.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.convertToArrowFunction",
-        "title": "Convert Function to Arrow Function (转换为箭头函数)",
-        "shortTitle": "转换为箭头函数",
+        "title": "%ts.command.convertToArrowFunction.title%",
+        "shortTitle": "%ts.command.convertToArrowFunction.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.toggleAsyncAwait",
-        "title": "Toggle Async / Promise Signature (切换异步函数签名)",
-        "shortTitle": "切换 Async/Promise",
+        "title": "%ts.command.toggleAsyncAwait.title%",
+        "shortTitle": "%ts.command.toggleAsyncAwait.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.scaffoldTsConfig",
-        "title": "Scaffold tsconfig.json (生成标准 tsconfig.json)",
-        "shortTitle": "生成 tsconfig.json",
+        "title": "%ts.command.scaffoldTsConfig.title%",
+        "shortTitle": "%ts.command.scaffoldTsConfig.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.discoverTests",
-        "title": "Discover TS/JS Tests (扫描 Vitest/Jest/Node 测试)",
-        "shortTitle": "扫描测试",
+        "title": "%ts.command.discoverTests.title%",
+        "shortTitle": "%ts.command.discoverTests.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.runAllTests",
-        "title": "Run All TS/JS Tests (运行全部测试)",
-        "shortTitle": "运行全部测试",
+        "title": "%ts.command.runAllTests.title%",
+        "shortTitle": "%ts.command.runAllTests.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.runTestAtCursor",
-        "title": "Run Test at Cursor (运行光标处测试)",
-        "shortTitle": "运行当前测试",
+        "title": "%ts.command.runTestAtCursor.title%",
+        "shortTitle": "%ts.command.runTestAtCursor.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.selectPackageManager",
-        "title": "Select Package Manager (切换包管理器 npm/pnpm/yarn/bun)",
-        "shortTitle": "切换包管理器",
+        "title": "%ts.command.selectPackageManager.title%",
+        "shortTitle": "%ts.command.selectPackageManager.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.inspectDependencies",
-        "title": "Inspect Package Dependencies (查看工作区依赖详情)",
-        "shortTitle": "查看依赖详情",
+        "title": "%ts.command.inspectDependencies.title%",
+        "shortTitle": "%ts.command.inspectDependencies.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.openTsConfig",
-        "title": "Open tsconfig.json (打开 tsconfig.json)",
-        "shortTitle": "打开 tsconfig.json",
+        "title": "%ts.command.openTsConfig.title%",
+        "shortTitle": "%ts.command.openTsConfig.shortTitle%",
         "category": "TypeScript"
       },
       {
         "command": "awacode.typescript.showOutput",
-        "title": "Show TypeScript Output Log (显示输出日志)",
-        "shortTitle": "显示输出日志",
+        "title": "%ts.command.showOutput.title%",
+        "shortTitle": "%ts.command.showOutput.shortTitle%",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.ts.debugFile",
+        "title": "%ts.command.debugFile.title%",
+        "shortTitle": "%ts.command.debugFile.shortTitle%",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.ts.generateLaunchJson",
+        "title": "%ts.command.generateLaunchJson.title%",
+        "shortTitle": "%ts.command.generateLaunchJson.shortTitle%",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.ts.runFile",
+        "title": "%ts.command.runFile.title%",
+        "shortTitle": "%ts.command.runFile.shortTitle%",
+        "category": "TypeScript",
+        "icon": "$(play)"
+      },
+      {
+        "command": "awacode.ts.testAll",
+        "title": "%ts.command.testAll.title%",
+        "shortTitle": "%ts.command.testAll.shortTitle%",
+        "category": "TypeScript",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "awacode.ts.runTestItem",
+        "title": "%ts.command.runTestItem.title%",
+        "shortTitle": "%ts.command.runTestItem.shortTitle%",
+        "category": "TypeScript"
+      },
+      {
+        "command": "awacode.ts.debugTestItem",
+        "title": "%ts.command.debugTestItem.title%",
+        "shortTitle": "%ts.command.debugTestItem.shortTitle%",
         "category": "TypeScript"
       }
     ],
     "submenus": [
       {
         "id": "awacode.typescript.refactorSubmenu",
-        "label": "TypeScript 重构与工具"
+        "label": "%ts.submenu.refactor%"
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "awacode.ts.runFile",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.ts.testAll",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact",
+          "group": "navigation@2"
+        }
+      ],
       "view/title": [
         {
           "command": "awacode.typescript.refreshScripts",
@@ -604,6 +853,22 @@
         {
           "command": "awacode.typescript.runTestAtCursor",
           "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        },
+        {
+          "command": "awacode.ts.debugFile",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        },
+        {
+          "command": "awacode.ts.runFile",
+          "when": "editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact"
+        },
+        {
+          "command": "awacode.ts.runTestItem",
+          "when": "false"
+        },
+        {
+          "command": "awacode.ts.debugTestItem",
+          "when": "false"
         }
       ]
     },

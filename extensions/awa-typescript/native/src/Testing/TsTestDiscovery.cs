@@ -78,6 +78,10 @@ public static partial class TsTestDiscovery
     [GeneratedRegex(@"\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)\z", RegexOptions.IgnoreCase)]
     private static partial Regex TestFileRe();
 
+    /// <summary>True when <paramref name="fileName"/> matches <c>*.test.*</c> or <c>*.spec.*</c> for TS/JS.</summary>
+    public static bool IsTestFileName(string fileName) =>
+        !string.IsNullOrEmpty(fileName) && TestFileRe().IsMatch(Path.GetFileName(fileName));
+
     private static readonly HashSet<string> SkipDirs = new(StringComparer.Ordinal)
     {
         "node_modules", ".git", "dist", "build", "out", ".next", "coverage", "artifacts",

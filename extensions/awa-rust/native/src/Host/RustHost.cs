@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AwA.Code.Extensibility;
 
 namespace AwaRust;
@@ -35,6 +36,7 @@ public sealed class RustHost : IRustHost, IDisposable
 
     public ExtensionContext Context { get; }
     public HostCapabilities Capabilities { get; } = new();
+    public bool IsWorkspaceTrusted => Context.Workspace.IsTrusted;
 
     public IReadOnlyList<string> Logs
     {
@@ -229,6 +231,52 @@ public sealed class RustHost : IRustHost, IDisposable
         }
     }
 
+    public IDisposable? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        try
+        {
+            var reg = Context.Languages.RegisterCodeLensProvider(selector, provider);
+            owned.Add(reg);
+            return reg;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            Log($"CodeLens provider unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
+    public IRustTreeView? CreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull
+    {
+        try
+        {
+            var view = new TreeViewAdapter<T>(Context.Window.CreateTreeView(viewId, provider, options));
+            owned.Add(view);
+            return view;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            Log($"TreeView {viewId} unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
+    public Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation) =>
+        Context.Languages.RegisterLanguageServerAsync(options, cancellation);
+
+    public async Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation)
+    {
+        try
+        {
+            return await Context.Debug.StartDebuggingAsync(configuration).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log($"StartDebugging failed: {ex.Message}");
+            return false;
+        }
+    }
+
     public void Dispose()
     {
         foreach (var d in owned)
@@ -257,5 +305,13 @@ public sealed class RustHost : IRustHost, IDisposable
         public string? BackgroundColor { get => item.BackgroundColor; set => item.BackgroundColor = value; }
         public void Show() => item.Show();
         public void Dispose() => item.Dispose();
+    }
+
+    private sealed class TreeViewAdapter<T>(TreeView<T> inner) : IRustTreeView where T : notnull
+    {
+        public string ViewId => inner.ViewId;
+        public string? Message { get => inner.Message; set => inner.Message = value; }
+        public void Refresh() => inner.Refresh();
+        public void Dispose() => inner.Dispose();
     }
 }

@@ -367,6 +367,38 @@ public sealed class CSharpHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// Registers a resolved C# stdio language server with AwA.Code's built-in LSP client.
+    /// Caller owns disposal of the returned handle so it can unregister/replace servers on config or trust changes.
+    /// </summary>
+    public async Task<IDisposable?> RegisterLanguageServerAsync(
+        CSharpLanguageServerLaunch launch,
+        CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(launch);
+        try
+        {
+            var options = new LanguageServerOptions(launch.ServerId, ["csharp"], launch.Command)
+            {
+                Args = launch.Args,
+                RootMarkers = launch.RootMarkers,
+            };
+            var registration = await Languages.RegisterLanguageServerAsync(options, cancellation).ConfigureAwait(false);
+            Capabilities.LanguageServer = true;
+            return registration;
+        }
+        catch (ExtensionProtocolException ex)
+        {
+            Log($"Language server '{launch.ServerId}' rejected: {ex.Message}");
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
+        {
+            Log($"Language server '{launch.ServerId}' unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
     /// <summary>Starts a debug session in the first workspace folder; false when AwA.Code refused.</summary>
     public async Task<bool> StartDebuggingAsync(JsonObject configuration)
     {

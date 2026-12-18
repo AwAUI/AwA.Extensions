@@ -13,6 +13,8 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
 const pkg = JSON.parse(readFileSync(join(extDir, 'package.json'), 'utf8'));
+const nlsEn = JSON.parse(readFileSync(join(extDir, 'package.nls.json'), 'utf8'));
+const nlsZh = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
 const vsixPath = join(repoRoot, 'artifacts', `awacode.go-${pkg.version}.vsix`);
 const shaPath = `${vsixPath}.sha256`;
 const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
@@ -21,6 +23,8 @@ const expectedCommands = [
 	'awacode.go.testAll',
 	'awacode.go.testPackage',
 	'awacode.go.testAtCursor',
+	'awacode.go.runTest',
+	'awacode.go.debugTest',
 	'awacode.go.build',
 	'awacode.go.run',
 	'awacode.go.vet',
@@ -30,7 +34,21 @@ const expectedCommands = [
 	'awacode.go.inspectModule',
 	'awacode.go.generateLaunchJson',
 	'awacode.go.doctor',
+	'awacode.go.explorer.refresh',
+	'awacode.go.explorer.openItem',
 ];
+
+function collectNlsPlaceholders(node, found = new Set()) {
+	if (typeof node === 'string') {
+		const match = /^%([^%]+)%$/.exec(node);
+		if (match) found.add(match[1]);
+	} else if (Array.isArray(node)) {
+		for (const item of node) collectNlsPlaceholders(item, found);
+	} else if (node && typeof node === 'object') {
+		for (const val of Object.values(node)) collectNlsPlaceholders(val, found);
+	}
+	return found;
+}
 
 function zipEntries(archivePath) {
 	return execFileSync('unzip', ['-Z1', archivePath], { encoding: 'utf8' })
@@ -42,7 +60,7 @@ function zipEntries(archivePath) {
 test('1. awacode.go v0.2.0 manifest: native C# AOT entry, no Node main, commands, gopls LSP preset, awa-delve debugger', () => {
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'go');
-	assert.equal(pkg.version, '0.2.0');
+	assert.equal(pkg.version, '0.3.0');
 	assert.equal(pkg.license, 'MIT');
 
 	// Native-only: AwA.Code runs the NativeAOT host declared by awa.nativeMain; there is no Node entry.
@@ -63,9 +81,9 @@ test('1. awacode.go v0.2.0 manifest: native C# AOT entry, no Node main, commands
 	assert.ok(!existsSync(join(extDir, 'src')), 'TypeScript sources must be gone');
 	assert.ok(!existsSync(join(extDir, 'dist', 'extension.js')), 'Node bundle must be gone');
 
-	// Activation events cover every command plus language / workspace / debug triggers.
+	// Activation events cover every command plus language / workspace / view / debug triggers.
 	for (const event of ['onLanguage:go', 'onLanguage:gomod', 'onLanguage:gosum', 'workspaceContains:**/go.mod', 'workspaceContains:**/go.work',
-		'workspaceContains:**/*.go', 'onDebugInitialConfigurations', 'onDebugResolve:awa-delve']) {
+		'workspaceContains:**/*.go', 'onView:awacode.go.explorer', 'onDebugInitialConfigurations', 'onDebugResolve:awa-delve']) {
 		assert.ok(pkg.activationEvents.includes(event), `Missing activation event ${event}`);
 	}
 	for (const command of expectedCommands) {
@@ -86,16 +104,38 @@ test('1. awacode.go v0.2.0 manifest: native C# AOT entry, no Node main, commands
 	assert.ok(gopls, 'Missing gopls preset');
 	assert.equal(gopls.command, 'gopls');
 	assert.deepEqual(gopls.args, ['serve']);
-	assert.deepEqual(gopls.languages, ['go', 'gomod']);
+	assert.deepEqual(gopls.languages, ['go', 'gomod', 'gosum']);
 
-	// Task definitions, debuggers, submenus, settings & commands
+	// Explorer view, task definitions, debuggers, submenus, settings & commands
+	assert.deepEqual(pkg.contributes.views.explorer.map(v => v.id), ['awacode.go.explorer']);
 	assert.equal(pkg.contributes.taskDefinitions[0].type, 'awa-go');
 	assert.equal(pkg.contributes.debuggers[0].type, 'awa-delve');
 	assert.equal(pkg.contributes.debuggers[0].initialConfigurations.length, 3);
 	assert.ok(pkg.contributes.debuggers[0].configurationSnippets.length >= 3);
-	assert.equal(pkg.contributes.submenus[0].label, 'Go 工具与测试');
+	assert.equal(pkg.contributes.submenus[0].label, '%awacode.go.submenu.tools%');
 	assert.ok(Object.keys(pkg.contributes.configuration.properties).length >= 12);
 	assert.deepEqual(pkg.contributes.commands.map(c => c.command), expectedCommands);
+
+	// editor/title menu must use editorLangId (never resourceLangId)
+	const editorTitle = pkg.contributes.menus['editor/title'];
+	assert.ok(Array.isArray(editorTitle) && editorTitle.length >= 2, 'Missing editor/title menu');
+	assert.equal(editorTitle.find(m => m.command === 'awacode.go.run')?.when, 'editorLangId == go');
+	assert.equal(editorTitle.find(m => m.command === 'awacode.go.testPackage')?.when, 'editorLangId == go');
+	assert.ok(!JSON.stringify(pkg.contributes.menus).includes('resourceLangId'), 'Menus must not use resourceLangId');
+	assert.ok(pkg.contributes.menus['view/title']?.some(m => m.command === 'awacode.go.explorer.refresh'));
+	assert.ok(pkg.contributes.menus['view/item/context']?.some(m => m.command === 'awacode.go.runTest'));
+	assert.ok(pkg.contributes.menus['view/item/context']?.some(m => m.command === 'awacode.go.debugTest'));
+
+	// Bilingual NLS completeness across package.nls.json and package.nls.zh.json
+	const placeholders = collectNlsPlaceholders(pkg);
+	assert.ok(placeholders.size >= 40, `Expected >= 40 NLS keys, got ${placeholders.size}`);
+	assert.deepEqual(Object.keys(nlsEn).sort(), Object.keys(nlsZh).sort(), 'NLS key sets differ between en and zh');
+	for (const key of placeholders) {
+		assert.equal(typeof nlsEn[key], 'string', `Missing key '${key}' in package.nls.json`);
+		assert.ok(nlsEn[key].trim().length > 0, `Empty value for '${key}' in package.nls.json`);
+		assert.equal(typeof nlsZh[key], 'string', `Missing key '${key}' in package.nls.zh.json`);
+		assert.ok(nlsZh[key].trim().length > 0, `Empty value for '${key}' in package.nls.zh.json`);
+	}
 
 	// Strict VsixPackageInspector compliance
 	for (const kb of pkg.contributes.keybindings) {
@@ -148,6 +188,8 @@ test('3. Deterministic universal VSIX, platform VSIX & catalog integrity', () =>
 		'[Content_Types].xml',
 		'extension.vsixmanifest',
 		'extension/package.json',
+		'extension/package.nls.json',
+		'extension/package.nls.zh.json',
 		'extension/syntaxes/go.tmLanguage.json',
 		'extension/syntaxes/gomod.tmLanguage.json',
 		'extension/snippets/go.code-snippets',
@@ -173,7 +215,7 @@ test('3. Deterministic universal VSIX, platform VSIX & catalog integrity', () =>
 	assert.ok(catGo, 'Missing awacode.go in artifacts/catalog.json');
 	assert.equal(catGo.version, pkg.version);
 	assert.equal(catGo.vsixRelativePath, `artifacts/awacode.go-${pkg.version}.vsix`);
-	assert.equal(catGo.commandCount, 12);
+	assert.equal(catGo.commandCount, expectedCommands.length);
 	assert.ok(catGo.capabilities.includes('languageServers'));
 	assert.ok(catGo.capabilities.includes('debuggers'));
 	assert.ok(!catGo.capabilities.includes('extensionHostRuntime'), 'awacode.go no longer ships a Node extension host entry');

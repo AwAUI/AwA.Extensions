@@ -45,6 +45,16 @@ public interface IGoOutputChannel : IDisposable
     void AppendLine(string value);
 }
 
+/// <summary>A tree view handle (<c>TreeView&lt;T&gt;</c> subset).</summary>
+public interface IGoTreeView : IDisposable
+{
+    string ViewId { get; }
+
+    string? Message { get; set; }
+
+    void Refresh();
+}
+
 /// <summary>A command handler: receives the raw JSON arguments and returns the JSON result (or null).</summary>
 public delegate Task<JsonNode?> GoCommandHandler(IReadOnlyList<JsonElement> args, CancellationToken cancellation);
 
@@ -53,6 +63,8 @@ public interface IGoPlatform
 {
     /// <summary>File-system paths of the workspace folders (<c>folder.uri.fsPath</c>).</summary>
     IReadOnlyList<string> WorkspaceFolderPaths { get; }
+
+    bool IsWorkspaceTrusted { get; }
 
     IReadOnlyList<IGoDocument> TextDocuments { get; }
 
@@ -67,6 +79,9 @@ public interface IGoPlatform
     /// <summary>Raised when the configuration changed (AwA.Code does not scope the event by section).</summary>
     event Action? ConfigurationChanged;
 
+    /// <summary>Raised when the user grants Workspace Trust.</summary>
+    event Action? TrustGranted;
+
     IDisposable RegisterCommand(string command, GoCommandHandler handler);
 
     IGoOutputChannel CreateOutputChannel(string name);
@@ -74,6 +89,14 @@ public interface IGoPlatform
     IGoStatusBarItem CreateStatusBarItem(string id, double priority);
 
     IDisposable RegisterDebugConfigurationProvider(string debugType, DebugConfigurationProvider provider);
+
+    IDisposable RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider);
+
+    IGoTreeView CreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull;
+
+    Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation);
+
+    Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation);
 
     Task ShowMessageAsync(NotifyLevel level, string message);
 

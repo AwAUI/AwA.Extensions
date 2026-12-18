@@ -23,6 +23,9 @@ const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 
 const expectedCommands = [
 	'awaui.run',
+	'awaui.preview.open',
+	'awaui.hotReload.start',
+	'awaui.hotReload.apply',
 	'awaui.verifyNow',
 	'awaui.newProject',
 	'awaui.doctor',
@@ -78,7 +81,7 @@ function readZipExternalModes(zipBuf) {
 test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId menu, NLS keys and settings', () => {
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'awaui');
-	assert.equal(pkg.version, '0.1.1');
+	assert.equal(pkg.version, '0.2.0');
 	assert.equal(pkg.license, 'MIT');
 
 	// Native-only: AwA.Code runs the NativeAOT host declared by awa.nativeMain; there is no Node entry.
@@ -107,6 +110,9 @@ test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId men
 		'workspaceContains:**/awaui.json',
 		'onView:awaui.sessions',
 		'onCommand:awaui.run',
+		'onCommand:awaui.preview.open',
+		'onCommand:awaui.hotReload.start',
+		'onCommand:awaui.hotReload.apply',
 		'onCommand:awaui.verifyNow',
 		'onCommand:awaui.newProject',
 		'onCommand:awaui.doctor',
@@ -122,17 +128,23 @@ test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId men
 	assert.equal(pkg.contributes.grammars.length, 1);
 	assert.equal(pkg.contributes.grammars[0].scopeName, 'source.awaui');
 	assert.deepEqual(pkg.contributes.grammars[0].embeddedLanguages, { 'source.cs': 'csharp', 'source.css': 'css' });
+	assert.deepEqual(pkg.contributes.snippets, [
+		{ language: 'awaui', path: './snippets/awaui.code-snippets' },
+	]);
 	assert.deepEqual(pkg.contributes.awacode.languageServers.awaui, {
 		languages: ['awaui'],
 		displayName: 'AwAUI Language Server',
 	});
 	assert.deepEqual(pkg.contributes.commands.map(c => c.command), expectedCommands);
 	assert.deepEqual(pkg.contributes.views.explorer.map(v => v.id), ['awaui.sessions']);
-	assert.ok(Object.keys(pkg.contributes.configuration.properties).length >= 9);
+	assert.ok(Object.keys(pkg.contributes.configuration.properties).length >= 10);
 
-	// editor/title must use editorLangId (NOT resourceLangId) so Run with Hot Reload renders in AwA.Code.
+	// editor/title must use editorLangId (NOT resourceLangId) so Preview and Run render in AwA.Code.
 	const editorTitle = pkg.contributes.menus['editor/title'];
-	assert.ok(Array.isArray(editorTitle) && editorTitle.length > 0, 'Missing editor/title menu');
+	assert.ok(Array.isArray(editorTitle) && editorTitle.length >= 2, 'Missing editor/title menu');
+	const previewTitleItem = editorTitle.find(item => item.command === 'awaui.preview.open');
+	assert.ok(previewTitleItem, 'Missing awaui.preview.open in editor/title');
+	assert.equal(previewTitleItem.when, 'editorLangId == awaui');
 	const runTitleItem = editorTitle.find(item => item.command === 'awaui.run');
 	assert.ok(runTitleItem, 'Missing awaui.run in editor/title');
 	assert.equal(runTitleItem.when, 'editorLangId == awaui');
@@ -172,6 +184,22 @@ test('2. AwAUI grammar and language configuration are valid', () => {
 	const langCfg = JSON.parse(readFileSync(join(extDir, 'language-configuration.json'), 'utf8'));
 	assert.deepEqual(langCfg.comments?.blockComment, ['@*', '*@']);
 	assert.ok(Array.isArray(langCfg.brackets) && langCfg.brackets.length >= 4);
+
+	const snippets = JSON.parse(readFileSync(join(extDir, 'snippets', 'awaui.code-snippets'), 'utf8'));
+	const snippetEntries = Object.entries(snippets);
+	assert.ok(snippetEntries.length >= 20, `Expected >= 20 AwAUI snippets, got ${snippetEntries.length}`);
+	for (const [name, entry] of snippetEntries) {
+		assert.ok(
+			(typeof entry.prefix === 'string' && entry.prefix.trim().length > 0) ||
+			(Array.isArray(entry.prefix) && entry.prefix.length > 0 && entry.prefix.every(p => typeof p === 'string' && p.trim().length > 0)),
+			`Snippet '${name}' must declare a non-empty prefix`,
+		);
+		assert.ok(
+			(typeof entry.body === 'string' && entry.body.length > 0) ||
+			(Array.isArray(entry.body) && entry.body.length > 0 && entry.body.every(line => typeof line === 'string')),
+			`Snippet '${name}' must declare a non-empty body`,
+		);
+	}
 });
 
 test('3. Deterministic universal VSIX, executable POSIX modes, missing-LSP warning and catalog integrity', () => {
@@ -189,6 +217,7 @@ test('3. Deterministic universal VSIX, executable POSIX modes, missing-LSP warni
 		'extension/package.nls.json',
 		'extension/package.nls.zh.json',
 		'extension/syntaxes/awaui.tmLanguage.json',
+		'extension/snippets/awaui.code-snippets',
 		'extension/language-configuration.json',
 		'extension/icon.png',
 		'extension/README.md',
@@ -213,6 +242,7 @@ test('3. Deterministic universal VSIX, executable POSIX modes, missing-LSP warni
 	assert.equal(catAwaUi.vsixRelativePath, `artifacts/awacode.awaui-${pkg.version}.vsix`);
 	assert.equal(catAwaUi.commandCount, expectedCommands.length);
 	assert.ok(catAwaUi.capabilities.includes('languageServers'));
+	assert.ok(catAwaUi.capabilities.includes('snippets'));
 	assert.ok(catAwaUi.capabilities.includes('nativeHost'));
 
 	// createDeterministicZip writes 0o100755 for executable entries and 0o100644 for regular files.

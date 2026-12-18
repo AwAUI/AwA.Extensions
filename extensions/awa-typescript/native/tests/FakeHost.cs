@@ -14,12 +14,14 @@ internal sealed class FakeHost : ITypeScriptHost, IDisposable
     private readonly List<string> logs = [];
     private readonly List<IDisposable> subscriptions = [];
     private readonly List<Action> configListeners = [];
+    private readonly List<Action> trustListeners = [];
     private readonly bool full;
 
-    public FakeHost(string? workspaceRoot = null, bool full = false)
+    public FakeHost(string? workspaceRoot = null, bool full = false, bool trusted = true)
     {
         WorkspaceRoot = workspaceRoot;
         this.full = full;
+        IsWorkspaceTrusted = trusted;
         Capabilities.OutputChannel = full;
     }
 
@@ -43,6 +45,14 @@ internal sealed class FakeHost : ITypeScriptHost, IDisposable
     public List<string> OpenedFiles { get; } = [];
     public int AppliedEditCount { get; private set; }
     public int ShowOutputCount { get; private set; }
+    public bool IsWorkspaceTrusted { get; private set; }
+    public string? ActiveEditorFileName => ActiveDocument?.FileName;
+    public List<LanguageServerOptions> RegisteredLanguageServers { get; } = [];
+    public int DisposedLanguageServerCount { get; private set; }
+    public bool RejectLanguageServer { get; set; }
+    public Dictionary<string, DebugConfigurationProvider> DebugProviders { get; } = new(StringComparer.Ordinal);
+    public List<JsonObject> StartedDebugConfigs { get; } = [];
+    public List<(IReadOnlyList<DocumentFilter> Selector, CodeLensProvider Provider)> CodeLensProviders { get; } = [];
 
     public void Log(string message) => logs.Add($"[AwA TypeScript] {message}");
 
@@ -180,6 +190,45 @@ internal sealed class FakeHost : ITypeScriptHost, IDisposable
     public void FireConfigurationChanged()
     {
         foreach (var listener in configListeners.ToArray()) listener();
+    }
+
+    public void OnTrustGranted(Action handler) => trustListeners.Add(handler);
+
+    public void FireTrustGranted()
+    {
+        IsWorkspaceTrusted = true;
+        foreach (var listener in trustListeners.ToArray()) listener();
+    }
+
+    public Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation)
+    {
+        if (RejectLanguageServer)
+            throw new ExtensionProtocolException("LANGUAGE_SERVER_REJECTED", "Rejected by FakeHost");
+        RegisteredLanguageServers.Add(options);
+        return Task.FromResult<IDisposable>(new Disposable(() => DisposedLanguageServerCount++));
+    }
+
+    public IDisposable? RegisterDebugConfigurationProvider(string debugType, DebugConfigurationProvider provider)
+    {
+        if (!full) return null;
+        DebugProviders[debugType] = provider;
+        Capabilities.DebugProvider = true;
+        return new Disposable(() => DebugProviders.Remove(debugType));
+    }
+
+    public Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation = default)
+    {
+        StartedDebugConfigs.Add((JsonObject)configuration.DeepClone());
+        return Task.FromResult(full);
+    }
+
+    public IDisposable? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        if (!full) return null;
+        var entry = (selector, provider);
+        CodeLensProviders.Add(entry);
+        Capabilities.CodeLens = true;
+        return new Disposable(() => CodeLensProviders.Remove(entry));
     }
 
     public void AddSubscription(IDisposable disposable) => subscriptions.Add(disposable);

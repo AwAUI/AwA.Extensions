@@ -315,6 +315,64 @@ public sealed class TypeScriptHost : ITypeScriptHost, IDisposable
         context.Subscriptions.Add(new Disposable(() => context.Workspace.ConfigurationChanged -= handler));
     }
 
+    public bool IsWorkspaceTrusted => context.Workspace.IsTrusted;
+
+    public void OnTrustGranted(Action handler)
+    {
+        context.Workspace.TrustGranted += handler;
+        context.Subscriptions.Add(new Disposable(() => context.Workspace.TrustGranted -= handler));
+    }
+
+    public string? ActiveEditorFileName => context.Window.ActiveTextEditor?.Document.FileName;
+
+    public Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation) =>
+        context.Languages.RegisterLanguageServerAsync(options, cancellation);
+
+    public IDisposable? RegisterDebugConfigurationProvider(string debugType, DebugConfigurationProvider provider)
+    {
+        try
+        {
+            var registration = context.Debug.RegisterDebugConfigurationProvider(debugType, provider);
+            Capabilities.DebugProvider = true;
+            owned.Add(registration);
+            return registration;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Log($"Debug provider {debugType} unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
+    public async Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation = default)
+    {
+        try
+        {
+            return await context.Debug.StartDebuggingAsync(configuration, context.Workspace.Folders.FirstOrDefault());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log($"startDebugging failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public IDisposable? RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        try
+        {
+            var registration = context.Languages.RegisterCodeLensProvider(selector, provider);
+            Capabilities.CodeLens = true;
+            owned.Add(registration);
+            return registration;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Log($"CodeLens provider unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
     public void AddSubscription(IDisposable disposable) => context.Subscriptions.Add(disposable);
 
     private async Task RunDetachedAsync(Func<Task> work)

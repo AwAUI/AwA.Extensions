@@ -55,6 +55,9 @@ internal sealed class NativeHostHarness : IAsyncDisposable
     public ConcurrentQueue<(int Severity, string Message)> Messages { get; } = new();
     public ConcurrentQueue<string> WorkbenchCommands { get; } = new();
     public ConcurrentQueue<string> ShownDocuments { get; } = new();
+    public ConcurrentQueue<JsonElement> RegisteredLanguageServers { get; } = new();
+    public ConcurrentQueue<string> UnregisteredLanguageServers { get; } = new();
+    public bool RejectLanguageServer { get; set; }
 
     public string Stderr
     {
@@ -74,7 +77,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
         }
     }
 
-    public static async Task<NativeHostHarness> StartAsync(string? workspaceRoot, string dataDir, JsonObject? workspaceConfiguration = null, bool strict = false)
+    public static async Task<NativeHostHarness> StartAsync(string? workspaceRoot, string dataDir, JsonObject? workspaceConfiguration = null, bool strict = false, bool trusted = true)
     {
         // AWA_PYTHON_NATIVE_HOST points the protocol tests at a published NativeAOT executable instead of the JIT apphost.
         string? overrideExe = Environment.GetEnvironmentVariable("AWA_PYTHON_NATIVE_HOST");
@@ -102,7 +105,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
             ["extensionPaths"] = new JsonArray(ExtensionDirectory),
             ["dataDir"] = dataDir,
             ["uiLocale"] = "en",
-            ["isWorkspaceTrusted"] = true,
+            ["isWorkspaceTrusted"] = trusted,
             ["workspaceFolders"] = workspaceRoot is null
                 ? new JsonArray()
                 : new JsonArray(new JsonObject { ["uri"] = new Uri(workspaceRoot).AbsoluteUri, ["name"] = Path.GetFileName(workspaceRoot), ["index"] = 0 }),
@@ -379,6 +382,20 @@ internal sealed class NativeHostHarness : IAsyncDisposable
 
             case "saveDocument":
                 Respond(id, new JsonObject { ["saved"] = true });
+                break;
+
+            case "registerLanguageServer":
+                RegisteredLanguageServers.Enqueue(p.Clone());
+                if (Strict || RejectLanguageServer)
+                    Respond(id, new JsonObject { ["registered"] = false, ["error"] = "rejected by harness" });
+                else
+                    Respond(id, new JsonObject { ["registered"] = true });
+                break;
+
+            case "unregisterLanguageServer":
+                if (p.TryGetProperty("id", out var lsId) && lsId.GetString() is { } idStr)
+                    UnregisteredLanguageServers.Enqueue(idStr);
+                Respond(id, new JsonObject());
                 break;
 
             default:

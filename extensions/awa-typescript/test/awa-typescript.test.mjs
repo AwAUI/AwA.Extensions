@@ -12,7 +12,7 @@ import { packAllExtensions, packExtensionInMemory } from '../../../tools/pack-vs
 const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const vsixPath = join(repoRoot, 'artifacts', `awacode.typescript-${VERSION}.vsix`);
 const shaPath = `${vsixPath}.sha256`;
 const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
@@ -59,24 +59,49 @@ test('1. v0.2.0 native-only manifest: awa.nativeMain, no Node entry, commands re
 
 	// Every contributed command is registered by the native host (TypeScriptExtension.RegisteredCommands).
 	const commandIds = pkg.contributes.commands.map(c => c.command);
-	assert.equal(commandIds.length, 15);
+	assert.equal(commandIds.length, 21);
 	assert.equal(new Set(commandIds).size, commandIds.length, 'Duplicate command IDs found');
 	const extensionSource = readFileSync(join(extDir, 'native', 'src', 'TypeScriptExtension.cs'), 'utf8');
-	const registered = [...extensionSource.matchAll(/^\s*"(awacode\.typescript\.[A-Za-z]+)",$/gm)].map(m => m[1]);
+	const registered = [...extensionSource.matchAll(/^\s*"(awacode\.(?:typescript|ts)\.[A-Za-z]+)",$/gm)].map(m => m[1]);
 	assert.deepEqual(registered, commandIds);
 	const commandsSource = readFileSync(join(extDir, 'native', 'src', 'Commands', 'TsCommands.cs'), 'utf8');
 	for (const id of commandIds) {
-		assert.ok(commandsSource.includes(`host.RegisterCommand("${id}"`), `Native host does not register ${id}`);
+		const isCodeLensConst = id === 'awacode.ts.runTestItem' || id === 'awacode.ts.debugTestItem';
+		assert.ok(
+			commandsSource.includes(`host.RegisterCommand("${id}"`) ||
+			(isCodeLensConst && commandsSource.includes(`TsTestCodeLensProvider.${id.endsWith('runTestItem') ? 'RunTestItemCommand' : 'DebugTestItemCommand'}`)),
+			`Native host does not register ${id}`,
+		);
 	}
 	assert.match(extensionSource, new RegExp(`Version = "${VERSION.replace(/\./g, '\\.')}"`));
 
-	// Activation events only reference declared commands / views / languages.
+	// Activation events only reference declared commands / views / languages / debuggers.
+	assert.ok(pkg.activationEvents.includes('onDebugInitialConfigurations'));
+	assert.ok(pkg.activationEvents.includes('onDebugResolve:awa-node'));
 	for (const evt of pkg.activationEvents) {
 		const [kind, value] = evt.split(':');
 		if (kind === 'onCommand') assert.ok(commandIds.includes(value), `Activation event for unknown command ${value}`);
 		if (kind === 'onLanguage') assert.ok(TS_LANGUAGES.includes(value), `Activation event for unknown language ${value}`);
 		if (kind === 'onView') assert.equal(value, 'awacode.typescript.npmScripts');
+		if (kind === 'onDebugResolve') assert.equal(value, 'awa-node');
 	}
+
+	// Bilingual NLS completeness & matching key sets
+	const nlsEn = JSON.parse(readFileSync(join(extDir, 'package.nls.json'), 'utf8'));
+	const nlsZh = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
+	assert.deepEqual(Object.keys(nlsEn).sort(), Object.keys(nlsZh).sort(), 'package.nls.json and package.nls.zh.json keys must match');
+	for (const [key, val] of Object.entries(nlsEn)) {
+		assert.ok(typeof val === 'string' && val.trim().length > 0, `Empty EN NLS value for ${key}`);
+		assert.ok(typeof nlsZh[key] === 'string' && nlsZh[key].trim().length > 0, `Empty ZH NLS value for ${key}`);
+	}
+	const pkgRaw = readFileSync(join(extDir, 'package.json'), 'utf8');
+	const usedKeys = new Set([...pkgRaw.matchAll(/%([A-Za-z0-9._-]+)%/g)].map(m => m[1]));
+	assert.ok(usedKeys.size > 0, 'package.json must externalize strings to %key% placeholders');
+	for (const key of usedKeys) {
+		assert.ok(key in nlsEn, `Missing EN NLS key: ${key}`);
+		assert.ok(key in nlsZh, `Missing ZH NLS key: ${key}`);
+	}
+	assert.deepEqual([...usedKeys].sort(), Object.keys(nlsEn).sort(), 'Unused keys in package.nls.json');
 });
 
 test('2. languages, TS 5.x / JS grammars, 30 snippets, LSP preset, NPM Scripts view, settings and menus', () => {
@@ -115,9 +140,22 @@ test('2. languages, TS 5.x / JS grammars, 30 snippets, LSP preset, NPM Scripts v
 	assert.deepEqual(lsPreset.args, ['--stdio']);
 	assert.deepEqual(lsPreset.languages, TS_LANGUAGES);
 
-	// Views, settings
+	// Views, debuggers, settings
+	const nlsEn = JSON.parse(readFileSync(join(extDir, 'package.nls.json'), 'utf8'));
+	const nlsZh = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
 	assert.equal(pkg.contributes.views.explorer[0].id, 'awacode.typescript.npmScripts');
-	assert.equal(pkg.contributes.views.explorer[0].name, 'NPM 脚本');
+	assert.equal(pkg.contributes.views.explorer[0].name, '%ts.view.npmScripts%');
+	assert.equal(nlsEn['ts.view.npmScripts'], 'NPM Scripts');
+	assert.equal(nlsZh['ts.view.npmScripts'], 'NPM 脚本');
+
+	const debuggerDef = pkg.contributes.debuggers[0];
+	assert.equal(debuggerDef.type, 'awa-node');
+	assert.equal(debuggerDef.label, '%ts.debugger.label%');
+	assert.equal(nlsEn['ts.debugger.label'], 'Node.js / TypeScript (AwA)');
+	assert.deepEqual(debuggerDef.languages, TS_LANGUAGES);
+	assert.ok(debuggerDef.configurationAttributes.launch);
+	assert.ok(debuggerDef.configurationAttributes.attach);
+	assert.ok(debuggerDef.initialConfigurations.length >= 2);
 	const props = pkg.contributes.configuration.properties;
 	assert.equal(Object.keys(props).length, 14);
 	assert.deepEqual(props['awacode.typescript.packageManager'].enum, ['auto', 'npm', 'pnpm', 'yarn', 'bun']);
@@ -144,8 +182,18 @@ test('2. languages, TS 5.x / JS grammars, 30 snippets, LSP preset, NPM Scripts v
 			if (entry.group) {
 				assert.match(entry.group, /^[^@]+(?:@-?\d+)?$/, `Invalid group '${entry.group}' in '${menuId}'`);
 			}
+			if (entry.when) {
+				assert.ok(!entry.when.includes('resourceLangId'), `Menu '${menuId}' must use editorLangId instead of resourceLangId`);
+			}
 		}
 	}
+	const editorTitleWhen = 'editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact';
+	assert.deepEqual(pkg.contributes.menus['editor/title'], [
+		{ command: 'awacode.ts.runFile', when: editorTitleWhen, group: 'navigation@1' },
+		{ command: 'awacode.ts.testAll', when: editorTitleWhen, group: 'navigation@2' },
+	]);
+	assert.equal(pkg.contributes.commands.find(c => c.command === 'awacode.ts.runFile').icon, '$(play)');
+	assert.equal(pkg.contributes.commands.find(c => c.command === 'awacode.ts.testAll').icon, '$(beaker)');
 	// Tree item context values used by the native NPM Scripts provider.
 	const viewItemContexts = pkg.contributes.menus['view/item/context'].map(e => /viewItem == (\w+)/.exec(e.when)?.[1]);
 	assert.deepEqual([...new Set(viewItemContexts)].sort(), ['awaNpmPackage', 'awaNpmScript']);
@@ -162,6 +210,7 @@ test('3. universal VSIX, SHA-256, catalog integrity and the platform package', (
 	assert.equal(universal.assetName, `awacode.typescript-${VERSION}.vsix`);
 	assert.ok(universal.capabilities.includes('nativeHost'));
 	assert.ok(universal.capabilities.includes('languageServers'));
+	assert.ok(universal.capabilities.includes('debuggers'));
 	assert.ok(universal.capabilities.includes('views'));
 	assert.ok(!universal.capabilities.includes('extensionHostRuntime'));
 	assert.ok(!universal.entries.some(e => e.startsWith('extension/dist/')), 'Universal VSIX must not contain extension/dist/');
@@ -180,6 +229,8 @@ test('3. universal VSIX, SHA-256, catalog integrity and the platform package', (
 		'[Content_Types].xml',
 		'extension.vsixmanifest',
 		'extension/package.json',
+		'extension/package.nls.json',
+		'extension/package.nls.zh.json',
 		'extension/syntaxes/typescript.tmLanguage.json',
 		'extension/syntaxes/javascript.tmLanguage.json',
 		'extension/snippets/typescript.code-snippets',
@@ -206,7 +257,7 @@ test('3. universal VSIX, SHA-256, catalog integrity and the platform package', (
 	assert.equal(packagedPkg.awa?.nativeMain, undefined);
 
 	const vsixManifestXml = execFileSync('unzip', ['-p', vsixPath, 'extension.vsixmanifest'], { encoding: 'utf8' });
-	assert.match(vsixManifestXml, /<Identity[^>]*Id="typescript"[^>]*Version="0\.2\.0"[^>]*Publisher="awacode"/);
+	assert.match(vsixManifestXml, /<Identity[^>]*Id="typescript"[^>]*Version="0\.3\.0"[^>]*Publisher="awacode"/);
 	assert.doesNotMatch(vsixManifestXml, /TargetPlatform=/);
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
@@ -215,9 +266,10 @@ test('3. universal VSIX, SHA-256, catalog integrity and the platform package', (
 	assert.equal(catTs.version, VERSION);
 	assert.equal(catTs.assetName, `awacode.typescript-${VERSION}.vsix`);
 	assert.equal(catTs.vsixRelativePath, `artifacts/awacode.typescript-${VERSION}.vsix`);
-	assert.equal(catTs.commandCount, 15);
+	assert.equal(catTs.commandCount, 21);
 	assert.equal(catTs.settingCount, 14);
 	assert.ok(catTs.capabilities.includes('languageServers'));
+	assert.ok(catTs.capabilities.includes('debuggers'));
 	assert.ok(catTs.capabilities.includes('views'));
 	assert.ok(catTs.capabilities.includes('nativeHost'), 'Catalog must advertise the native host');
 	assert.ok(!catTs.capabilities.includes('extensionHostRuntime'), 'Catalog must not advertise a Node extension host runtime');

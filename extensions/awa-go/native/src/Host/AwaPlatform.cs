@@ -42,8 +42,21 @@ public sealed class AwaPlatform(ExtensionContext context) : IGoPlatform
         public void Dispose() => channel.Dispose();
     }
 
+    private sealed class TreeViewAdapter<T>(TreeView<T> inner) : IGoTreeView where T : notnull
+    {
+        public string ViewId => inner.ViewId;
+
+        public string? Message { get => inner.Message; set => inner.Message = value; }
+
+        public void Refresh() => inner.Refresh();
+
+        public void Dispose() => inner.Dispose();
+    }
+
     public IReadOnlyList<string> WorkspaceFolderPaths =>
         [.. context.Workspace.Folders.Select(static f => f.Uri.IsFile ? f.Uri.LocalPath : f.Uri.AbsolutePath)];
+
+    public bool IsWorkspaceTrusted => context.Workspace.IsTrusted;
 
     public IReadOnlyList<IGoDocument> TextDocuments =>
         [.. context.Workspace.TextDocuments.Select(static d => (IGoDocument)new Document(d))];
@@ -64,6 +77,12 @@ public sealed class AwaPlatform(ExtensionContext context) : IGoPlatform
         remove => context.Workspace.ConfigurationChanged -= value;
     }
 
+    public event Action? TrustGranted
+    {
+        add => context.Workspace.TrustGranted += value;
+        remove => context.Workspace.TrustGranted -= value;
+    }
+
     public IDisposable RegisterCommand(string command, GoCommandHandler handler) =>
         context.Commands.Register(command, (args, ct) =>
         {
@@ -80,6 +99,18 @@ public sealed class AwaPlatform(ExtensionContext context) : IGoPlatform
 
     public IDisposable RegisterDebugConfigurationProvider(string debugType, DebugConfigurationProvider provider) =>
         context.Debug.RegisterDebugConfigurationProvider(debugType, provider);
+
+    public IDisposable RegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider) =>
+        context.Languages.RegisterCodeLensProvider(selector, provider);
+
+    public IGoTreeView CreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull =>
+        new TreeViewAdapter<T>(context.Window.CreateTreeView(viewId, provider, options));
+
+    public Task<IDisposable> RegisterLanguageServerAsync(LanguageServerOptions options, CancellationToken cancellation) =>
+        context.Languages.RegisterLanguageServerAsync(options, cancellation);
+
+    public Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation) =>
+        context.Debug.StartDebuggingAsync(configuration);
 
     public Task ShowMessageAsync(NotifyLevel level, string message) => level switch
     {

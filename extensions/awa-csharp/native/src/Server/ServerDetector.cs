@@ -80,10 +80,29 @@ public sealed record CSharpDoctorReport
     public IReadOnlyList<string> SummaryLines { get; init; } = [];
 }
 
+/// <summary>Resolved stdio C# language server launch ready for <c>Languages.RegisterLanguageServerAsync</c>.</summary>
+public sealed record CSharpLanguageServerLaunch(
+    string ServerId,
+    string Command,
+    IReadOnlyList<string> Args,
+    string Source,
+    IReadOnlyList<string> RootMarkers)
+{
+    public bool Matches(CSharpLanguageServerLaunch? other) =>
+        other is not null
+        && string.Equals(ServerId, other.ServerId, StringComparison.Ordinal)
+        && string.Equals(Command, other.Command, StringComparison.Ordinal)
+        && Args.SequenceEqual(other.Args, StringComparer.Ordinal)
+        && RootMarkers.SequenceEqual(other.RootMarkers, StringComparer.Ordinal);
+}
+
 /// <summary>Tooling detection and doctor report (port of serverDetector.ts).</summary>
 public static partial class ServerDetector
 {
+    public const string RoslynServerId = "roslyn";
+    public const string CSharpLsServerId = "csharp-ls";
     private const string RoslynServerName = "Microsoft.CodeAnalysis.LanguageServer";
+    public static readonly IReadOnlyList<string> DefaultLanguageServerRootMarkers = ["*.slnx", "*.sln", "*.csproj", "global.json"];
 
     [GeneratedRegex(@"\r?\n")]
     private static partial Regex LineSplitRegex();
@@ -474,6 +493,174 @@ public static partial class ServerDetector
             SelectedBackend = selectedBackend,
             ConfiguredBackend = configuredBackend,
         };
+    }
+
+    /// <summary>
+    /// Fast, filesystem-only resolution of the C# language server launch (no subprocess invocations).
+    /// Returns <see langword="null"/> when no absolute, existing executable can be resolved for the active backend.
+    /// </summary>
+    public static CSharpLanguageServerLaunch? ResolveLanguageServerLaunch(ExtensionSettings? settings = null)
+    {
+        var effective = settings ?? new ExtensionSettings();
+        string? safeConfiguredPath = TryValidateAbsoluteExecutablePath(effective.ServerPath, IsExecutableFile, out string validated)
+            ? validated
+            : null;
+        var roslyn = DetectRoslynLanguageServer(safeConfiguredPath);
+        var csharpLs = DetectCSharpLs();
+        string? cachedDotnetPath = null;
+        bool dotnetLookedUp = false;
+
+        string? ResolveDotnet()
+        {
+            if (!dotnetLookedUp)
+            {
+                cachedDotnetPath = DetectDotnetExecutable(effective.DotnetPath).Path;
+                dotnetLookedUp = true;
+            }
+            return cachedDotnetPath;
+        }
+
+        return ResolveLanguageServerLaunchCore(effective, roslyn, csharpLs, ResolveDotnet, IsExecutableFile);
+    }
+
+    /// <summary>Deterministic overload for unit tests (uses supplied tool detection results and file-existence probe).</summary>
+    public static CSharpLanguageServerLaunch? ResolveLanguageServerLaunch(
+        ExtensionSettings settings,
+        DetectedToolInfo roslyn,
+        DetectedToolInfo csharpLs,
+        string? dotnetPath,
+        Func<string, bool>? fileExists = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(roslyn);
+        ArgumentNullException.ThrowIfNull(csharpLs);
+        return ResolveLanguageServerLaunchCore(settings, roslyn, csharpLs, () => dotnetPath, fileExists ?? IsExecutableFile);
+    }
+
+    private static CSharpLanguageServerLaunch? ResolveLanguageServerLaunchCore(
+        ExtensionSettings settings,
+        DetectedToolInfo roslyn,
+        DetectedToolInfo csharpLs,
+        Func<string?> resolveDotnet,
+        Func<string, bool> fileExists)
+    {
+        string configuredBackend = settings.ServerBackend;
+        string configuredPath = SolutionNodeCompat.JsTrim(settings.ServerPath);
+
+        if (configuredBackend == "custom")
+        {
+            if (configuredPath.Length == 0)
+                return null;
+            string fileName = Path.GetFileName(configuredPath);
+            bool isCSharpLs = fileName.Contains("csharp-ls", StringComparison.OrdinalIgnoreCase);
+            string serverId = isCSharpLs ? CSharpLsServerId : RoslynServerId;
+            IReadOnlyList<string> baseArgs = isCSharpLs ? [] : ["--stdio"];
+            return TryBuildLaunch(serverId, configuredPath, "config", baseArgs, resolveDotnet, fileExists);
+        }
+
+        if (configuredBackend == "roslyn")
+        {
+            if (configuredPath.Length > 0 &&
+                TryBuildLaunch(RoslynServerId, configuredPath, "config", ["--stdio"], resolveDotnet, fileExists) is { } explicitRoslyn)
+            {
+                return explicitRoslyn;
+            }
+            return roslyn.Available
+                ? TryBuildLaunch(RoslynServerId, roslyn.Path, roslyn.Source, roslyn.Args ?? ["--stdio"], resolveDotnet, fileExists)
+                : null;
+        }
+
+        if (configuredBackend == "csharp-ls")
+        {
+            if (configuredPath.Length > 0 &&
+                TryBuildLaunch(CSharpLsServerId, configuredPath, "config", [], resolveDotnet, fileExists) is { } explicitCSharpLs)
+            {
+                return explicitCSharpLs;
+            }
+            return csharpLs.Available
+                ? TryBuildLaunch(CSharpLsServerId, csharpLs.Path, csharpLs.Source, csharpLs.Args ?? [], resolveDotnet, fileExists)
+                : null;
+        }
+
+        // auto: prefer Roslyn (native or dll via dotnet), fallback to csharp-ls.
+        if (roslyn.Available &&
+            TryBuildLaunch(RoslynServerId, roslyn.Path, roslyn.Source, roslyn.Args ?? ["--stdio"], resolveDotnet, fileExists) is { } autoRoslyn)
+        {
+            return autoRoslyn;
+        }
+
+        if (csharpLs.Available &&
+            TryBuildLaunch(CSharpLsServerId, csharpLs.Path, csharpLs.Source, csharpLs.Args ?? [], resolveDotnet, fileExists) is { } autoCSharpLs)
+        {
+            return autoCSharpLs;
+        }
+
+        return null;
+    }
+
+    private static CSharpLanguageServerLaunch? TryBuildLaunch(
+        string serverId,
+        string? rawPath,
+        string source,
+        IReadOnlyList<string> baseArgs,
+        Func<string?> resolveDotnet,
+        Func<string, bool> fileExists)
+    {
+        if (!TryValidateAbsoluteExecutablePath(rawPath, fileExists, out string targetPath))
+            return null;
+
+        if (targetPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!TryValidateAbsoluteExecutablePath(resolveDotnet(), fileExists, out string dotnetCommand))
+                return null;
+
+            string[] dllArgs = [targetPath, .. baseArgs];
+            return new CSharpLanguageServerLaunch(serverId, dotnetCommand, dllArgs, source, DefaultLanguageServerRootMarkers);
+        }
+
+        string[] nativeArgs = baseArgs.Count == 0 ? [] : [.. baseArgs];
+        return new CSharpLanguageServerLaunch(serverId, targetPath, nativeArgs, source, DefaultLanguageServerRootMarkers);
+    }
+
+    internal static bool TryValidateAbsoluteExecutablePath(string? rawPath, Func<string, bool> fileExists, out string fullPath)
+    {
+        fullPath = "";
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return false;
+
+        string trimmed = SolutionNodeCompat.JsTrim(rawPath);
+        if (trimmed.Length == 0 || trimmed.IndexOfAny(['\0', '\r', '\n']) >= 0 || !Path.IsPathFullyQualified(trimmed))
+            return false;
+
+        if (HasParentTraversalSegment(trimmed))
+            return false;
+
+        try
+        {
+            fullPath = Path.GetFullPath(trimmed);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        return fileExists(fullPath);
+    }
+
+    private static bool HasParentTraversalSegment(string path)
+    {
+        int i = 0;
+        while (i < path.Length)
+        {
+            int sep = path.IndexOfAny(['/', '\\'], i);
+            int end = sep < 0 ? path.Length : sep;
+            if (end - i == 2 && path[i] == '.' && path[i + 1] == '.')
+                return true;
+            if (sep < 0)
+                break;
+            i = sep + 1;
+        }
+        return false;
     }
 
     public static CSharpDoctorReport BuildDoctorReport(CSharpToolingStatus tooling, WorkspaceModelSnapshot? workspaceSnapshot)

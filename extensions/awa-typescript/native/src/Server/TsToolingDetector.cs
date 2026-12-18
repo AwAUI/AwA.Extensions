@@ -186,19 +186,20 @@ public static class TsToolingDetector
         return first.Length > 0 ? first : null;
     }
 
-    private static async Task<DetectedTsTool> DetectBinaryAsync(
+    private static (string? Path, string Source) ResolveBinaryPath(
         string baseName,
-        IReadOnlyList<string> versionArgs,
         string? configuredPath,
         IReadOnlyList<string>? workspaceRoots,
         bool checkAwaTools,
-        CancellationToken cancellation)
+        Func<string, bool>? isFile = null,
+        Func<IReadOnlyList<string>, string?>? searchPath = null,
+        string? homeDirectory = null)
     {
-        async Task<DetectedTsTool> Found(string path, string source) =>
-            new(true, path, await SafeVersionExecAsync(path, versionArgs, cancellation).ConfigureAwait(false), source);
+        isFile ??= ToolPaths.IsFile;
+        searchPath ??= ToolPaths.SearchPath;
 
-        if (configuredPath is { Length: > 0 } && ToolPaths.IsFile(configuredPath))
-            return await Found(configuredPath, "config").ConfigureAwait(false);
+        if (configuredPath is { Length: > 0 } && isFile(configuredPath))
+            return (Path.GetFullPath(configuredPath), "config");
 
         var names = ToolPaths.ExeNames(baseName);
         if (workspaceRoots is not null)
@@ -208,30 +209,71 @@ public static class TsToolingDetector
                 foreach (string name in names)
                 {
                     string localBin = Path.Join(NodePath.Resolve(root), "node_modules", ".bin", name);
-                    if (ToolPaths.IsFile(localBin))
-                        return await Found(localBin, "workspace-node-modules").ConfigureAwait(false);
+                    if (isFile(localBin))
+                        return (Path.GetFullPath(localBin), "workspace-node-modules");
                 }
             }
         }
 
-        if (ToolPaths.SearchPath(names) is { } fromPath)
-            return await Found(fromPath, "path").ConfigureAwait(false);
+        if (searchPath(names) is { Length: > 0 } fromPath)
+            return (Path.GetFullPath(fromPath), "path");
 
         if (checkAwaTools)
         {
-            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string home = homeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (home.Length > 0)
             {
                 foreach (string name in names)
                 {
                     string candidate = Path.Join(home, ".awacode", "tools", baseName, name);
-                    if (ToolPaths.IsFile(candidate))
-                        return await Found(candidate, "awacode-tools").ConfigureAwait(false);
+                    if (isFile(candidate))
+                        return (Path.GetFullPath(candidate), "awacode-tools");
                 }
             }
         }
 
-        return DetectedTsTool.NotFound;
+        return (null, "not-found");
+    }
+
+    /// <summary>
+    /// Resolves <c>typescript-language-server</c> without spawning a probe process: configured
+    /// <c>awacode.typescript.server.path</c>, workspace <c>node_modules/.bin</c>, <c>PATH</c>, then <c>~/.awacode/tools</c>.
+    /// </summary>
+    public static (string? Path, string Source) ResolveLanguageServerPath(
+        TypeScriptExtensionSettings? settings,
+        IReadOnlyList<string>? workspaceRoots,
+        Func<string, bool>? isFile = null,
+        Func<IReadOnlyList<string>, string?>? searchPath = null,
+        string? homeDirectory = null)
+    {
+        workspaceRoots ??= [];
+        string? serverPath = settings?.ServerPath is { Length: > 0 } sp ? NodePath.ResolveUserPath(sp, workspaceRoots) : null;
+        return ResolveBinaryPath("typescript-language-server", serverPath, workspaceRoots, checkAwaTools: true, isFile, searchPath, homeDirectory);
+    }
+
+    /// <summary>Resolves a Node CLI tool (e.g. <c>tsx</c>, <c>ts-node</c>, <c>node</c>) from workspace <c>node_modules/.bin</c> then <c>PATH</c>.</summary>
+    public static string? ResolveCliExecutable(
+        string baseName,
+        IReadOnlyList<string>? workspaceRoots = null,
+        Func<string, bool>? isFile = null,
+        Func<IReadOnlyList<string>, string?>? searchPath = null)
+    {
+        var (path, _) = ResolveBinaryPath(baseName, null, workspaceRoots, checkAwaTools: false, isFile, searchPath);
+        return path;
+    }
+
+    private static async Task<DetectedTsTool> DetectBinaryAsync(
+        string baseName,
+        IReadOnlyList<string> versionArgs,
+        string? configuredPath,
+        IReadOnlyList<string>? workspaceRoots,
+        bool checkAwaTools,
+        CancellationToken cancellation)
+    {
+        var (path, source) = ResolveBinaryPath(baseName, configuredPath, workspaceRoots, checkAwaTools);
+        if (path is null)
+            return DetectedTsTool.NotFound;
+        return new DetectedTsTool(true, path, await SafeVersionExecAsync(path, versionArgs, cancellation).ConfigureAwait(false), source);
     }
 
     /// <summary>

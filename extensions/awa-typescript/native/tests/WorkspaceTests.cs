@@ -121,7 +121,9 @@ public sealed class WorkspaceTests
         Assert.True(host.StatusItems.All(static i => i.Visible));
 
         // Activation log line and disposal of the status bar items.
-        Assert.Contains(host.Logs, static l => l.Contains("Activated awacode.typescript v0.2.0 (15 commands, 2 packages, pm=pnpm, capabilities={\"outputChannel\":true,\"statusBar\":true,\"treeViews\":true})", StringComparison.Ordinal));
+        Assert.Contains(host.Logs, static l => l.Contains(
+            "Activated awacode.typescript v0.3.0 (21 commands, 2 packages, pm=pnpm, capabilities={\"outputChannel\":true,\"statusBar\":true,\"treeViews\":true,\"debugProvider\":true,\"codeLens\":true",
+            StringComparison.Ordinal));
         host.Dispose();
         Assert.True(host.StatusItems.All(static i => i.Disposed));
     }

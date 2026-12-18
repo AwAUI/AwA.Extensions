@@ -236,6 +236,20 @@ public sealed class VerifyFeature : IDisposable
         }
     }
 
+    /// <summary>Shows instant status feedback when a fast CSS/component hot-reload patch reaches connected apps.</summary>
+    public void ShowFastPatch(HotReloadPatchOutcome outcome)
+    {
+        if (!outcome.Ok || outcome.ClientsNotified <= 0)
+            return;
+        string kind = outcome.Channel.Contains("css", StringComparison.OrdinalIgnoreCase)
+            ? "CSS"
+            : Text.L("Patch", "热补丁");
+        ShowResult($"$(zap) AwAUI {kind} · {outcome.ElapsedMs} ms",
+            Text.L($"Fast hot reload ({outcome.Channel}) applied in {outcome.ElapsedMs} ms ({outcome.ClientsNotified} app(s)).",
+                $"快速热重载（{outcome.Channel}）耗时 {outcome.ElapsedMs} ms（已更新 {outcome.ClientsNotified} 个应用）。"),
+            null);
+    }
+
     private void ShowIdle()
     {
         showingResult = false;

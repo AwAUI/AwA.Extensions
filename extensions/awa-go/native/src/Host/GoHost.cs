@@ -131,13 +131,16 @@ public sealed class GoHost : IDisposable
         string fmt = ReadString("format.tool", "gofmt");
         string style = ReadString("structTags.defaultStyle", "snake_case");
         string timeout = ReadString("test.timeout", "30s");
+        string goplsPath = ReadString("gopls.path", "", SettingScope.Global);
+        if (goplsPath.Length == 0)
+            goplsPath = ReadString("goplsPath", "", SettingScope.Global);
 
         return new GoExtensionSettings
         {
             GoPath = ReadString("goPath", "", SettingScope.Global),
             Goroot = ReadString("goroot", ""),
             Gopath = ReadString("gopath", ""),
-            GoplsPath = ReadString("gopls.path", "", SettingScope.Global),
+            GoplsPath = goplsPath,
             GoplsStaticcheck = ReadTruthy("gopls.staticcheck", true),
             GoplsUsePlaceholders = ReadTruthy("gopls.usePlaceholders", true),
             InlayHints = new GoInlayHintSettings
@@ -274,6 +277,47 @@ public sealed class GoHost : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Host does not support debug provider registration.
+            return false;
+        }
+    }
+
+    public bool SafeRegisterCodeLensProvider(IReadOnlyList<DocumentFilter> selector, CodeLensProvider provider)
+    {
+        try
+        {
+            var registration = Platform.RegisterCodeLensProvider(selector, provider);
+            owned.Add(registration);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    public IGoTreeView? SafeCreateTreeView<T>(string viewId, TreeDataProvider<T> provider, TreeViewOptions? options = null) where T : notnull
+    {
+        try
+        {
+            var view = Platform.CreateTreeView(viewId, provider, options);
+            owned.Add(view);
+            return view;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<bool> StartDebuggingAsync(JsonObject configuration, CancellationToken cancellation = default)
+    {
+        try
+        {
+            return await Platform.StartDebuggingAsync(configuration, cancellation);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log($"StartDebugging failed: {ex.Message}");
             return false;
         }
     }

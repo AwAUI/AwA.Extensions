@@ -2,7 +2,7 @@
   "name": "csharp",
   "displayName": "AwA C# (.NET & Roslyn — Dev Kit Edition)",
   "description": "100% open-source MIT C# Dev Kit parity for AwA.Code, implemented as a NativeAOT C# extension host: .NET Project & Solution Scaffolding Wizard, standard .editorconfig generator, Solution Explorer TreeView with project.assets.json dependency/analyzer graph & per-project actions, Test Explorer & TRX runner with stack-frame jump + CodeLens (xUnit/NUnit/MSTest), NuGet v3 search & CPM manager, zero-config F5 netcoredbg & launchSettings.json, Hot Reload, full Roslyn Inlay Hints settings, 3-piece live Status Bar, C# 1..15/MSBuild/.sln/Razor grammars, 53 snippets, and 8 AST-lite refactorings.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -804,7 +804,8 @@
         "command": "awacode.csharp.dotnetTest",
         "title": "Run Tests (dotnet test)",
         "shortTitle": "运行测试 (dotnet test)",
-        "category": ".NET"
+        "category": ".NET",
+        "icon": "$(beaker)"
       },
       {
         "command": "awacode.csharp.dotnetRestore",
@@ -894,7 +895,8 @@
         "command": "awacode.csharp.solutionExplorer.runProject",
         "title": "运行此项目 (Run Project)",
         "shortTitle": "运行此项目",
-        "category": ".NET"
+        "category": ".NET",
+        "icon": "$(play)"
       },
       {
         "command": "awacode.csharp.test.discover",
@@ -1150,6 +1152,18 @@
           "command": "awacode.csharp.test.goToTest",
           "when": "view == awacode.csharp.testExplorer && (viewItem == csharpTestClassNode || viewItem == csharpTestMethodNode || viewItem == csharpTestFailedMethodNode)",
           "group": "2_nav@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "awacode.csharp.solutionExplorer.runProject",
+          "when": "editorLangId == csharp",
+          "group": "navigation@1"
+        },
+        {
+          "command": "awacode.csharp.dotnetTest",
+          "when": "editorLangId == csharp",
+          "group": "navigation@2"
         }
       ],
       "editor/context": [

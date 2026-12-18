@@ -114,12 +114,18 @@ public sealed class HostCapabilities
     public bool OutputChannel { get; set; }
     public bool StatusBar { get; set; }
     public bool TreeViews { get; set; }
+    public bool DebugProvider { get; set; }
+    public bool CodeLens { get; set; }
+    public bool LanguageServer { get; set; }
 
     public JsonObject ToJson() => new()
     {
         ["outputChannel"] = OutputChannel,
         ["statusBar"] = StatusBar,
         ["treeViews"] = TreeViews,
+        ["debugProvider"] = DebugProvider,
+        ["codeLens"] = CodeLens,
+        ["languageServer"] = LanguageServer,
     };
 }
 

@@ -37,14 +37,14 @@ public sealed class GoCommandsEndToEndTests
         var host = new FakeGoPlatform(full: false, temp.Path);
         using var core = await GoExtensionCore.ActivateAsync(host, cancellation: CancellationToken.None);
 
-        Assert.Equal("0.2.0", GoExtensionCore.Version);
-        Assert.Equal(12, GoExtensionCore.RegisteredCommands.Count);
-        Assert.Equal(12, host.Commands.Count);
+        Assert.Equal("0.3.0", GoExtensionCore.Version);
+        Assert.Equal(16, GoExtensionCore.RegisteredCommands.Count);
+        Assert.Equal(16, host.Commands.Count);
         Assert.Equal(GoExtensionCore.RegisteredCommands.Order(StringComparer.Ordinal), host.Commands.Keys.Order(StringComparer.Ordinal));
         Assert.False(core.Host.Capabilities.StatusBar);
         Assert.False(core.Host.Capabilities.DebugProvider);
         Assert.False(core.Host.Capabilities.OutputChannel);
-        Assert.Contains(core.Host.Logs, l => l.StartsWith("[AwA Go] Activated awacode.go v0.2.0 (12 commands, 1 module(s), capabilities={\"outputChannel\":false", StringComparison.Ordinal));
+        Assert.Contains(core.Host.Logs, l => l.StartsWith("[AwA Go] Activated awacode.go v0.3.0 (16 commands, 1 module(s), capabilities={\"outputChannel\":false", StringComparison.Ordinal));
 
         // Inspect module
         var modRes = await host.ExecuteAsync("awacode.go.inspectModule");
