@@ -22,11 +22,6 @@ on:
         required: false
         default: true
         type: boolean
-      publish_ovsx:
-        description: "Also publish VSIX packages to Open VSX (requires OVSX_PAT secret)"
-        required: false
-        default: false
-        type: boolean
       awa_code_ref:
         description: "AwA.Code ref providing the AwA.Code.Extensibility SDK for native (NativeAOT) builds"
         required: false
@@ -133,13 +128,11 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
-          INPUT_PUBLISH_OVSX: ${{ inputs.publish_ovsx }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "push" ]; then
             raw="$REF_NAME"
             should_publish="true"
-            publish_ovsx="false"
           else
             raw="$INPUT_TAG"
             if [ "${INPUT_DRY_RUN:-true}" = "true" ]; then
@@ -147,7 +140,6 @@ jobs:
             else
               should_publish="true"
             fi
-            publish_ovsx="${INPUT_PUBLISH_OVSX:-false}"
           fi
 
           if [[ "$raw" != v* ]]; then
@@ -170,8 +162,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
           echo "should_publish=$should_publish" >> "$GITHUB_OUTPUT"
-          echo "publish_ovsx=$publish_ovsx" >> "$GITHUB_OUTPUT"
-          echo "Prepared release $tag (prerelease=$is_prerelease, publish=$should_publish, ovsx=$publish_ovsx)"
+          echo "Prepared release $tag (prerelease=$is_prerelease, publish=$should_publish)"
 
       - name: Build all extensions
         run: npm run build
@@ -274,15 +265,3 @@ jobs:
             fi
             gh release create "$RELEASE_TAG" "${assets[@]}" "${flags[@]}"
           fi
-
-      - name: Publish to Open VSX (optional)
-        if: steps.meta.outputs.should_publish == 'true' && steps.meta.outputs.publish_ovsx == 'true'
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          set -euo pipefail
-          if [ -z "${OVSX_PAT:-}" ]; then
-            echo "::error::publish_ovsx=true was requested but OVSX_PAT secret is not configured."
-            exit 1
-          fi
-          npm run publish:ovsx

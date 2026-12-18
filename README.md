@@ -2,7 +2,7 @@
 
 Official extensions monorepo for **AwA.Code** (MIT Code OSS 1.150.0 Extension Host) and **Visual Studio Code**.
 
-**AwA.Extensions** 是 **AwA.Code** 与 **VS Code** 兼容的官方扩展集合仓库。所有扩展均采用 100% 开源 MIT 协议、标准 OPC `.vsix` 封装、零外部运行时依赖、确定性 SHA-256 构建，可直接安装至 AwA.Code 或 VS Code，也可发布至 Open VSX Registry。
+**AwA.Extensions** 是 **AwA.Code** 与 **VS Code** 兼容的官方扩展集合仓库。所有扩展均采用 100% 开源 MIT 协议、标准 OPC `.vsix` 封装、零外部运行时依赖、确定性 SHA-256 构建，只通过 GitHub Releases 分发（不发布到 Open VSX），AwA.Code 默认从最新 Release 加载官方扩展目录，VS Code 可手动安装 `.vsix`。
 
 ---
 
@@ -19,7 +19,7 @@ AwA.Extensions/
 ├── tools/
 │   ├── build-extensions.mjs      # Zero-dep Node 24 TypeScript strip + CJS bundler
 │   ├── pack-vsix.mjs             # Deterministic OPC .vsix packager & release catalog generator
-│   └── publish-ovsx.mjs          # Open VSX publisher with SHA-256 verification
+│   └── build-native.mjs          # NativeAOT build + platform .vsix packaging for awa-csharp (npm run pack:native)
 └── extensions/
     ├── awa-csharp/                        # Flagship C# & .NET extension (awacode.csharp v0.3.0)
     ├── awa-go/                            # Go, gopls, Delve & Go Modules (awacode.go v0.1.0)
@@ -111,7 +111,9 @@ npm test
 
 ## Publishing Releases / 通过 GitHub Releases 发布
 
-Official extensions are distributed through **GitHub Releases** (never committed to git).
+Official extensions are distributed **only** through **GitHub Releases** — never committed to git and never uploaded to Open VSX. AwA.Code reads `catalog.json` from the latest (non-prerelease) release of `AwAUI/AwA.Extensions` by default, verifies every download against its SHA-256, and ignores Open VSX entries in the `awacode` namespace.
+
+官方扩展**只**通过 **GitHub Releases** 分发：不提交到 git，也不上传 Open VSX。AwA.Code 默认读取 `AwAUI/AwA.Extensions` 最新正式 Release 中的 `catalog.json`，下载后逐个校验 SHA-256，并忽略 Open VSX 上 `awacode` 命名空间的条目。
 
 ```bash
 # Tag and push to trigger .github/workflows/release.yml
@@ -120,9 +122,10 @@ git push origin v0.3.0
 ```
 
 The Release workflow builds all extensions deterministically, runs the full test suite, and uploads the following assets to the GitHub Release:
-- `*.vsix` — Standard OPC VSIX archives
+- `*.vsix` — Standard OPC VSIX archives (universal, Node entry)
+- `<id>-<version>-<platform>.vsix` — Platform packages with the NativeAOT executable (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`), built by the `native` job matrix; AwA.Code picks the one matching the host
 - `*.vsix.sha256` & `SHA256SUMS.txt` — SHA-256 verification checksums
-- `catalog.json` — Official extension catalog consumed directly by AwA.Code's **Official Extensions** (`官方插件`) section
+- `catalog.json` — Official extension catalog consumed directly by AwA.Code's **Official Extensions** (`官方插件`) section; each entry lists its platform packages under `platforms`
 
 You can also run `Release` manually from GitHub Actions (`workflow_dispatch`) with `dry_run=true` to verify packaging without publishing.
 
@@ -140,20 +143,6 @@ Download the desired `.vsix` from GitHub Releases (or build locally with `npm ru
 code --install-extension artifacts/awacode.go-0.1.0.vsix
 code --install-extension artifacts/awacode.rust-0.1.0.vsix
 ```
-
-### Publishing to Open VSX / 发布到 Open VSX
-Prerequisites: sign in at <https://open-vsx.org> with GitHub, sign the Publisher Agreement and create an access token. To get the `awacode` namespace marked as verified, open a namespace-ownership issue at <https://github.com/EclipseFdn/open-vsx.org/issues>.
-
-```bash
-npm run pack                                   # rebuild archives + artifacts/catalog.json
-npm run publish:ovsx:dry                       # verify SHA-256 against artifacts/catalog.json, show what would be published
-export OVSX_PAT=<token>
-node tools/publish-ovsx.mjs --create-namespace # first release only: creates the `awacode` namespace
-npm run publish:ovsx                           # publish every catalog extension
-node tools/publish-ovsx.mjs --only awacode.go  # or just selected ids
-```
-
-`tools/publish-ovsx.mjs` verifies each archive against `artifacts/catalog.json` before any upload, skips versions that already exist on the registry (safe to re-run), and reads the token only from `OVSX_PAT`.
 
 ---
 
