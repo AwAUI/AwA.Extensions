@@ -1,6 +1,8 @@
 // Port of src/solution/workspaceModel.ts: workspace solution/project discovery, Central Package Management
 // resolution, project dependency graph, owning project resolution, and workspace-state persistence keys.
 
+using System.IO.Enumeration;
+
 namespace AwaCSharp;
 
 /// <summary>Everything discovered by <see cref="CSharpWorkspaceModel.Scan"/>.</summary>
@@ -42,40 +44,141 @@ public sealed class CSharpWorkspaceModel
         "bin", "obj", "node_modules", ".git", ".vs", ".vscode", ".idea", "artifacts", "packages", "dist", "out", "TestResults",
     };
 
-    private WorkspaceModelSnapshot? snapshot;
+    private static readonly EnumerationOptions WalkEnumerationOptions = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+        AttributesToSkip = FileAttributes.None,
+    };
 
-    internal static List<string> WalkFiles(string rootDir, int maxDepth = 6)
+    private readonly Lock scanLock = new();
+    private CancellationTokenSource? activeScanCts;
+    private long scanGeneration;
+    private volatile WorkspaceModelSnapshot? snapshot;
+
+    internal delegate bool FileNamePredicate(ReadOnlySpan<char> fileName);
+
+    private readonly record struct WalkEntry(string Name, string FullPath, bool IsDirectory);
+
+    private static bool IsWorkspaceMetadataFile(ReadOnlySpan<char> fileName)
+    {
+        if (fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return fileName.Equals("Directory.Build.props", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("global.json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsCSharpFile(ReadOnlySpan<char> fileName) =>
+        fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+
+    internal static List<string> WalkFiles(
+        string rootDir,
+        int maxDepth = 6,
+        FileNamePredicate? fileFilter = null,
+        int maxFiles = int.MaxValue,
+        CancellationToken cancellation = default)
     {
         var results = new List<string>();
+        var ignoredLookup = IgnoredDirs.GetAlternateLookup<ReadOnlySpan<char>>();
 
         void Visit(string dir, int depth)
         {
-            if (depth > maxDepth)
+            cancellation.ThrowIfCancellationRequested();
+            if (depth > maxDepth || results.Count >= maxFiles)
                 return;
-            List<string> entries;
+
+            var entries = new List<WalkEntry>();
             try
             {
-                entries = Directory.EnumerateFileSystemEntries(dir).Select(e => Path.GetFileName(e)).ToList();
+                var enumerable = new FileSystemEnumerable<WalkEntry>(
+                    dir,
+                    (ref FileSystemEntry entry) =>
+                    {
+                        var name = entry.FileName;
+                        if (name.IsEmpty || name[0] == '.')
+                            return default;
+
+                        bool isReparse = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+                        bool isDir = entry.IsDirectory;
+
+                        if (isDir)
+                        {
+                            if (depth >= maxDepth || ignoredLookup.Contains(name))
+                                return default;
+                            string full = entry.ToFullPath();
+                            if (isReparse && !Directory.Exists(full))
+                                return default;
+                            return new WalkEntry(name.ToString(), full, true);
+                        }
+
+                        if (isReparse)
+                        {
+                            // Symlink target might be a directory or a broken link.
+                            if (ignoredLookup.Contains(name))
+                                return default;
+                            string full = entry.ToFullPath();
+                            if (Directory.Exists(full))
+                                return depth < maxDepth ? new WalkEntry(name.ToString(), full, true) : default;
+                            if (!File.Exists(full))
+                                return default;
+                            if (fileFilter is not null && !fileFilter(name))
+                                return default;
+                            return new WalkEntry(name.ToString(), full, false);
+                        }
+
+                        if (fileFilter is not null && !fileFilter(name))
+                            return default;
+                        return new WalkEntry(name.ToString(), entry.ToFullPath(), false);
+                    },
+                    WalkEnumerationOptions)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                    {
+                        var name = entry.FileName;
+                        if (name.IsEmpty || name[0] == '.')
+                            return false;
+                        if (entry.IsDirectory)
+                            return depth < maxDepth && !ignoredLookup.Contains(name);
+                        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                            return !ignoredLookup.Contains(name);
+                        return fileFilter is null || fileFilter(name);
+                    },
+                };
+
+                foreach (var item in enumerable)
+                {
+                    if (!string.IsNullOrEmpty(item.FullPath))
+                        entries.Add(item);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 return;
             }
-            entries.Sort(StringComparer.Ordinal);
-            foreach (string name in entries)
+
+            entries.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
+            foreach (var entry in entries)
             {
-                if (IgnoredDirs.Contains(name) || name.StartsWith('.'))
-                    continue;
-                string full = Path.Join(dir, name);
-                // statSync follows symlinks; broken links are skipped.
-                if (Directory.Exists(full))
-                    Visit(full, depth + 1);
-                else if (File.Exists(full))
-                    results.Add(full);
+                cancellation.ThrowIfCancellationRequested();
+                if (results.Count >= maxFiles)
+                    return;
+                if (entry.IsDirectory)
+                    Visit(entry.FullPath, depth + 1);
+                else
+                    results.Add(entry.FullPath);
             }
         }
 
-        if (Path.Exists(rootDir))
+        if (Directory.Exists(rootDir))
             Visit(rootDir, 0);
         return results;
     }
@@ -117,8 +220,79 @@ public sealed class CSharpWorkspaceModel
         }
     }
 
-    public WorkspaceModelSnapshot Scan(IReadOnlyList<string> workspaceRoots, WorkspaceScanOptions? options = null)
+    public WorkspaceModelSnapshot Scan(
+        IReadOnlyList<string> workspaceRoots,
+        WorkspaceScanOptions? options = null,
+        CancellationToken cancellation = default)
     {
+        long gen;
+        lock (scanLock)
+            gen = ++scanGeneration;
+
+        var computed = ScanCore(workspaceRoots, options, cancellation);
+        lock (scanLock)
+        {
+            if (gen >= scanGeneration)
+                snapshot = computed;
+        }
+        return computed;
+    }
+
+    /// <summary>
+    /// Runs a workspace scan on a background thread and cancels any earlier in-flight scan so stale results
+    /// never overwrite newer snapshots or block the extension thread.
+    /// </summary>
+    public async Task<WorkspaceModelSnapshot> ScanAsync(
+        IReadOnlyList<string> workspaceRoots,
+        WorkspaceScanOptions? options = null,
+        CancellationToken cancellation = default)
+    {
+        var rootsCopy = workspaceRoots is string[] arr ? arr : workspaceRoots.ToArray();
+        CancellationTokenSource linkedCts;
+        CancellationTokenSource? previousCts;
+        long gen;
+        lock (scanLock)
+        {
+            previousCts = activeScanCts;
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            activeScanCts = linkedCts;
+            gen = ++scanGeneration;
+        }
+
+        if (previousCts is not null)
+        {
+            try { previousCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        try
+        {
+            var token = linkedCts.Token;
+            var computed = await Task.Run(() => ScanCore(rootsCopy, options, token), token).ConfigureAwait(false);
+            lock (scanLock)
+            {
+                if (gen == scanGeneration)
+                    snapshot = computed;
+            }
+            return computed;
+        }
+        finally
+        {
+            lock (scanLock)
+            {
+                if (ReferenceEquals(activeScanCts, linkedCts))
+                    activeScanCts = null;
+            }
+            linkedCts.Dispose();
+        }
+    }
+
+    private WorkspaceModelSnapshot ScanCore(
+        IReadOnlyList<string> workspaceRoots,
+        WorkspaceScanOptions? options,
+        CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
         var normalizedRoots = workspaceRoots.Select(r => SolutionNodeCompat.Resolve(r)).Where(Path.Exists).ToList();
         var solutionPaths = new List<string>();
         var solutionPathSet = new HashSet<string>(StringComparer.Ordinal);
@@ -130,7 +304,8 @@ public sealed class CSharpWorkspaceModel
 
         foreach (string root in normalizedRoots)
         {
-            foreach (string file in WalkFiles(root, 6))
+            cancellation.ThrowIfCancellationRequested();
+            foreach (string file in WalkFiles(root, 6, IsWorkspaceMetadataFile, cancellation: cancellation))
             {
                 string ext = SolutionNodeCompat.Extname(file).ToLowerInvariant();
                 string lowerBase = Path.GetFileName(file).ToLowerInvariant();
@@ -170,6 +345,7 @@ public sealed class CSharpWorkspaceModel
         var solutions = new List<ParsedSolution>();
         foreach (string slnPath in sortedSolutionPaths)
         {
+            cancellation.ThrowIfCancellationRequested();
             if (TryRead(slnPath) is not { } raw)
                 continue;
             solutions.Add(slnPath.ToLowerInvariant().EndsWith(".slnx", StringComparison.Ordinal)
@@ -207,6 +383,7 @@ public sealed class CSharpWorkspaceModel
         var projects = new List<ParsedProject>();
         foreach (string projPath in allProjectPaths.Order(StringComparer.Ordinal))
         {
+            cancellation.ThrowIfCancellationRequested();
             string? owningRoot = normalizedRoots.FirstOrDefault(r => IsUnderDir(projPath, r));
             string projDir = SolutionNodeCompat.Dirname(projPath);
 
@@ -255,7 +432,7 @@ public sealed class CSharpWorkspaceModel
             ?? options?.DefaultTargetFramework
             ?? "";
 
-        snapshot = new WorkspaceModelSnapshot
+        return new WorkspaceModelSnapshot
         {
             WorkspaceRoots = normalizedRoots,
             Solutions = solutions,
@@ -268,7 +445,6 @@ public sealed class CSharpWorkspaceModel
             SelectedConfiguration = selectedConfiguration,
             SelectedTargetFramework = selectedTargetFramework,
         };
-        return snapshot;
     }
 
     public WorkspaceModelSnapshot? GetSnapshot() => snapshot;
@@ -298,15 +474,12 @@ public sealed class CSharpWorkspaceModel
         var files = new List<string>();
         foreach (string root in workspaceRoots)
         {
-            foreach (string f in WalkFiles(SolutionNodeCompat.Resolve(root), 8))
-            {
-                if (f.ToLowerInvariant().EndsWith(".cs", StringComparison.Ordinal))
-                {
-                    files.Add(f);
-                    if (files.Count >= maxFiles)
-                        return files;
-                }
-            }
+            int remaining = maxFiles - files.Count;
+            if (remaining <= 0)
+                return files;
+            files.AddRange(WalkFiles(SolutionNodeCompat.Resolve(root), 8, IsCSharpFile, remaining));
+            if (files.Count >= maxFiles)
+                return files;
         }
         return files;
     }

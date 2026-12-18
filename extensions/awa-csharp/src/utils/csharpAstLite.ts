@@ -739,7 +739,36 @@ function parseTypeMembers(
 	return members;
 }
 
+export function sliceLineFromStarts(text: string, lineStarts: number[], lineIndex: number): string {
+	if (lineIndex < 0 || lineIndex >= lineStarts.length) return '';
+	const start = lineStarts[lineIndex];
+	let end = lineIndex + 1 < lineStarts.length ? lineStarts[lineIndex + 1] - 1 : text.length;
+	if (end > start && text[end - 1] === '\r') {
+		end--;
+	}
+	return end <= start ? '' : text.slice(start, end);
+}
+
+export function parseCSharpDocumentForDiscovery(source: string): {
+	parsed: ParsedCSharpDocument;
+	masked: string;
+	lineStarts: number[];
+} {
+	return parseCSharpDocumentInternal(source, false);
+}
+
 export function parseCSharpDocument(source: string): ParsedCSharpDocument {
+	return parseCSharpDocumentInternal(source, true).parsed;
+}
+
+function parseCSharpDocumentInternal(
+	source: string,
+	collectCodeIdentifiers: boolean
+): {
+	parsed: ParsedCSharpDocument;
+	masked: string;
+	lineStarts: number[];
+} {
 	const eol = detectEol(source);
 	const lineStarts = buildLineStarts(source);
 	const masked = maskCommentsAndStrings(source);
@@ -880,25 +909,31 @@ export function parseCSharpDocument(source: string): ParsedCSharpDocument {
 
 	// 4. Collect code identifiers outside `using` directives (for unused-using analysis)
 	const codeIdentifiers = new Set<string>();
-	const maskedChars = masked.split('');
-	for (const u of usings) {
-		for (let k = u.offsetStart; k < u.offsetEnd; k++) {
-			if (maskedChars[k] !== '\n') maskedChars[k] = ' ';
+	if (collectCodeIdentifiers) {
+		const maskedChars = masked.split('');
+		for (const u of usings) {
+			for (let k = u.offsetStart; k < u.offsetEnd; k++) {
+				if (maskedChars[k] !== '\n') maskedChars[k] = ' ';
+			}
 		}
-	}
-	const codeOnly = maskedChars.join('');
-	const idRe = /\b[A-Za-z_][A-Za-z0-9_]*\b/g;
-	while ((m = idRe.exec(codeOnly)) !== null) {
-		codeIdentifiers.add(m[0]);
+		const codeOnly = maskedChars.join('');
+		const idRe = /\b[A-Za-z_][A-Za-z0-9_]*\b/g;
+		while ((m = idRe.exec(codeOnly)) !== null) {
+			codeIdentifiers.add(m[0]);
+		}
 	}
 
 	return {
-		source,
-		eol,
-		usings,
-		namespaceDecl,
-		types,
-		codeIdentifiers,
+		parsed: {
+			source,
+			eol,
+			usings,
+			namespaceDecl,
+			types,
+			codeIdentifiers,
+		},
+		masked,
+		lineStarts,
 	};
 }
 

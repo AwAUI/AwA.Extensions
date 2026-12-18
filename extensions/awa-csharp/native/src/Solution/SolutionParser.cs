@@ -498,7 +498,7 @@ public static partial class SolutionParser
 
     private static readonly HashSet<string> TestPackageIds = new(StringComparer.Ordinal)
     {
-        "xunit", "xunit.v3", "xunit.core", "nunit", "mstest.testframework", "microsoft.net.test.sdk",
+        "xunit", "xunit.v3", "xunit.v3.core", "xunit.v3.mtp-v2", "xunit.core", "nunit", "mstest", "mstest.testframework", "microsoft.net.test.sdk",
     };
 
     public static ParsedProject ParseCsproj(

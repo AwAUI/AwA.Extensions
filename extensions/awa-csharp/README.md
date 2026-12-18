@@ -1,4 +1,4 @@
-# AwA C# (.NET & Roslyn — Dev Kit Edition) v0.3.0
+# AwA C# (.NET & Roslyn — Dev Kit Edition) v0.3.1
 
 100% open-source MIT **C# Dev Kit feature-parity** extension for **AwA.Code** and **Visual Studio Code** with zero proprietary restrictions and zero external runtime npm dependencies.
 

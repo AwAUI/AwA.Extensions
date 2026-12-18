@@ -12,18 +12,52 @@ export class CSharpTestCodeLensProvider implements CodeLensProvider {
 	private readonly workspaceModel: CSharpWorkspaceModel;
 	private readonly testManager: CSharpTestManager;
 	private readonly emitter;
+	private readonly refreshDebounceMs: number;
+	private readonly subscription;
+	private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+	private disposed = false;
 	public readonly onDidChangeCodeLenses: Event<void>;
 
-	constructor(runtime: HostRuntime, workspaceModel: CSharpWorkspaceModel, testManager: CSharpTestManager) {
+	constructor(runtime: HostRuntime, workspaceModel: CSharpWorkspaceModel, testManager: CSharpTestManager, refreshDebounceMs = 75) {
 		this.runtime = runtime;
 		this.workspaceModel = workspaceModel;
 		this.testManager = testManager;
+		this.refreshDebounceMs = refreshDebounceMs;
 		this.emitter = runtime.createEventEmitter<void>();
 		this.onDidChangeCodeLenses = this.emitter.event;
 
-		testManager.onDidChangeTests(() => {
-			this.emitter.fire(undefined);
+		this.subscription = testManager.onDidChangeTests(() => {
+			this.scheduleRefresh();
 		});
+	}
+
+	private scheduleRefresh(): void {
+		if (this.disposed) return;
+		if (this.refreshDebounceMs <= 0) {
+			this.emitter.fire(undefined);
+			return;
+		}
+		if (this.refreshTimer) {
+			clearTimeout(this.refreshTimer);
+		}
+		this.refreshTimer = setTimeout(() => {
+			this.refreshTimer = null;
+			if (!this.disposed) {
+				this.emitter.fire(undefined);
+			}
+		}, this.refreshDebounceMs);
+		if (typeof this.refreshTimer === 'object' && 'unref' in this.refreshTimer && typeof this.refreshTimer.unref === 'function') {
+			this.refreshTimer.unref();
+		}
+	}
+
+	public dispose(): void {
+		this.disposed = true;
+		if (this.refreshTimer) {
+			clearTimeout(this.refreshTimer);
+			this.refreshTimer = null;
+		}
+		this.subscription?.dispose();
 	}
 
 	public provideCodeLenses(document: TextDocument): CodeLens[] {
@@ -113,6 +147,7 @@ export function registerTestCodeLens(
 	testManager: CSharpTestManager
 ): { provider: CSharpTestCodeLensProvider; registered: boolean } {
 	const provider = new CSharpTestCodeLensProvider(runtime, workspaceModel, testManager);
+	runtime.context.subscriptions.push({ dispose: () => provider.dispose() });
 	const reg = runtime.safeRegisterCodeLensProvider({ language: 'csharp' }, provider);
 	return { provider, registered: reg.registered };
 }

@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 
 namespace AwaCSharp;
@@ -32,7 +33,21 @@ public sealed record ListTestsReconciliation(int MatchedCount, IReadOnlyList<str
 /// </summary>
 public static partial class TestDiscovery
 {
-    private static readonly HashSet<string> IgnoredDirs = new(StringComparer.Ordinal) { "bin", "obj", ".git", ".vs", "node_modules", "TestResults" };
+    private static readonly HashSet<string> IgnoredDirs = new(StringComparer.Ordinal)
+    {
+        "bin", "obj", ".git", ".vs", ".vscode", ".idea", "node_modules", "artifacts", "packages", "dist", "out", "TestResults",
+    };
+
+    private static readonly EnumerationOptions CsWalkOptions = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+        AttributesToSkip = FileAttributes.None,
+    };
+
+    private readonly record struct CsWalkEntry(string Name, string FullPath, bool IsDirectory);
+    private readonly record struct FileScanJob(string FilePath, string ProjectName, string ProjectPath);
     private static readonly HashSet<string> XunitAttrs = new(StringComparer.Ordinal) { "Fact", "FactAttribute", "Theory", "TheoryAttribute", "StaFact", "WpfFact" };
     private static readonly HashSet<string> XunitDataAttrs = new(StringComparer.Ordinal) { "InlineData", "InlineDataAttribute", "MemberData", "MemberDataAttribute", "ClassData", "ClassDataAttribute" };
     private static readonly HashSet<string> NunitAttrs = new(StringComparer.Ordinal) { "Test", "TestAttribute", "TestCase", "TestCaseAttribute", "TestCaseSource", "TestCaseSourceAttribute", "Theory" };
@@ -43,8 +58,11 @@ public static partial class TestDiscovery
     [GeneratedRegex(@"(?:\[|,)[\t\n\v\f\r    -     　﻿]*(?:[a-z]+[\t\n\v\f\r    -     　﻿]*:[\t\n\v\f\r    -     　﻿]*)?([A-Za-z_][A-Za-z0-9_.]*)", RegexOptions.CultureInvariant)]
     private static partial Regex AttributeTokenRegex();
 
-    [GeneratedRegex(@"\[(Fact|Theory|Test|TestCase|TestMethod|DataTestMethod|Xunit\.|NUnit\.|Microsoft\.VisualStudio\.TestTools)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\[[\t\n\v\f\r ]*(?:[a-z]+[\t\n\v\f\r ]*:[\t\n\v\f\r ]*)?(?:Fact|Theory|StaFact|WpfFact|Test|TestCase|TestMethod|DataTestMethod|Xunit\.|NUnit\.|Microsoft\.VisualStudio\.TestTools)", RegexOptions.CultureInvariant)]
     private static partial Regex TestAttributePrecheckRegex();
+
+    internal static bool HasPotentialTestAttribute(string source) =>
+        source.IndexOf('[') >= 0 && TestAttributePrecheckRegex().IsMatch(source);
 
     [GeneratedRegex("The following Tests are available:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ListTestsHeaderRegex();
@@ -55,7 +73,7 @@ public static partial class TestDiscovery
     [GeneratedRegex(@"\(.*\)\z", RegexOptions.CultureInvariant)]
     private static partial Regex TrailingArgsRegex();
 
-    private static List<string> ExtractAttributeNamesFromBlock(string[] lines, int methodLineZero)
+    private static List<string> ExtractAttributeNamesFromBlock(string masked, IReadOnlyList<int> lineStarts, int methodLineZero)
     {
         var attrs = new List<string>();
         int lineIdx = methodLineZero - 1;
@@ -63,7 +81,7 @@ public static partial class TestDiscovery
 
         while (lineIdx >= 0)
         {
-            string trimmed = CSharpAstLite.JsTrim(lines[lineIdx]);
+            string trimmed = CSharpAstLite.JsTrim(CSharpAstLite.SliceLine(masked, lineStarts, lineIdx));
             if (trimmed.Length == 0 || trimmed.StartsWith("///", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
             {
                 if (attrs.Count > 0 && bracketBalance == 0 && trimmed.Length == 0)
@@ -159,11 +177,14 @@ public static partial class TestDiscovery
 
     public static IReadOnlyList<DiscoveredTestCase> DiscoverTestsInSource(string source, string filePath, string projectName = "Workspace", string projectPath = "")
     {
-        var parsed = CSharpAstLite.ParseCSharpDocument(source);
-        string masked = CSharpAstLite.MaskCommentsAndStrings(source);
-        string[] maskedLines = CSharpAstLite.SplitLines(masked);
+        if (string.IsNullOrEmpty(source) || !HasPotentialTestAttribute(source))
+            return [];
+
+        var parsed = CSharpAstLite.ParseCSharpDocumentForDiscovery(source, out string masked, out var lineStarts);
         var usingTargets = parsed.Usings.Select(static u => u.Target).ToHashSet(StringComparer.Ordinal);
         string ns = parsed.NamespaceDecl?.Name ?? "";
+        string fullFilePath = Path.GetFullPath(filePath);
+        string idPrefix = projectPath.Length > 0 ? projectPath : projectName;
         var results = new List<DiscoveredTestCase>();
 
         foreach (var typeDecl in parsed.Types)
@@ -172,17 +193,17 @@ public static partial class TestDiscovery
             foreach (var member in typeDecl.Members)
             {
                 if (member.Kind != "method") continue;
-                var rawAttrs = ExtractAttributeNamesFromBlock(maskedLines, member.LineStart);
+                var rawAttrs = ExtractAttributeNamesFromBlock(masked, lineStarts, member.LineStart);
                 if (ClassifyTestAttributes(rawAttrs, usingTargets) is not { } classified) continue;
 
                 string fqn = ns.Length > 0 ? $"{ns}.{typeDecl.Name}.{member.Name}" : $"{typeDecl.Name}.{member.Name}";
                 results.Add(new DiscoveredTestCase
                 {
-                    Id = $"{(projectPath.Length > 0 ? projectPath : projectName)}::{fqn}",
+                    Id = $"{idPrefix}::{fqn}",
                     Fqn = fqn,
                     ProjectName = projectName,
                     ProjectPath = projectPath,
-                    FilePath = Path.GetFullPath(filePath),
+                    FilePath = fullFilePath,
                     Line = member.LineStart + 1,
                     ClassLine = typeDecl.LineStart + 1,
                     Namespace = ns.Length > 0 ? ns : "(global)",
@@ -198,66 +219,182 @@ public static partial class TestDiscovery
         return results;
     }
 
-    private static List<string> CollectCsFilesInDir(string dir, int maxDepth = 7)
+    private static List<string> CollectCsFilesInDir(string dir, int maxDepth = 7, CancellationToken cancellation = default)
     {
         var output = new List<string>();
+        var ignoredLookup = IgnoredDirs.GetAlternateLookup<ReadOnlySpan<char>>();
+
         void Walk(string current, int depth)
         {
-            if (depth > maxDepth || !Directory.Exists(current)) return;
-            string[] entries;
+            cancellation.ThrowIfCancellationRequested();
+            if (depth > maxDepth) return;
+            var entries = new List<CsWalkEntry>();
             try
             {
-                entries = Directory.GetFileSystemEntries(current).Select(Path.GetFileName).OfType<string>().ToArray();
-                Array.Sort(entries, StringComparer.Ordinal);
+                var enumerable = new FileSystemEnumerable<CsWalkEntry>(
+                    current,
+                    (ref FileSystemEntry entry) =>
+                    {
+                        var name = entry.FileName;
+                        if (name.IsEmpty || name[0] == '.')
+                            return default;
+
+                        bool isReparse = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+                        if (entry.IsDirectory)
+                        {
+                            if (depth >= maxDepth || ignoredLookup.Contains(name))
+                                return default;
+                            string full = entry.ToFullPath();
+                            if (isReparse && !Directory.Exists(full))
+                                return default;
+                            return new CsWalkEntry(name.ToString(), full, true);
+                        }
+
+                        if (isReparse)
+                        {
+                            if (ignoredLookup.Contains(name))
+                                return default;
+                            string full = entry.ToFullPath();
+                            if (Directory.Exists(full))
+                                return depth < maxDepth ? new CsWalkEntry(name.ToString(), full, true) : default;
+                            if (!File.Exists(full) || !name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                                return default;
+                            return new CsWalkEntry(name.ToString(), full, false);
+                        }
+
+                        if (!name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                            return default;
+                        return new CsWalkEntry(name.ToString(), entry.ToFullPath(), false);
+                    },
+                    CsWalkOptions)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                    {
+                        var name = entry.FileName;
+                        if (name.IsEmpty || name[0] == '.')
+                            return false;
+                        if (entry.IsDirectory)
+                            return depth < maxDepth && !ignoredLookup.Contains(name);
+                        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                            return !ignoredLookup.Contains(name);
+                        return name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+                    },
+                };
+
+                foreach (var item in enumerable)
+                {
+                    if (!string.IsNullOrEmpty(item.FullPath))
+                        entries.Add(item);
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 return;
             }
-            foreach (var name in entries)
+
+            entries.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
+            foreach (var entry in entries)
             {
-                if (IgnoredDirs.Contains(name) || name.StartsWith('.')) continue;
-                string full = Path.Combine(current, name);
-                if (Directory.Exists(full))
-                    Walk(full, depth + 1);
-                else if (File.Exists(full) && name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-                    output.Add(full);
+                cancellation.ThrowIfCancellationRequested();
+                if (entry.IsDirectory)
+                    Walk(entry.FullPath, depth + 1);
+                else
+                    output.Add(entry.FullPath);
             }
         }
-        Walk(dir, 0);
+
+        if (Directory.Exists(dir))
+            Walk(dir, 0);
         return output;
     }
 
-    public static IReadOnlyList<DiscoveredTestCase> DiscoverTestsInWorkspace(CSharpWorkspaceModel? workspaceModel, WorkspaceModelSnapshot snapshot)
+    public static IReadOnlyList<DiscoveredTestCase> DiscoverTestsInWorkspace(
+        CSharpWorkspaceModel? workspaceModel,
+        WorkspaceModelSnapshot snapshot,
+        CancellationToken cancellation = default)
     {
         _ = workspaceModel;
-        var allTests = new List<DiscoveredTestCase>();
-        var testProjects = snapshot.Projects.Where(static p => p.IsTestProject).ToList();
-        var projectsToScan = testProjects.Count > 0 ? testProjects : snapshot.Projects;
+        cancellation.ThrowIfCancellationRequested();
 
-        foreach (var proj in projectsToScan)
+        var jobs = new List<FileScanJob>();
+        if (snapshot.Projects.Count > 0)
         {
-            string projDir = Path.GetDirectoryName(proj.FilePath) ?? ".";
-            foreach (var csFile in CollectCsFilesInDir(projDir))
+            // Only scan projects identified as test projects (IsTestProject=true, test framework package refs, or *Test(s) name).
+            // Never fall back to scanning non-test production projects on huge multi-project solutions.
+            foreach (var proj in snapshot.Projects)
             {
-                try
-                {
-                    string content = File.ReadAllText(csFile);
-                    if (!TestAttributePrecheckRegex().IsMatch(content))
-                        continue;
-                    allTests.AddRange(DiscoverTestsInSource(content, csFile, proj.Name, proj.FilePath));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Ignore unreadable files.
-                }
+                cancellation.ThrowIfCancellationRequested();
+                if (!proj.IsTestProject)
+                    continue;
+                string projDir = Path.GetDirectoryName(proj.FilePath) ?? ".";
+                foreach (var csFile in CollectCsFilesInDir(projDir, cancellation: cancellation))
+                    jobs.Add(new FileScanJob(csFile, proj.Name, proj.FilePath));
+            }
+        }
+        else
+        {
+            // Safe fallback when a workspace has loose .cs test files without any .csproj.
+            foreach (var root in snapshot.WorkspaceRoots)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                foreach (var csFile in CollectCsFilesInDir(root, cancellation: cancellation))
+                    jobs.Add(new FileScanJob(csFile, "Workspace", ""));
             }
         }
 
-        return allTests
-            .OrderBy(static t => t.ProjectName, SolutionNodeCompat.LocaleComparer)
-            .ThenBy(static t => t.Fqn, SolutionNodeCompat.LocaleComparer)
-            .ToList();
+        if (jobs.Count == 0)
+            return [];
+
+        var allTests = new List<DiscoveredTestCase>();
+        if (jobs.Count < 16)
+        {
+            foreach (var job in jobs)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if (ScanSingleFile(job) is { Count: > 0 } found)
+                    allTests.AddRange(found);
+            }
+        }
+        else
+        {
+            var perJob = new IReadOnlyList<DiscoveredTestCase>?[jobs.Count];
+            var parallelOptions = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4),
+                CancellationToken = cancellation,
+            };
+            Parallel.For(0, jobs.Count, parallelOptions, i =>
+            {
+                perJob[i] = ScanSingleFile(jobs[i]);
+            });
+            for (int i = 0; i < perJob.Length; i++)
+            {
+                if (perJob[i] is { Count: > 0 } found)
+                    allTests.AddRange(found);
+            }
+        }
+
+        allTests.Sort(static (a, b) =>
+        {
+            int cmp = SolutionNodeCompat.LocaleCompare(a.ProjectName, b.ProjectName);
+            return cmp != 0 ? cmp : SolutionNodeCompat.LocaleCompare(a.Fqn, b.Fqn);
+        });
+        return allTests;
+    }
+
+    private static IReadOnlyList<DiscoveredTestCase>? ScanSingleFile(FileScanJob job)
+    {
+        try
+        {
+            string content = File.ReadAllText(job.FilePath);
+            if (!HasPotentialTestAttribute(content))
+                return null;
+            return DiscoverTestsInSource(content, job.FilePath, job.ProjectName, job.ProjectPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public static IReadOnlyList<string> ParseDotnetListTestsOutput(string output)

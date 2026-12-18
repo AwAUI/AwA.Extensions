@@ -493,8 +493,11 @@ export function parseCsproj(
 		const lower = p.id.toLowerCase();
 		return lower === 'xunit'
 			|| lower === 'xunit.v3'
+			|| lower === 'xunit.v3.core'
+			|| lower === 'xunit.v3.mtp-v2'
 			|| lower === 'xunit.core'
 			|| lower === 'nunit'
+			|| lower === 'mstest'
 			|| lower === 'mstest.testframework'
 			|| lower === 'microsoft.net.test.sdk';
 	});

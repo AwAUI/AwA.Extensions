@@ -1,4 +1,4 @@
-// Flagship AwA C# (.NET & Roslyn — Dev Kit Edition) v0.3.0 entry point (`awacode.csharp`).
+// Flagship AwA C# (.NET & Roslyn — Dev Kit Edition) v0.3.1 entry point (`awacode.csharp`).
 // 100% open-source MIT, zero external runtime dependencies.
 // Compatible with both AwA.Code (MIT Code OSS 1.150.0 Host) and Visual Studio Code.
 
@@ -79,6 +79,21 @@ import { CSharpStatusBarManager } from './views/statusBarManager.ts';
 import { registerTestExplorerView } from './views/testExplorerProvider.ts';
 
 let activeRuntime: HostRuntime | null = null;
+let activeCleanup: (() => void) | null = null;
+
+function isWorkspaceStructureFilePath(filePath: string): boolean {
+	if (!filePath) return false;
+	const slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+	const lower = (slash >= 0 ? filePath.slice(slash + 1) : filePath).toLowerCase();
+	return lower.endsWith('.slnx')
+		|| lower.endsWith('.sln')
+		|| lower.endsWith('.csproj')
+		|| lower.endsWith('.fsproj')
+		|| lower.endsWith('.vbproj')
+		|| lower === 'directory.build.props'
+		|| lower === 'directory.packages.props'
+		|| lower === 'global.json';
+}
 
 export const REGISTERED_COMMANDS = [
 	'awacode.csharp.organizeUsings',
@@ -145,6 +160,86 @@ export function activate(context: ExtensionContext) {
 	// Register Solution Explorer TreeView ("C# 项目详细信息")
 	const solutionExplorer = registerSolutionExplorerView(runtime, workspaceModel);
 
+	// Register Test Explorer TreeView, TRX runner & Test CodeLens
+	const testManager = new CSharpTestManager(runtime, workspaceModel);
+	const testExplorer = registerTestExplorerView(runtime, testManager);
+	const testCodeLens = registerTestCodeLens(runtime, workspaceModel, testManager);
+
+	let disposed = false;
+	let activeRefreshController: AbortController | null = null;
+	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+	let pendingWorkspaceScan = false;
+	let pendingTestDiscovery = false;
+
+	const runCoalescedRefreshAsync = async (scanWorkspace: boolean, discoverTests: boolean): Promise<void> => {
+		if (disposed) return;
+		activeRefreshController?.abort();
+		const controller = new AbortController();
+		activeRefreshController = controller;
+		const signal = controller.signal;
+
+		try {
+			let snap = workspaceModel.getSnapshot();
+			if (scanWorkspace || !snap) {
+				snap = await solutionExplorer.provider.refreshAsync(undefined, signal);
+				if (signal.aborted || disposed) return;
+				if (snap) {
+					statusBar.updateFromWorkspace(snap);
+				}
+			}
+
+			if (discoverTests && snap && !signal.aborted && !disposed) {
+				await testManager.discoverWorkspaceTestsAsync(undefined, snap, signal);
+			}
+		} catch (err) {
+			if (!signal.aborted && !disposed) {
+				runtime.log(`Background workspace refresh failed: ${err instanceof Error ? err.message : String(err)}`);
+			}
+		} finally {
+			if (activeRefreshController === controller) {
+				activeRefreshController = null;
+			}
+		}
+	};
+
+	const scheduleBackgroundRefresh = (scanWorkspace: boolean, discoverTests: boolean, debounceMs: number): void => {
+		if (disposed) return;
+		pendingWorkspaceScan = pendingWorkspaceScan || scanWorkspace;
+		pendingTestDiscovery = pendingTestDiscovery || discoverTests;
+
+		if (debounceTimer) {
+			clearTimeout(debounceTimer);
+		}
+		debounceTimer = setTimeout(() => {
+			debounceTimer = null;
+			if (disposed) return;
+			const doScan = pendingWorkspaceScan;
+			const doDiscover = pendingTestDiscovery;
+			pendingWorkspaceScan = false;
+			pendingTestDiscovery = false;
+			void runCoalescedRefreshAsync(doScan, doDiscover);
+		}, debounceMs);
+		if (typeof debounceTimer === 'object' && 'unref' in debounceTimer && typeof debounceTimer.unref === 'function') {
+			debounceTimer.unref();
+		}
+	};
+
+	const cleanup = () => {
+		if (disposed) return;
+		disposed = true;
+		if (debounceTimer) {
+			clearTimeout(debounceTimer);
+			debounceTimer = null;
+		}
+		activeRefreshController?.abort();
+		activeRefreshController = null;
+		testExplorer.provider.dispose();
+		testCodeLens.provider.dispose();
+		testManager.dispose();
+	};
+	activeCleanup = cleanup;
+	context.subscriptions.push({ dispose: cleanup });
+
 	const refreshWorkspaceViews = () => {
 		const snap = solutionExplorer.provider.refresh();
 		statusBar.updateFromWorkspace(snap);
@@ -153,10 +248,6 @@ export function activate(context: ExtensionContext) {
 	// Register Zero-Config Debug Provider (awa-coreclr / netcoredbg), Hot Reload & Tooling Manager
 	const debugSetup = registerDebugAndToolingCommands(runtime, workspaceModel, refreshWorkspaceViews);
 
-	// Register Test Explorer TreeView, TRX Runner & Test CodeLens
-	const testManager = new CSharpTestManager(runtime, workspaceModel);
-	const testExplorer = registerTestExplorerView(runtime, testManager);
-	const testCodeLens = registerTestCodeLens(runtime, workspaceModel, testManager);
 	registerTestCommands(runtime, workspaceModel, testManager, (proj, fqn) =>
 		debugSetup.manager.buildTestDebugConfiguration(proj, fqn)
 	);
@@ -172,7 +263,7 @@ export function activate(context: ExtensionContext) {
 	registerProjectCommands(runtime, workspaceModel);
 	registerSolutionCommands(runtime, workspaceModel, snap => {
 		statusBar.updateFromWorkspace(snap);
-		solutionExplorer.provider.refresh();
+		solutionExplorer.provider.applySnapshot(snap);
 	});
 	registerDotnetCliCommands(runtime, workspaceModel, (errors, warnings) => {
 		statusBar.updateDiagnostics(errors, warnings);
@@ -181,7 +272,7 @@ export function activate(context: ExtensionContext) {
 		statusBar.updateFromDoctor(report);
 	});
 
-	// React cleanly to configuration changes
+	// React cleanly to configuration changes (debounced background refresh)
 	try {
 		if (typeof vscode.workspace?.onDidChangeConfiguration === 'function') {
 			context.subscriptions.push(
@@ -189,7 +280,7 @@ export function activate(context: ExtensionContext) {
 					if (evt.affectsConfiguration(CONFIG_SECTION)) {
 						const settings = runtime.getSettings();
 						runtime.log(`Configuration updated: backend=${settings.serverBackend}, config=${settings.buildConfiguration}`);
-						refreshWorkspaceViews();
+						scheduleBackgroundRefresh(true, false, 200);
 					}
 				})
 			);
@@ -198,15 +289,39 @@ export function activate(context: ExtensionContext) {
 		// Guard optional config listener transport differences.
 	}
 
-	// Initial non-blocking workspace scan + status bar hydration + fast test discovery
-	const initialSnap = solutionExplorer.provider.refresh();
-	statusBar.updateFromWorkspace(initialSnap);
-	if (initialSnap.projects.length > 0) {
-		testManager.discoverWorkspaceTests();
+	// Debounced file-save watcher for project/solution/test edits
+	try {
+		const wsAny = vscode.workspace as unknown as {
+			onDidSaveTextDocument?: (listener: (doc: { fileName: string }) => void) => { dispose(): void };
+		};
+		if (typeof wsAny?.onDidSaveTextDocument === 'function') {
+			context.subscriptions.push(
+				wsAny.onDidSaveTextDocument(doc => {
+					const filePath = doc?.fileName ?? '';
+					if (isWorkspaceStructureFilePath(filePath)) {
+						scheduleBackgroundRefresh(true, true, 300);
+						return;
+					}
+					if (filePath.toLowerCase().endsWith('.cs')) {
+						const snap = workspaceModel.getSnapshot();
+						if (!snap || snap.projects.length === 0) {
+							scheduleBackgroundRefresh(false, true, 300);
+						} else if (workspaceModel.findOwningProject(filePath, snap)?.isTestProject) {
+							scheduleBackgroundRefresh(false, true, 300);
+						}
+					}
+				})
+			);
+		}
+	} catch {
+		// Guard optional save listener transport differences.
 	}
 
+	// Non-blocking initial workspace scan + status bar hydration + background test discovery
+	const ready = runCoalescedRefreshAsync(true, true);
+
 	runtime.log(
-		`Activated awacode.csharp v0.3.0 (${REGISTERED_COMMANDS.length} commands, ${initialSnap.projects.length} projects, capabilities=${JSON.stringify(runtime.capabilities)}).`
+		`Activated awacode.csharp v0.3.1 (${REGISTERED_COMMANDS.length} commands, background scan started, capabilities=${JSON.stringify(runtime.capabilities)}).`
 	);
 
 	context.subscriptions.push({
@@ -216,7 +331,8 @@ export function activate(context: ExtensionContext) {
 	// Rich public API exported to peer extensions and integration tests
 	return {
 		id: 'awacode.csharp',
-		version: '0.3.0',
+		version: '0.3.1',
+		ready,
 		commands: [...REGISTERED_COMMANDS],
 		capabilities: { ...runtime.capabilities },
 		workspaceModel,
@@ -320,6 +436,10 @@ export function activate(context: ExtensionContext) {
 }
 
 export function deactivate(): void {
+	if (activeCleanup) {
+		activeCleanup();
+		activeCleanup = null;
+	}
 	if (activeRuntime) {
 		activeRuntime.dispose();
 		activeRuntime = null;

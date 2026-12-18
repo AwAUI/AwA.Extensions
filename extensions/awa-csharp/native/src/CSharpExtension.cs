@@ -2,10 +2,10 @@ using AwA.Code.Extensibility;
 
 namespace AwaCSharp;
 
-/// <summary>Native entry point of awacode.csharp v0.3.0 (port of src/extension.ts).</summary>
+/// <summary>Native entry point of awacode.csharp v0.3.1 (port of src/extension.ts).</summary>
 public sealed class CSharpExtension : IAwaExtension
 {
-    public const string Version = "0.3.0";
+    public const string Version = "0.3.1";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -69,6 +69,21 @@ public sealed class CSharpExtension : IAwaExtension
     public CSharpTestManager? TestManager { get; private set; }
     public CSharpTestCodeLensProvider? TestCodeLens { get; private set; }
     public DotnetDebugManager? DebugManager { get; private set; }
+    public Task InitialScanTask { get; private set; } = Task.CompletedTask;
+
+    private static bool IsWorkspaceStructureFile(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return false;
+        ReadOnlySpan<char> fileName = Path.GetFileName(filePath.AsSpan());
+        return fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("Directory.Build.props", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("global.json", StringComparison.OrdinalIgnoreCase);
+    }
 
     public Task ActivateAsync(ExtensionContext context, CancellationToken cancellation)
     {
@@ -79,24 +94,151 @@ public sealed class CSharpExtension : IAwaExtension
         var statusBar = StatusBar = new CSharpStatusBarManager(host);
         context.Subscriptions.Add(statusBar);
 
+        var shutdownCts = new CancellationTokenSource();
+        var schedulerLock = new Lock();
+        CancellationTokenSource? activeRefreshCts = null;
+        Timer? debounceTimer = null;
+        bool pendingWorkspaceScan = false;
+        bool pendingTestDiscovery = false;
+        bool disposed = false;
+
         // Solution Explorer TreeView ("C# 项目详细信息")
         var solutionExplorer = SolutionExplorerProvider.RegisterSolutionExplorerView(host, workspaceModel);
         SolutionExplorer = solutionExplorer.Provider;
 
+        // Test Explorer TreeView, TRX runner and test CodeLens
+        var testManager = TestManager = new CSharpTestManager(host, workspaceModel);
+        context.Subscriptions.Add(testManager);
+        TestExplorer = TestExplorerProvider.RegisterTestExplorerView(host, testManager).Provider;
+        TestCodeLens = CSharpTestCodeLensProvider.RegisterTestCodeLens(host, workspaceModel, testManager).Provider;
+
+        var extSyncContext = SynchronizationContext.Current;
+
+        Task RunCoalescedRefreshAsync(bool scanWorkspace, bool discoverTests)
+        {
+            CancellationTokenSource linkedCts;
+            CancellationTokenSource? previousCts;
+            lock (schedulerLock)
+            {
+                if (disposed) return Task.CompletedTask;
+                previousCts = activeRefreshCts;
+                linkedCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token);
+                activeRefreshCts = linkedCts;
+            }
+
+            if (previousCts is not null)
+            {
+                try { previousCts.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+
+            return ExecuteAsync(linkedCts, scanWorkspace, discoverTests);
+
+            async Task ExecuteAsync(CancellationTokenSource cts, bool doScan, bool doDiscover)
+            {
+                try
+                {
+                    var token = cts.Token;
+                    WorkspaceModelSnapshot? snap = workspaceModel.GetSnapshot();
+                    if (doScan || snap is null)
+                    {
+                        snap = await solutionExplorer.Provider.RefreshAsync(cancellation: token).ConfigureAwait(true);
+                        statusBar.UpdateFromWorkspace(snap);
+                    }
+
+                    if (doDiscover && snap is not null)
+                    {
+                        await testManager.DiscoverWorkspaceTestsAsync(existingSnapshot: snap, cancellation: token).ConfigureAwait(true);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // Superseded by a newer refresh or extension shutdown.
+                }
+                catch (Exception ex)
+                {
+                    host.Log($"Background workspace refresh failed: {ex.Message}");
+                }
+                finally
+                {
+                    lock (schedulerLock)
+                    {
+                        if (ReferenceEquals(activeRefreshCts, cts))
+                            activeRefreshCts = null;
+                    }
+                    cts.Dispose();
+                }
+            }
+        }
+
+        void ScheduleBackgroundRefresh(bool scanWorkspace, bool discoverTests, TimeSpan debounce)
+        {
+            lock (schedulerLock)
+            {
+                if (disposed) return;
+                pendingWorkspaceScan |= scanWorkspace;
+                pendingTestDiscovery |= discoverTests;
+
+                if (debounceTimer is null)
+                {
+                    debounceTimer = new Timer(_ =>
+                    {
+                        bool runScan;
+                        bool runDiscover;
+                        lock (schedulerLock)
+                        {
+                            if (disposed) return;
+                            runScan = pendingWorkspaceScan;
+                            runDiscover = pendingTestDiscovery;
+                            pendingWorkspaceScan = false;
+                            pendingTestDiscovery = false;
+                            debounceTimer?.Dispose();
+                            debounceTimer = null;
+                        }
+
+                        if (extSyncContext is not null)
+                            extSyncContext.Post(_ => _ = RunCoalescedRefreshAsync(runScan, runDiscover), null);
+                        else
+                            _ = RunCoalescedRefreshAsync(runScan, runDiscover);
+                    }, null, debounce, Timeout.InfiniteTimeSpan);
+                }
+                else
+                {
+                    debounceTimer.Change(debounce, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+
+        context.Subscriptions.Add(new Disposable(() =>
+        {
+            CancellationTokenSource? active;
+            lock (schedulerLock)
+            {
+                disposed = true;
+                debounceTimer?.Dispose();
+                debounceTimer = null;
+                active = activeRefreshCts;
+                activeRefreshCts = null;
+            }
+            try { shutdownCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            if (active is not null)
+            {
+                try { active.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+            shutdownCts.Dispose();
+        }));
+
         void RefreshWorkspaceViews()
         {
-            var snap = solutionExplorer.Provider.Refresh();
-            statusBar.UpdateFromWorkspace(snap);
+            ScheduleBackgroundRefresh(scanWorkspace: true, discoverTests: false, debounce: TimeSpan.FromMilliseconds(150));
         }
 
         // Zero-config debug provider (awa-coreclr / netcoredbg), Hot Reload and tooling manager
         var debugSetup = DotnetDebugManager.RegisterDebugAndToolingCommands(host, workspaceModel, RefreshWorkspaceViews);
         DebugManager = debugSetup.Manager;
 
-        // Test Explorer TreeView, TRX runner and test CodeLens
-        var testManager = TestManager = new CSharpTestManager(host, workspaceModel);
-        TestExplorer = TestExplorerProvider.RegisterTestExplorerView(host, testManager).Provider;
-        TestCodeLens = CSharpTestCodeLensProvider.RegisterTestCodeLens(host, workspaceModel, testManager).Provider;
         TestRunner.RegisterTestCommands(host, workspaceModel, testManager, debugSetup.Manager.BuildTestDebugConfiguration);
 
         // NuGet v3 search / outdated / CPM-aware package manager
@@ -111,7 +253,7 @@ public sealed class CSharpExtension : IAwaExtension
         SolutionCommands.Register(host, workspaceModel, snap =>
         {
             statusBar.UpdateFromWorkspace(snap);
-            solutionExplorer.Provider.Refresh();
+            solutionExplorer.Provider.ApplySnapshot(snap);
         });
         DotnetCliCommands.Register(host, workspaceModel, (errors, warnings) =>
             statusBar.UpdateDiagnostics((int)Math.Min(errors, int.MaxValue), (int)Math.Min(warnings, int.MaxValue)));
@@ -122,20 +264,43 @@ public sealed class CSharpExtension : IAwaExtension
         {
             var settings = host.GetSettings();
             host.Log($"Configuration updated: backend={settings.ServerBackend}, config={settings.BuildConfiguration}");
-            RefreshWorkspaceViews();
+            ScheduleBackgroundRefresh(scanWorkspace: true, discoverTests: false, debounce: TimeSpan.FromMilliseconds(200));
         }
         host.Workspace.ConfigurationChanged += OnConfigurationChanged;
         context.Subscriptions.Add(new Disposable(() => host.Workspace.ConfigurationChanged -= OnConfigurationChanged));
 
-        // Initial workspace scan, status bar hydration and fast test discovery
-        var initialSnap = solutionExplorer.Provider.Refresh();
-        statusBar.UpdateFromWorkspace(initialSnap);
-        if (initialSnap.Projects.Count > 0)
-            testManager.DiscoverWorkspaceTests();
+        // Debounced file-save watcher: re-scan workspace on project/solution changes, or refresh tests on test .cs saves.
+        void OnDocumentSaved(TextDocument doc)
+        {
+            string filePath = doc.FileName;
+            if (IsWorkspaceStructureFile(filePath))
+            {
+                ScheduleBackgroundRefresh(scanWorkspace: true, discoverTests: true, debounce: TimeSpan.FromMilliseconds(300));
+                return;
+            }
+
+            if (filePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                var snap = workspaceModel.GetSnapshot();
+                if (snap is null || snap.Projects.Count == 0)
+                {
+                    ScheduleBackgroundRefresh(scanWorkspace: false, discoverTests: true, debounce: TimeSpan.FromMilliseconds(300));
+                }
+                else if (workspaceModel.FindOwningProject(filePath, snap) is { IsTestProject: true })
+                {
+                    ScheduleBackgroundRefresh(scanWorkspace: false, discoverTests: true, debounce: TimeSpan.FromMilliseconds(300));
+                }
+            }
+        }
+        host.Workspace.DidSaveTextDocument += OnDocumentSaved;
+        context.Subscriptions.Add(new Disposable(() => host.Workspace.DidSaveTextDocument -= OnDocumentSaved));
+
+        // Non-blocking initial workspace scan, status bar hydration and background test discovery
+        InitialScanTask = RunCoalescedRefreshAsync(scanWorkspace: true, discoverTests: true);
 
         var caps = host.Capabilities;
         host.Log(
-            $"Activated awacode.csharp v{Version} ({RegisteredCommands.Count} commands, {initialSnap.Projects.Count} projects, " +
+            $"Activated awacode.csharp v{Version} ({RegisteredCommands.Count} commands, background scan started, " +
             $"capabilities={{\"outputChannel\":{Js(caps.OutputChannel)},\"statusBar\":{Js(caps.StatusBar)},\"treeViews\":{Js(caps.TreeViews)}," +
             $"\"codeLens\":{Js(caps.CodeLens)},\"debugProvider\":{Js(caps.DebugProvider)}}}) [native host].");
         return Task.CompletedTask;

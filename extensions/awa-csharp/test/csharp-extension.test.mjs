@@ -13,7 +13,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
 const distEntryPath = join(extDir, 'dist', 'extension.js');
-const vsixPath = join(repoRoot, 'artifacts', 'awacode.csharp-0.3.0.vsix');
+const vsixPath = join(repoRoot, 'artifacts', 'awacode.csharp-0.3.1.vsix');
 const shaPath = `${vsixPath}.sha256`;
 const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
 const sha256SumsPath = join(repoRoot, 'artifacts', 'SHA256SUMS.txt');
@@ -454,12 +454,12 @@ function loadBuiltExtensionWithMockVsCode(mockVscode) {
 	}
 }
 
-test('1. v0.3.0 Declarative manifest, 5 grammars, Roslyn inlayHints, views, snippets, and VSIX archive integrity', () => {
+test('1. v0.3.1 Declarative manifest, 5 grammars, Roslyn inlayHints, views, snippets, and VSIX archive integrity', () => {
 	const pkg = JSON.parse(readFileSync(join(extDir, 'package.json'), 'utf8'));
 	const zhNls = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'csharp');
-	assert.equal(pkg.version, '0.3.0');
+	assert.equal(pkg.version, '0.3.1');
 	assert.equal(pkg.main, './dist/extension.js');
 	assert.equal(pkg.contributes.commands.length, 50);
 	const configProps = pkg.contributes.configuration.properties;
@@ -583,15 +583,15 @@ test('1. v0.3.0 Declarative manifest, 5 grammars, Roslyn inlayHints, views, snip
 	}
 
 	const vsixManifestXml = execFileSync('unzip', ['-p', vsixPath, 'extension.vsixmanifest'], { encoding: 'utf8' });
-	assert.match(vsixManifestXml, /<Identity[^>]*Id="csharp"[^>]*Version="0\.3\.0"[^>]*Publisher="awacode"/);
+	assert.match(vsixManifestXml, /<Identity[^>]*Id="csharp"[^>]*Version="0\.3\.1"[^>]*Publisher="awacode"/);
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	assert.equal(catalog.schemaVersion, 2);
 	assert.equal(catalog.repository, 'AwAUI/AwA.Extensions');
-	assert.equal(catalog.extensions[0].version, '0.3.0');
-	assert.equal(catalog.extensions[0].assetName, 'awacode.csharp-0.3.0.vsix');
-	assert.equal(catalog.extensions[0].vsixRelativePath, 'artifacts/awacode.csharp-0.3.0.vsix');
-	assert.match(catalog.extensions[0].downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.csharp-0\.3\.0\.vsix$/);
+	assert.equal(catalog.extensions[0].version, '0.3.1');
+	assert.equal(catalog.extensions[0].assetName, 'awacode.csharp-0.3.1.vsix');
+	assert.equal(catalog.extensions[0].vsixRelativePath, 'artifacts/awacode.csharp-0.3.1.vsix');
+	assert.match(catalog.extensions[0].downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.csharp-0\.3\.1\.vsix$/);
 	assert.match(catalog.extensions[0].iconUrl, /^https:\/\/raw\.githubusercontent\.com\/AwAUI\/AwA\.Extensions\/.*\/extensions\/awa-csharp\/icon\.svg$/);
 	assert.equal(catalog.extensions[0].commandCount, 50);
 	assert.equal(catalog.extensions[0].settingCount, 28);
@@ -1133,6 +1133,7 @@ test('8. Multi-framework Test Discovery (xUnit/NUnit/MSTest), TRX XML Parser + S
 		const host = createMockVsCodeHost({ workspaceRoot: tempWs, mode: 'full-vscode' });
 		const mod = loadBuiltExtensionWithMockVsCode(host.mockVscode);
 		const api = mod.activate(host.context);
+		await api.ready;
 
 		const discovered = api.testManager.getDiscoveredTests();
 		assert.equal(discovered.length, 5);
@@ -1436,6 +1437,7 @@ test('10. Dual-Host Compatibility & Live 3-Piece Status Bar (Strict Minimal AwA.
 		const fullHost = createMockVsCodeHost({ workspaceRoot: tempWs, mode: 'full-vscode' });
 		const fullMod = loadBuiltExtensionWithMockVsCode(fullHost.mockVscode);
 		const fullApi = fullMod.activate(fullHost.context);
+		await fullApi.ready;
 
 		assert.equal(fullHost.commands.size, 51); // 50 extension commands + built-in mock vscode.open
 		assert.equal(fullApi.capabilities.treeViews, true);
@@ -1620,6 +1622,118 @@ test('11. .NET Project & Solution Scaffolding Wizard (newProject, newSolution, a
 		assert.equal(ecSkip.ok, true);
 		assert.equal(ecSkip.written, false);
 		assert.equal(ecSkip.skipped, true);
+
+		mod.deactivate();
+	} finally {
+		rmSync(tempWs, { recursive: true, force: true });
+	}
+});
+
+test('12. Large-workspace Performance: Default-Collapsed Test Explorer, Indexed O(1) Lookups (5,000 tests / 200 classes), Debounced Refreshes & Non-Test Project Skipping', async () => {
+	const tempWs = mkdtempSync(join(tmpdir(), 'awa-perf-'));
+	try {
+		// Non-test project containing a [Fact]-like method must be skipped during test discovery.
+		mkdirSync(join(tempWs, 'src', 'HugeLib'), { recursive: true });
+		writeFileSync(
+			join(tempWs, 'src', 'HugeLib', 'HugeLib.csproj'),
+			'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>'
+		);
+		writeFileSync(
+			join(tempWs, 'src', 'HugeLib', 'NotTests.cs'),
+			'using Xunit;\nnamespace HugeLib;\npublic class NotTests { [Fact] public void ShouldBeSkipped() {} }\n'
+		);
+
+		const host = createMockVsCodeHost({ workspaceRoot: tempWs, mode: 'full-vscode' });
+		const mod = loadBuiltExtensionWithMockVsCode(host.mockVscode);
+		const api = mod.activate(host.context);
+		await api.ready;
+
+		// Only production project exists -> 0 tests discovered (did not scan non-test project!)
+		assert.equal(api.testManager.getDiscoveredTests().length, 0);
+
+		// Populate 5,000 synthetic tests across 2 projects, 20 namespaces, 200 classes
+		const synthetic = [];
+		for (let p = 0; p < 2; p++) {
+			const projectName = `BigSuite.P${p}.Tests`;
+			const projectPath = join(tempWs, 'tests', projectName, `${projectName}.csproj`);
+			for (let n = 0; n < 10; n++) {
+				const ns = `${projectName}.Area${String(n).padStart(2, '0')}`;
+				for (let c = 0; c < 10; c++) {
+					const className = `Feature${String(c).padStart(3, '0')}Tests`;
+					const filePath = join(tempWs, 'tests', projectName, `${className}.cs`);
+					for (let m = 0; m < 25; m++) {
+						const methodName = `Case_${String(m).padStart(2, '0')}`;
+						const fqn = `${ns}.${className}.${methodName}`;
+						synthetic.push({
+							id: `${projectPath}::${fqn}`,
+							fqn,
+							projectName,
+							projectPath,
+							filePath,
+							line: 10 + m * 4,
+							classLine: 5,
+							namespace: ns,
+							className,
+							methodName,
+							framework: 'xunit',
+							isParameterized: false,
+							dataCaseCount: 0,
+							attributes: ['Fact'],
+						});
+					}
+				}
+			}
+		}
+		assert.equal(synthetic.length, 5000);
+
+		// Verify rapid state updates coalesce into a single debounced tree refresh
+		let refreshEvents = 0;
+		api.testExplorer.onDidChangeTreeData(() => {
+			refreshEvents++;
+		});
+
+		api.testManager.setDiscoveredTests(synthetic);
+		for (let i = 0; i < 40; i++) {
+			api.testManager.setTestState({
+				fqn: synthetic[i].fqn,
+				outcome: i % 5 === 0 ? 'failed' : 'passed',
+				durationMs: 3,
+				errorMessage: null,
+				stackFrames: [],
+				lastRunAt: 1,
+			});
+		}
+		await new Promise(r => setTimeout(r, 150));
+		assert.equal(refreshEvents, 1, 'Rapid discovery + 40 state updates must coalesce into 1 debounced tree refresh');
+
+		const buildCountBefore = api.testExplorer.indexBuildCount;
+		const startMs = performance.now();
+		const projNodes = api.testExplorer.getChildren();
+		assert.equal(projNodes.length, 2);
+		assert.ok(projNodes.every(p => p.collapsible === 'collapsed'), 'Large multi-project suite must default Project nodes to collapsed');
+		assert.ok(projNodes[0].description.includes('✓32'));
+		assert.ok(projNodes[0].description.includes('✗8'));
+
+		let visitedMethods = 0;
+		for (const p of projNodes) {
+			const nsNodes = api.testExplorer.getChildren(p);
+			assert.equal(nsNodes.length, 10);
+			assert.ok(nsNodes.every(ns => ns.collapsible === 'collapsed'), 'Large suite must default Namespace nodes to collapsed');
+			for (const ns of nsNodes) {
+				const clsNodes = api.testExplorer.getChildren(ns);
+				assert.equal(clsNodes.length, 10);
+				assert.ok(clsNodes.every(c => c.collapsible === 'collapsed'), 'Class nodes must default to collapsed');
+				for (const cls of clsNodes) {
+					const methods = api.testExplorer.getChildren(cls);
+					assert.equal(methods.length, 25);
+					visitedMethods += methods.length;
+				}
+			}
+		}
+		const elapsedMs = performance.now() - startMs;
+		assert.equal(visitedMethods, 5000);
+		assert.equal(api.testExplorer.indexBuildCount - buildCountBefore, 1, 'Hierarchy index must be built once across full traversal');
+		assert.ok(elapsedMs < 1000, `Full 5,000-test tree traversal took ${elapsedMs.toFixed(1)}ms`);
 
 		mod.deactivate();
 	} finally {

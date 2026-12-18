@@ -105,7 +105,11 @@ public static class CommandJs
     }
 
     /// <summary>Workspace scan with the settings the TS passes everywhere.</summary>
-    public static WorkspaceModelSnapshot ScanWorkspace(CSharpHost host, CSharpWorkspaceModel model, IReadOnlyList<string>? roots = null)
+    public static WorkspaceModelSnapshot ScanWorkspace(
+        CSharpHost host,
+        CSharpWorkspaceModel model,
+        IReadOnlyList<string>? roots = null,
+        CancellationToken cancellation = default)
     {
         var settings = host.GetSettings();
         return model.Scan(roots ?? host.GetWorkspaceRoots(), new WorkspaceScanOptions
@@ -114,7 +118,7 @@ public static class CommandJs
             DefaultSolutionSetting = settings.DefaultSolution,
             DefaultConfiguration = settings.BuildConfiguration,
             DefaultTargetFramework = settings.TargetFramework,
-        });
+        }, cancellation);
     }
 
     /// <summary><c>JSON.stringify(node, null, 2)</c>: two-space indent, LF newlines, no HTML/non-ASCII escaping.</summary>

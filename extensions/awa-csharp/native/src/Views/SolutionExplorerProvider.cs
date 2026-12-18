@@ -86,7 +86,7 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
     private readonly Func<IReadOnlyList<string>> getWorkspaceRoots;
     private readonly IStateStore? workspaceState;
     private readonly Dictionary<string, ProjectAssetsGraph> assetsCache = new(StringComparer.Ordinal);
-    private WorkspaceModelSnapshot? snapshot;
+    private volatile WorkspaceModelSnapshot? snapshot;
 
     public SolutionExplorerProvider(CSharpHost host, CSharpWorkspaceModel workspaceModel)
         : this(workspaceModel, host.GetSettings, host.GetWorkspaceRoots, host.WorkspaceStore)
@@ -117,16 +117,43 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         assetsCache.Clear();
         var settings = getSettings();
         var roots = explicitRoots ?? getWorkspaceRoots();
-        snapshot = workspaceModel.Scan(roots, new WorkspaceScanOptions
+        var scanned = workspaceModel.Scan(roots, new WorkspaceScanOptions
         {
             WorkspaceState = workspaceState,
             DefaultSolutionSetting = settings.DefaultSolution,
             DefaultConfiguration = settings.BuildConfiguration,
             DefaultTargetFramework = settings.TargetFramework,
         });
+        snapshot = scanned;
         View?.Refresh();
         DidChangeTreeData?.Invoke(null);
-        return snapshot;
+        return scanned;
+    }
+
+    public async Task<WorkspaceModelSnapshot> RefreshAsync(IReadOnlyList<string>? explicitRoots = null, CancellationToken cancellation = default)
+    {
+        var settings = getSettings();
+        var roots = explicitRoots ?? getWorkspaceRoots();
+        var scanned = await workspaceModel.ScanAsync(roots, new WorkspaceScanOptions
+        {
+            WorkspaceState = workspaceState,
+            DefaultSolutionSetting = settings.DefaultSolution,
+            DefaultConfiguration = settings.BuildConfiguration,
+            DefaultTargetFramework = settings.TargetFramework,
+        }, cancellation).ConfigureAwait(true);
+        assetsCache.Clear();
+        snapshot = scanned;
+        View?.Refresh();
+        DidChangeTreeData?.Invoke(null);
+        return scanned;
+    }
+
+    public void ApplySnapshot(WorkspaceModelSnapshot nextSnapshot)
+    {
+        assetsCache.Clear();
+        snapshot = nextSnapshot;
+        View?.Refresh();
+        DidChangeTreeData?.Invoke(null);
     }
 
     public string? GetStartupProjectPath()
@@ -142,7 +169,12 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         return firstExe is not null ? SolutionNodeCompat.Resolve(firstExe.FilePath) : null;
     }
 
-    private WorkspaceModelSnapshot EnsureSnapshot() => snapshot ?? Refresh();
+    private WorkspaceModelSnapshot EnsureSnapshot() => snapshot ?? workspaceModel.GetSnapshot() ?? Refresh();
+
+    private Task<WorkspaceModelSnapshot> EnsureSnapshotAsync(CancellationToken cancellation) =>
+        (snapshot ?? workspaceModel.GetSnapshot()) is { } existing
+            ? Task.FromResult(existing)
+            : RefreshAsync(cancellation: cancellation);
 
     private ProjectAssetsGraph GetAssetsGraph(ParsedProject project)
     {
@@ -157,8 +189,11 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
 
     // ------------------------------------------------------------------ TreeDataProvider
 
-    public override Task<IReadOnlyList<SolutionTreeNode>> GetRootsAsync(CancellationToken cancellation) =>
-        Task.FromResult(GetChildren(null));
+    public override async Task<IReadOnlyList<SolutionTreeNode>> GetRootsAsync(CancellationToken cancellation)
+    {
+        await EnsureSnapshotAsync(cancellation).ConfigureAwait(true);
+        return GetChildren(null);
+    }
 
     public override Task<IReadOnlyList<SolutionTreeNode>> GetChildrenAsync(SolutionTreeNode element, CancellationToken cancellation) =>
         Task.FromResult(GetChildren(element));
@@ -886,15 +921,15 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         provider.View = host.RegisterTreeView(ViewId, provider, showCollapseAll: true);
         var subs = host.Context.Subscriptions;
 
-        subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.refresh", (_, _) =>
+        subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.refresh", async (_, ct) =>
         {
-            var snap = provider.Refresh();
-            return Task.FromResult<JsonNode?>(new JsonObject
+            var snap = await provider.RefreshAsync(cancellation: ct);
+            return new JsonObject
             {
                 ["ok"] = true,
                 ["projectCount"] = snap.Projects.Count,
                 ["activeSolution"] = snap.ActiveSolution?.FilePath,
-            });
+            };
         }));
 
         subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.openFile", async (args, _) =>

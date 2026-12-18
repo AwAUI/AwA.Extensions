@@ -7,21 +7,78 @@ namespace AwaCSharp;
 /// Port of testing/testCodeLensProvider.ts: "▶ 运行测试" and "🐞 调试测试" CodeLenses above every discovered
 /// xUnit, NUnit and MSTest test class and test method.
 /// </summary>
-public sealed class CSharpTestCodeLensProvider
+public sealed class CSharpTestCodeLensProvider : IDisposable
 {
+    public const int DefaultRefreshDebounceMs = 75;
+
     private readonly CSharpHost host;
     private readonly CSharpWorkspaceModel workspaceModel;
     private readonly CSharpTestManager testManager;
+    private readonly TimeSpan refreshDebounce;
+    private readonly Lock refreshLock = new();
+    private readonly Action onTestsChangedHandler;
+    private Timer? refreshTimer;
+    private bool disposed;
 
-    public CSharpTestCodeLensProvider(CSharpHost host, CSharpWorkspaceModel workspaceModel, CSharpTestManager testManager)
+    public CSharpTestCodeLensProvider(CSharpHost host, CSharpWorkspaceModel workspaceModel, CSharpTestManager testManager, TimeSpan? refreshDebounce = null)
     {
         this.host = host;
         this.workspaceModel = workspaceModel;
         this.testManager = testManager;
-        testManager.DidChangeTests += () => Registration?.Refresh();
+        this.refreshDebounce = refreshDebounce ?? TimeSpan.FromMilliseconds(DefaultRefreshDebounceMs);
+        onTestsChangedHandler = ScheduleRefresh;
+        testManager.DidChangeTests += onTestsChangedHandler;
     }
 
     public ProviderRegistration? Registration { get; internal set; }
+
+    private void ScheduleRefresh()
+    {
+        if (refreshDebounce <= TimeSpan.Zero)
+        {
+            if (!Volatile.Read(ref disposed))
+                Registration?.Refresh();
+            return;
+        }
+
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            if (refreshTimer is null)
+            {
+                refreshTimer = new Timer(static state => ((CSharpTestCodeLensProvider)state!).OnDebounceTimerFired(),
+                    this, refreshDebounce, Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                refreshTimer.Change(refreshDebounce, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    private void OnDebounceTimerFired()
+    {
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            refreshTimer?.Dispose();
+            refreshTimer = null;
+        }
+        if (!Volatile.Read(ref disposed))
+            Registration?.Refresh();
+    }
+
+    public void Dispose()
+    {
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            disposed = true;
+            refreshTimer?.Dispose();
+            refreshTimer = null;
+        }
+        testManager.DidChangeTests -= onTestsChangedHandler;
+    }
 
     public Task<IReadOnlyList<CodeLens>> ProvideCodeLensesAsync(TextDocument document, CancellationToken cancellation) =>
         Task.FromResult(ProvideCodeLenses(document.LanguageId, document.FileName, document.GetText()));
@@ -77,6 +134,7 @@ public sealed class CSharpTestCodeLensProvider
         CSharpHost host, CSharpWorkspaceModel workspaceModel, CSharpTestManager testManager)
     {
         var provider = new CSharpTestCodeLensProvider(host, workspaceModel, testManager);
+        host.Context.Subscriptions.Add(provider);
         provider.Registration = host.RegisterCodeLensProvider([new DocumentFilter("csharp")], provider.ProvideCodeLensesAsync);
         return (provider, provider.Registration is not null);
     }

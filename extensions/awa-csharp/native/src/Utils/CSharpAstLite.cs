@@ -1030,11 +1030,35 @@ public static partial class CSharpAstLite
         return members;
     }
 
-    public static ParsedCSharpDocument ParseCSharpDocument(string source)
+    public static ParsedCSharpDocument ParseCSharpDocument(string source) =>
+        ParseCSharpDocumentCore(source, collectCodeIdentifiers: true, out _, out _);
+
+    internal static ParsedCSharpDocument ParseCSharpDocumentForDiscovery(
+        string source,
+        out string masked,
+        out IReadOnlyList<int> lineStarts) =>
+        ParseCSharpDocumentCore(source, collectCodeIdentifiers: false, out masked, out lineStarts);
+
+    internal static string SliceLine(string text, IReadOnlyList<int> lineStarts, int lineIndex)
+    {
+        if ((uint)lineIndex >= (uint)lineStarts.Count)
+            return "";
+        int start = lineStarts[lineIndex];
+        int end = lineIndex + 1 < lineStarts.Count ? lineStarts[lineIndex + 1] - 1 : text.Length;
+        if (end > start && text[end - 1] == '\r')
+            end--;
+        return end <= start ? "" : text[start..end];
+    }
+
+    private static ParsedCSharpDocument ParseCSharpDocumentCore(
+        string source,
+        bool collectCodeIdentifiers,
+        out string masked,
+        out IReadOnlyList<int> lineStarts)
     {
         string eol = DetectEol(source);
-        var lineStarts = BuildLineStarts(source);
-        string masked = MaskCommentsAndStrings(source);
+        lineStarts = BuildLineStarts(source);
+        masked = MaskCommentsAndStrings(source);
 
         // 1. Parse top-level using directives (excluding `using var ...` and `using (...)`)
         var usings = new List<CSharpUsingDirective>();
@@ -1193,18 +1217,21 @@ public static partial class CSharpAstLite
 
         // 4. Collect code identifiers outside `using` directives (for unused-using analysis)
         var codeIdentifiers = new HashSet<string>(StringComparer.Ordinal);
-        var maskedChars = masked.ToCharArray();
-        foreach (var u in usings)
+        if (collectCodeIdentifiers)
         {
-            for (int k = u.OffsetStart; k < u.OffsetEnd && k < maskedChars.Length; k++)
+            var maskedChars = masked.ToCharArray();
+            foreach (var u in usings)
             {
-                if (maskedChars[k] != '\n') maskedChars[k] = ' ';
+                for (int k = u.OffsetStart; k < u.OffsetEnd && k < maskedChars.Length; k++)
+                {
+                    if (maskedChars[k] != '\n') maskedChars[k] = ' ';
+                }
             }
-        }
-        string codeOnly = new(maskedChars);
-        for (var m = IdentifierRegex().Match(codeOnly); m.Success; m = m.NextMatch())
-        {
-            codeIdentifiers.Add(m.Value);
+            string codeOnly = new(maskedChars);
+            for (var m = IdentifierRegex().Match(codeOnly); m.Success; m = m.NextMatch())
+            {
+                codeIdentifiers.Add(m.Value);
+            }
         }
 
         return new ParsedCSharpDocument

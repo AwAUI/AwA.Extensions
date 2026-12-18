@@ -39,25 +39,122 @@ public sealed record TestOutcomeAggregate(int Passed, int Failed, int Skipped, i
 /// <summary>
 /// Port of views/testExplorerProvider.ts ("C# 测试资源管理器"): Test Project → Namespace → Test Class → Test Method
 /// (→ stack frames on failure) with live TRX outcome icons and aggregated durations.
+/// Uses a version-keyed indexed hierarchy cache and bottom-up outcome aggregates for O(1) tree lookups,
+/// sensible default collapse thresholds for large suites, and debounced view refreshes.
 /// </summary>
-public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>
+public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>, IDisposable
 {
     public const string ViewId = "awacode.csharp.testExplorer";
+    public const int AutoExpandMaxTests = 50;
+    public const int DefaultRefreshDebounceMs = 75;
 
     private readonly CSharpTestManager testManager;
+    private readonly TimeSpan refreshDebounce;
+    private readonly Lock cacheLock = new();
+    private readonly Lock refreshLock = new();
+    private readonly Action onTestsChangedHandler;
+    private Timer? refreshTimer;
+    private bool disposed;
 
-    public TestExplorerProvider(CSharpTestManager testManager)
+    private long cachedDiscoveryVersion = -1;
+    private StructureIndex? cachedStructure;
+    private long cachedAggregateDiscoveryVersion = -1;
+    private long cachedAggregateStateVersion = -1;
+    private AggregateCache? cachedAggregates;
+
+    public TestExplorerProvider(CSharpTestManager testManager, TimeSpan? refreshDebounce = null)
     {
         this.testManager = testManager;
-        testManager.DidChangeTests += () => View?.Refresh();
+        this.refreshDebounce = refreshDebounce ?? TimeSpan.FromMilliseconds(DefaultRefreshDebounceMs);
+        onTestsChangedHandler = ScheduleRefresh;
+        testManager.DidChangeTests += onTestsChangedHandler;
     }
 
     public TreeView<TestTreeNode>? View { get; internal set; }
 
+    /// <summary>Test hook invoked whenever a debounced view refresh is dispatched.</summary>
+    internal event Action? RefreshDispatched;
+
+    /// <summary>Number of times the indexed hierarchy was rebuilt (diagnostics / tests).</summary>
+    internal int IndexBuildCount { get; private set; }
+
     public void Refresh()
     {
         testManager.DiscoverWorkspaceTests();
+        FlushPendingRefresh();
+    }
+
+    public async Task RefreshAsync(CancellationToken cancellation = default)
+    {
+        await testManager.DiscoverWorkspaceTestsAsync(cancellation: cancellation).ConfigureAwait(false);
+        FlushPendingRefresh();
+    }
+
+    internal void FlushPendingRefresh()
+    {
+        bool hadPending;
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            hadPending = refreshTimer is not null;
+            refreshTimer?.Dispose();
+            refreshTimer = null;
+        }
+        if (hadPending || View is not null)
+            DispatchRefresh();
+    }
+
+    private void ScheduleRefresh()
+    {
+        if (refreshDebounce <= TimeSpan.Zero)
+        {
+            DispatchRefresh();
+            return;
+        }
+
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            if (refreshTimer is null)
+            {
+                refreshTimer = new Timer(static state => ((TestExplorerProvider)state!).OnDebounceTimerFired(),
+                    this, refreshDebounce, Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                refreshTimer.Change(refreshDebounce, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    private void OnDebounceTimerFired()
+    {
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            refreshTimer?.Dispose();
+            refreshTimer = null;
+        }
+        DispatchRefresh();
+    }
+
+    private void DispatchRefresh()
+    {
+        if (Volatile.Read(ref disposed)) return;
         View?.Refresh();
+        RefreshDispatched?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        lock (refreshLock)
+        {
+            if (disposed) return;
+            disposed = true;
+            refreshTimer?.Dispose();
+            refreshTimer = null;
+        }
+        testManager.DidChangeTests -= onTestsChangedHandler;
     }
 
     public static TestOutcomeAggregate AggregateOutcomes(IEnumerable<DiscoveredTestCase> tests, CSharpTestManager testManager)
@@ -75,6 +172,11 @@ public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>
             durationMs += st?.DurationMs ?? 0;
         }
 
+        return CreateAggregate(passed, failed, skipped, running, notRun, durationMs);
+    }
+
+    private static TestOutcomeAggregate CreateAggregate(int passed, int failed, int skipped, int running, int notRun, long durationMs)
+    {
         var summary = TestOutcomeState.NotRun;
         if (running > 0) summary = TestOutcomeState.Running;
         else if (failed > 0) summary = TestOutcomeState.Failed;
@@ -83,6 +185,9 @@ public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>
 
         return new TestOutcomeAggregate(passed, failed, skipped, running, notRun, durationMs, summary);
     }
+
+    private static TestOutcomeAggregate NotRunAggregate(int count) =>
+        new(0, 0, 0, 0, count, 0, TestOutcomeState.NotRun);
 
     public static string IconForOutcome(string outcome) => outcome switch
     {
@@ -141,13 +246,223 @@ public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>
         };
     }
 
+    private (StructureIndex Structure, AggregateCache? Aggregates) GetCachedIndex()
+    {
+        long discVer = testManager.DiscoveryVersion;
+        long stateVer = testManager.StateVersion;
+        bool hasStates = testManager.HasRunStates;
+
+        lock (cacheLock)
+        {
+            if (cachedStructure is null || cachedDiscoveryVersion != discVer)
+            {
+                cachedStructure = BuildStructureIndex(testManager.GetDiscoveredTests());
+                cachedDiscoveryVersion = discVer;
+                cachedAggregates = null;
+                cachedAggregateDiscoveryVersion = -1;
+                cachedAggregateStateVersion = -1;
+                IndexBuildCount++;
+            }
+
+            if (!hasStates)
+                return (cachedStructure, null);
+
+            if (cachedAggregates is null || cachedAggregateDiscoveryVersion != discVer || cachedAggregateStateVersion != stateVer)
+            {
+                cachedAggregates = BuildAggregateCache(cachedStructure, testManager);
+                cachedAggregateDiscoveryVersion = discVer;
+                cachedAggregateStateVersion = stateVer;
+            }
+
+            return (cachedStructure, cachedAggregates);
+        }
+    }
+
+    private static StructureIndex BuildStructureIndex(IReadOnlyList<DiscoveredTestCase> allTests)
+    {
+        if (allTests.Count == 0)
+            return StructureIndex.Empty;
+
+        var projectBuilders = new List<ProjectBuilder>();
+        var projectsByKey = new Dictionary<string, ProjectBuilder>(StringComparer.Ordinal);
+
+        foreach (var t in allTests)
+        {
+            string projKey = $"{t.ProjectName}||{t.ProjectPath}";
+            if (!projectsByKey.TryGetValue(projKey, out var proj))
+            {
+                proj = new ProjectBuilder(projKey, t.ProjectName, t.ProjectPath);
+                projectsByKey[projKey] = proj;
+                projectBuilders.Add(proj);
+            }
+            proj.TotalTests++;
+
+            if (!proj.NamespacesByName.TryGetValue(t.Namespace, out var ns))
+            {
+                ns = new NamespaceBuilder(t.Namespace);
+                proj.NamespacesByName[t.Namespace] = ns;
+            }
+            ns.TotalTests++;
+
+            if (!ns.ClassesByName.TryGetValue(t.ClassName, out var cls))
+            {
+                string classFqn = !string.IsNullOrEmpty(t.Namespace) && t.Namespace != "(global)"
+                    ? $"{t.Namespace}.{t.ClassName}"
+                    : t.ClassName;
+                cls = new ClassBuilder(t.ClassName, classFqn, t.FilePath, t.ClassLine);
+                ns.ClassesByName[t.ClassName] = cls;
+            }
+            cls.Methods.Add(t);
+        }
+
+        var projects = new IndexedProject[projectBuilders.Count];
+        var projectByKeyMap = new Dictionary<string, IndexedProject>(projectBuilders.Count, StringComparer.Ordinal);
+        var projectByNameMap = new Dictionary<string, IndexedProject>(projectBuilders.Count, StringComparer.Ordinal);
+        int nsCursor = 0;
+        int clsCursor = 0;
+
+        for (int pIdx = 0; pIdx < projectBuilders.Count; pIdx++)
+        {
+            var pb = projectBuilders[pIdx];
+            var sortedNsNames = pb.NamespacesByName.Keys.ToList();
+            sortedNsNames.Sort(SolutionNodeCompat.LocaleComparer);
+
+            var namespaces = new IndexedNamespace[sortedNsNames.Count];
+            var nsMap = new Dictionary<string, IndexedNamespace>(sortedNsNames.Count, StringComparer.Ordinal);
+
+            for (int n = 0; n < sortedNsNames.Count; n++)
+            {
+                var nb = pb.NamespacesByName[sortedNsNames[n]];
+                var sortedClsNames = nb.ClassesByName.Keys.ToList();
+                sortedClsNames.Sort(SolutionNodeCompat.LocaleComparer);
+
+                var classes = new IndexedClass[sortedClsNames.Count];
+                var clsMap = new Dictionary<string, IndexedClass>(sortedClsNames.Count, StringComparer.Ordinal);
+
+                for (int c = 0; c < sortedClsNames.Count; c++)
+                {
+                    var cb = nb.ClassesByName[sortedClsNames[c]];
+                    cb.Methods.Sort(static (a, b) => a.Line.CompareTo(b.Line));
+                    var indexedClass = new IndexedClass(clsCursor++, cb.ClassName, cb.ClassFqn, cb.FilePath, cb.ClassLine, cb.Methods);
+                    classes[c] = indexedClass;
+                    clsMap[cb.ClassName] = indexedClass;
+                }
+
+                var indexedNs = new IndexedNamespace(nsCursor++, nb.Namespace, nb.TotalTests, classes, clsMap);
+                namespaces[n] = indexedNs;
+                nsMap[nb.Namespace] = indexedNs;
+            }
+
+            var indexedProj = new IndexedProject(pIdx, pb.Key, pb.ProjectName, pb.ProjectPath, pb.TotalTests, namespaces, nsMap);
+            projects[pIdx] = indexedProj;
+            projectByKeyMap[pb.Key] = indexedProj;
+            projectByNameMap.TryAdd(pb.ProjectName, indexedProj);
+        }
+
+        return new StructureIndex(allTests.Count, projects, projectByKeyMap, projectByNameMap, nsCursor, clsCursor);
+    }
+
+    private static AggregateCache BuildAggregateCache(StructureIndex index, CSharpTestManager testManager)
+    {
+        var projAggs = new TestOutcomeAggregate[index.Projects.Length];
+        var nsAggs = new TestOutcomeAggregate[index.NamespaceCount];
+        var clsAggs = new TestOutcomeAggregate[index.ClassCount];
+
+        foreach (var proj in index.Projects)
+        {
+            int pPassed = 0, pFailed = 0, pSkipped = 0, pRunning = 0, pNotRun = 0;
+            long pDuration = 0;
+
+            foreach (var ns in proj.Namespaces)
+            {
+                int nPassed = 0, nFailed = 0, nSkipped = 0, nRunning = 0, nNotRun = 0;
+                long nDuration = 0;
+
+                foreach (var cls in ns.Classes)
+                {
+                    int cPassed = 0, cFailed = 0, cSkipped = 0, cRunning = 0, cNotRun = 0;
+                    long cDuration = 0;
+
+                    foreach (var m in cls.Methods)
+                    {
+                        var st = testManager.GetTestState(m.Fqn);
+                        if (st is null || st.Outcome == TestOutcomeState.NotRun) cNotRun++;
+                        else if (st.Outcome == TestOutcomeState.Running) cRunning++;
+                        else if (st.Outcome == TestOutcomeState.Failed) cFailed++;
+                        else if (st.Outcome == TestOutcomeState.Passed) cPassed++;
+                        else cSkipped++;
+                        cDuration += st?.DurationMs ?? 0;
+                    }
+
+                    clsAggs[cls.AggregateIndex] = CreateAggregate(cPassed, cFailed, cSkipped, cRunning, cNotRun, cDuration);
+                    nPassed += cPassed;
+                    nFailed += cFailed;
+                    nSkipped += cSkipped;
+                    nRunning += cRunning;
+                    nNotRun += cNotRun;
+                    nDuration += cDuration;
+                }
+
+                nsAggs[ns.AggregateIndex] = CreateAggregate(nPassed, nFailed, nSkipped, nRunning, nNotRun, nDuration);
+                pPassed += nPassed;
+                pFailed += nFailed;
+                pSkipped += nSkipped;
+                pRunning += nRunning;
+                pNotRun += nNotRun;
+                pDuration += nDuration;
+            }
+
+            projAggs[proj.AggregateIndex] = CreateAggregate(pPassed, pFailed, pSkipped, pRunning, pNotRun, pDuration);
+        }
+
+        return new AggregateCache(projAggs, nsAggs, clsAggs);
+    }
+
+    private static IndexedProject? FindProject(StructureIndex index, TestTreeNode element)
+    {
+        if (element.ProjectName is null) return null;
+        if (element.ProjectPath is not null &&
+            index.ProjectsByKey.TryGetValue($"{element.ProjectName}||{element.ProjectPath}", out var byKey))
+        {
+            return byKey;
+        }
+        return index.ProjectsByName.GetValueOrDefault(element.ProjectName);
+    }
+
     public IReadOnlyList<TestTreeNode> GetChildren(TestTreeNode? element)
     {
-        var allTests = testManager.GetDiscoveredTests();
+        if (element is { Kind: TestTreeNodeKind.Method, Fqn: not null })
+        {
+            var frames = testManager.GetTestState(element.Fqn)?.StackFrames ?? [];
+            if (frames.Count == 0) return [];
+            var frameNodes = new TestTreeNode[frames.Count];
+            for (int idx = 0; idx < frames.Count; idx++)
+            {
+                var frame = frames[idx];
+                frameNodes[idx] = new TestTreeNode
+                {
+                    Id = $"stackframe:{element.Fqn}:{idx}",
+                    Kind = TestTreeNodeKind.StackFrame,
+                    Label = $"at {frame.Method}",
+                    Description = $"{Path.GetFileName(frame.FilePath.Replace('\\', '/'))}:{frame.Line}",
+                    Tooltip = $"{frame.FilePath}:{frame.Line}\n{frame.Raw}",
+                    Collapsible = TreeItemCollapsibleState.None,
+                    ContextValue = "csharpTestStackFrameNode",
+                    IconId = "debug-stackframe",
+                    Fqn = element.Fqn,
+                    FilePath = frame.FilePath,
+                    Line = frame.Line,
+                    StackFrame = frame,
+                };
+            }
+            return frameNodes;
+        }
+
+        var (index, aggregates) = GetCachedIndex();
 
         if (element is null)
         {
-            if (allTests.Count == 0)
+            if (index.TotalTests == 0)
             {
                 return
                 [
@@ -164,117 +479,116 @@ public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>
                 ];
             }
 
-            // GroupBy keeps first-occurrence order, like the JS Map.
-            return allTests
-                .GroupBy(static t => $"{t.ProjectName}||{t.ProjectPath}", StringComparer.Ordinal)
-                .Select(g =>
+            var projectCollapsible = index.Projects.Length == 1 && index.TotalTests <= AutoExpandMaxTests
+                ? TreeItemCollapsibleState.Expanded
+                : TreeItemCollapsibleState.Collapsed;
+
+            var projNodes = new TestTreeNode[index.Projects.Length];
+            for (int i = 0; i < index.Projects.Length; i++)
+            {
+                var proj = index.Projects[i];
+                var agg = aggregates is not null ? aggregates.Projects[proj.AggregateIndex] : NotRunAggregate(proj.TotalTests);
+                projNodes[i] = new TestTreeNode
                 {
-                    var tests = g.ToList();
-                    var first = tests[0];
-                    var agg = AggregateOutcomes(tests, testManager);
-                    return new TestTreeNode
-                    {
-                        Id = $"testproj:{g.Key}",
-                        Kind = TestTreeNodeKind.Project,
-                        Label = first.ProjectName,
-                        Description = FormatSummaryBadge(agg, tests.Count),
-                        Tooltip = string.IsNullOrEmpty(first.ProjectPath) ? first.ProjectName : first.ProjectPath,
-                        Collapsible = TreeItemCollapsibleState.Expanded,
-                        ContextValue = "csharpTestProjectNode",
-                        IconId = IconForOutcome(agg.SummaryOutcome),
-                        ProjectName = first.ProjectName,
-                        ProjectPath = first.ProjectPath,
-                    };
-                })
-                .ToList();
+                    Id = $"testproj:{proj.Key}",
+                    Kind = TestTreeNodeKind.Project,
+                    Label = proj.ProjectName,
+                    Description = FormatSummaryBadge(agg, proj.TotalTests),
+                    Tooltip = string.IsNullOrEmpty(proj.ProjectPath) ? proj.ProjectName : proj.ProjectPath,
+                    Collapsible = projectCollapsible,
+                    ContextValue = "csharpTestProjectNode",
+                    IconId = IconForOutcome(agg.SummaryOutcome),
+                    ProjectName = proj.ProjectName,
+                    ProjectPath = proj.ProjectPath,
+                };
+            }
+            return projNodes;
         }
 
         switch (element.Kind)
         {
             case TestTreeNodeKind.Project:
-                return allTests
-                    .Where(t => t.ProjectName == element.ProjectName && t.ProjectPath == element.ProjectPath)
-                    .GroupBy(static t => t.Namespace, StringComparer.Ordinal)
-                    .OrderBy(static g => g.Key, SolutionNodeCompat.LocaleComparer)
-                    .Select(g =>
+            {
+                if (FindProject(index, element) is not { } proj)
+                    return [];
+
+                var nsCollapsible = proj.Namespaces.Length == 1 && proj.TotalTests <= AutoExpandMaxTests
+                    ? TreeItemCollapsibleState.Expanded
+                    : TreeItemCollapsibleState.Collapsed;
+
+                var nsNodes = new TestTreeNode[proj.Namespaces.Length];
+                for (int i = 0; i < proj.Namespaces.Length; i++)
+                {
+                    var ns = proj.Namespaces[i];
+                    var agg = aggregates is not null ? aggregates.Namespaces[ns.AggregateIndex] : NotRunAggregate(ns.TotalTests);
+                    nsNodes[i] = new TestTreeNode
                     {
-                        var tests = g.ToList();
-                        var agg = AggregateOutcomes(tests, testManager);
-                        return new TestTreeNode
-                        {
-                            Id = $"testns:{element.ProjectName}:{g.Key}",
-                            Kind = TestTreeNodeKind.Namespace,
-                            Label = g.Key,
-                            Description = FormatSummaryBadge(agg, tests.Count),
-                            Collapsible = TreeItemCollapsibleState.Expanded,
-                            ContextValue = "csharpTestNamespaceNode",
-                            IconId = agg.SummaryOutcome == TestOutcomeState.NotRun ? "symbol-namespace" : IconForOutcome(agg.SummaryOutcome),
-                            ProjectName = element.ProjectName,
-                            ProjectPath = element.ProjectPath,
-                            Namespace = g.Key,
-                            Fqn = g.Key == "(global)" ? null : g.Key,
-                        };
-                    })
-                    .ToList();
+                        Id = $"testns:{proj.ProjectName}:{ns.Namespace}",
+                        Kind = TestTreeNodeKind.Namespace,
+                        Label = ns.Namespace,
+                        Description = FormatSummaryBadge(agg, ns.TotalTests),
+                        Collapsible = nsCollapsible,
+                        ContextValue = "csharpTestNamespaceNode",
+                        IconId = agg.SummaryOutcome == TestOutcomeState.NotRun ? "symbol-namespace" : IconForOutcome(agg.SummaryOutcome),
+                        ProjectName = proj.ProjectName,
+                        ProjectPath = proj.ProjectPath,
+                        Namespace = ns.Namespace,
+                        Fqn = ns.Namespace == "(global)" ? null : ns.Namespace,
+                    };
+                }
+                return nsNodes;
+            }
 
             case TestTreeNodeKind.Namespace:
-                return allTests
-                    .Where(t => t.ProjectName == element.ProjectName && t.Namespace == element.Namespace)
-                    .GroupBy(static t => t.ClassName, StringComparer.Ordinal)
-                    .OrderBy(static g => g.Key, SolutionNodeCompat.LocaleComparer)
-                    .Select(g =>
+            {
+                if (element.Namespace is null || FindProject(index, element) is not { } proj ||
+                    !proj.NamespacesByName.TryGetValue(element.Namespace, out var ns))
+                {
+                    return [];
+                }
+
+                var clsNodes = new TestTreeNode[ns.Classes.Length];
+                for (int i = 0; i < ns.Classes.Length; i++)
+                {
+                    var cls = ns.Classes[i];
+                    var agg = aggregates is not null ? aggregates.Classes[cls.AggregateIndex] : NotRunAggregate(cls.Methods.Count);
+                    clsNodes[i] = new TestTreeNode
                     {
-                        var tests = g.ToList();
-                        var first = tests[0];
-                        var agg = AggregateOutcomes(tests, testManager);
-                        var classFqn = !string.IsNullOrEmpty(element.Namespace) && element.Namespace != "(global)"
-                            ? $"{element.Namespace}.{g.Key}"
-                            : g.Key;
-                        return new TestTreeNode
-                        {
-                            Id = $"testcls:{element.ProjectName}:{classFqn}",
-                            Kind = TestTreeNodeKind.Class,
-                            Label = g.Key,
-                            Description = FormatSummaryBadge(agg, tests.Count),
-                            Tooltip = $"{first.FilePath}:{first.ClassLine}",
-                            Collapsible = TreeItemCollapsibleState.Expanded,
-                            ContextValue = "csharpTestClassNode",
-                            IconId = agg.SummaryOutcome == TestOutcomeState.NotRun ? "symbol-class" : IconForOutcome(agg.SummaryOutcome),
-                            ProjectName = element.ProjectName,
-                            ProjectPath = element.ProjectPath,
-                            Namespace = element.Namespace,
-                            ClassName = g.Key,
-                            Fqn = classFqn,
-                            FilePath = first.FilePath,
-                            Line = first.ClassLine,
-                        };
-                    })
-                    .ToList();
+                        Id = $"testcls:{proj.ProjectName}:{cls.ClassFqn}",
+                        Kind = TestTreeNodeKind.Class,
+                        Label = cls.ClassName,
+                        Description = FormatSummaryBadge(agg, cls.Methods.Count),
+                        Tooltip = $"{cls.FilePath}:{cls.ClassLine}",
+                        Collapsible = TreeItemCollapsibleState.Collapsed,
+                        ContextValue = "csharpTestClassNode",
+                        IconId = agg.SummaryOutcome == TestOutcomeState.NotRun ? "symbol-class" : IconForOutcome(agg.SummaryOutcome),
+                        ProjectName = proj.ProjectName,
+                        ProjectPath = proj.ProjectPath,
+                        Namespace = ns.Namespace,
+                        ClassName = cls.ClassName,
+                        Fqn = cls.ClassFqn,
+                        FilePath = cls.FilePath,
+                        Line = cls.ClassLine,
+                    };
+                }
+                return clsNodes;
+            }
 
             case TestTreeNodeKind.Class:
-                return allTests
-                    .Where(t => t.ProjectName == element.ProjectName && t.Namespace == element.Namespace && t.ClassName == element.ClassName)
-                    .OrderBy(static t => t.Line)
-                    .Select(MethodNode)
-                    .ToList();
-
-            case TestTreeNodeKind.Method when element.Fqn is not null:
-                var frames = testManager.GetTestState(element.Fqn)?.StackFrames ?? [];
-                return frames.Select((frame, idx) => new TestTreeNode
+            {
+                if (element.Namespace is null || element.ClassName is null ||
+                    FindProject(index, element) is not { } proj ||
+                    !proj.NamespacesByName.TryGetValue(element.Namespace, out var ns) ||
+                    !ns.ClassesByName.TryGetValue(element.ClassName, out var cls))
                 {
-                    Id = $"stackframe:{element.Fqn}:{idx}",
-                    Kind = TestTreeNodeKind.StackFrame,
-                    Label = $"at {frame.Method}",
-                    Description = $"{Path.GetFileName(frame.FilePath.Replace('\\', '/'))}:{frame.Line}",
-                    Tooltip = $"{frame.FilePath}:{frame.Line}\n{frame.Raw}",
-                    Collapsible = TreeItemCollapsibleState.None,
-                    ContextValue = "csharpTestStackFrameNode",
-                    IconId = "debug-stackframe",
-                    Fqn = element.Fqn,
-                    FilePath = frame.FilePath,
-                    Line = frame.Line,
-                    StackFrame = frame,
-                }).ToList();
+                    return [];
+                }
+
+                var methodNodes = new TestTreeNode[cls.Methods.Count];
+                for (int i = 0; i < cls.Methods.Count; i++)
+                    methodNodes[i] = MethodNode(cls.Methods[i]);
+                return methodNodes;
+            }
 
             default:
                 return [];
@@ -324,7 +638,115 @@ public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>
     public static (TestExplorerProvider Provider, bool Registered) RegisterTestExplorerView(CSharpHost host, CSharpTestManager testManager)
     {
         var provider = new TestExplorerProvider(testManager);
+        host.Context.Subscriptions.Add(provider);
         provider.View = host.RegisterTreeView(ViewId, provider, showCollapseAll: true);
         return (provider, provider.View is not null);
+    }
+
+    private sealed class ProjectBuilder(string key, string projectName, string projectPath)
+    {
+        public string Key { get; } = key;
+        public string ProjectName { get; } = projectName;
+        public string ProjectPath { get; } = projectPath;
+        public int TotalTests { get; set; }
+        public Dictionary<string, NamespaceBuilder> NamespacesByName { get; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class NamespaceBuilder(string ns)
+    {
+        public string Namespace { get; } = ns;
+        public int TotalTests { get; set; }
+        public Dictionary<string, ClassBuilder> ClassesByName { get; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class ClassBuilder(string className, string classFqn, string filePath, int classLine)
+    {
+        public string ClassName { get; } = className;
+        public string ClassFqn { get; } = classFqn;
+        public string FilePath { get; } = filePath;
+        public int ClassLine { get; } = classLine;
+        public List<DiscoveredTestCase> Methods { get; } = [];
+    }
+
+    private sealed class IndexedClass(
+        int aggregateIndex,
+        string className,
+        string classFqn,
+        string filePath,
+        int classLine,
+        List<DiscoveredTestCase> methods)
+    {
+        public int AggregateIndex { get; } = aggregateIndex;
+        public string ClassName { get; } = className;
+        public string ClassFqn { get; } = classFqn;
+        public string FilePath { get; } = filePath;
+        public int ClassLine { get; } = classLine;
+        public List<DiscoveredTestCase> Methods { get; } = methods;
+    }
+
+    private sealed class IndexedNamespace(
+        int aggregateIndex,
+        string ns,
+        int totalTests,
+        IndexedClass[] classes,
+        Dictionary<string, IndexedClass> classesByName)
+    {
+        public int AggregateIndex { get; } = aggregateIndex;
+        public string Namespace { get; } = ns;
+        public int TotalTests { get; } = totalTests;
+        public IndexedClass[] Classes { get; } = classes;
+        public Dictionary<string, IndexedClass> ClassesByName { get; } = classesByName;
+    }
+
+    private sealed class IndexedProject(
+        int aggregateIndex,
+        string key,
+        string projectName,
+        string projectPath,
+        int totalTests,
+        IndexedNamespace[] namespaces,
+        Dictionary<string, IndexedNamespace> namespacesByName)
+    {
+        public int AggregateIndex { get; } = aggregateIndex;
+        public string Key { get; } = key;
+        public string ProjectName { get; } = projectName;
+        public string ProjectPath { get; } = projectPath;
+        public int TotalTests { get; } = totalTests;
+        public IndexedNamespace[] Namespaces { get; } = namespaces;
+        public Dictionary<string, IndexedNamespace> NamespacesByName { get; } = namespacesByName;
+    }
+
+    private sealed class StructureIndex(
+        int totalTests,
+        IndexedProject[] projects,
+        Dictionary<string, IndexedProject> projectsByKey,
+        Dictionary<string, IndexedProject> projectsByName,
+        int namespaceCount,
+        int classCount)
+    {
+        public static readonly StructureIndex Empty = new(
+            0,
+            [],
+            new Dictionary<string, IndexedProject>(StringComparer.Ordinal),
+            new Dictionary<string, IndexedProject>(StringComparer.Ordinal),
+            0,
+            0);
+
+        public int TotalTests { get; } = totalTests;
+        public IndexedProject[] Projects { get; } = projects;
+        public Dictionary<string, IndexedProject> ProjectsByKey { get; } = projectsByKey;
+        public Dictionary<string, IndexedProject> ProjectsByName { get; } = projectsByName;
+        public int NamespaceCount { get; } = namespaceCount;
+        public int ClassCount { get; } = classCount;
+    }
+
+    private sealed class AggregateCache(
+        TestOutcomeAggregate[] projects,
+        TestOutcomeAggregate[] namespaces,
+        TestOutcomeAggregate[] classes)
+    {
+        public TestOutcomeAggregate[] Projects { get; } = projects;
+        public TestOutcomeAggregate[] Namespaces { get; } = namespaces;
+        public TestOutcomeAggregate[] Classes { get; } = classes;
     }
 }

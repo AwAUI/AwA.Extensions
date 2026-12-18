@@ -8,10 +8,11 @@ import { promisify } from 'node:util';
 import type { HostRuntime } from '../host/vscodeSafe.ts';
 import type { Event } from '../host/vscodeTypes.ts';
 import { detectCSharpTooling } from '../server/serverDetector.ts';
-import type { CSharpWorkspaceModel } from '../solution/workspaceModel.ts';
+import type { CSharpWorkspaceModel, WorkspaceModelSnapshot } from '../solution/workspaceModel.ts';
 import {
 	discoverTestsInSource,
 	discoverTestsInWorkspace,
+	discoverTestsInWorkspaceAsync,
 	parseDotnetListTestsOutput,
 	reconcileWithDotnetListTests,
 	type DiscoveredTestCase,
@@ -50,6 +51,10 @@ export class CSharpTestManager {
 	private readonly emitter;
 	private discoveredTests: DiscoveredTestCase[] = [];
 	private readonly runStates = new Map<string, TestCaseRunState>();
+	private discoveryVersionCounter = 0;
+	private stateVersionCounter = 0;
+	private activeDiscoveryController: AbortController | null = null;
+	private discoveryGeneration = 0;
 	public readonly onDidChangeTests: Event<void>;
 
 	constructor(runtime: HostRuntime, workspaceModel: CSharpWorkspaceModel) {
@@ -59,8 +64,24 @@ export class CSharpTestManager {
 		this.onDidChangeTests = this.emitter.event;
 	}
 
+	public get discoveryVersion(): number {
+		return this.discoveryVersionCounter;
+	}
+
+	public get stateVersion(): number {
+		return this.stateVersionCounter;
+	}
+
+	public get hasRunStates(): boolean {
+		return this.runStates.size > 0;
+	}
+
 	public getDiscoveredTests(): DiscoveredTestCase[] {
 		return [...this.discoveredTests];
+	}
+
+	public getDiscoveredTestsReadonly(): readonly DiscoveredTestCase[] {
+		return this.discoveredTests;
 	}
 
 	public getTestState(fqn: string): TestCaseRunState | undefined {
@@ -75,23 +96,97 @@ export class CSharpTestManager {
 		return out;
 	}
 
-	public setTestState(state: TestCaseRunState): void {
-		this.runStates.set(state.fqn, state);
+	public setDiscoveredTests(tests: readonly DiscoveredTestCase[]): void {
+		this.discoveredTests = [...tests];
+		this.discoveryVersionCounter++;
 		this.emitter.fire(undefined);
 	}
 
-	public discoverWorkspaceTests(explicitRoots?: string[]): DiscoveredTestCase[] {
-		const settings = this.runtime.getSettings();
-		const roots = explicitRoots ?? this.runtime.getWorkspaceRoots();
-		const snap = this.workspaceModel.scan(roots, {
-			workspaceState: this.runtime.context.workspaceState,
-			defaultSolutionSetting: settings.defaultSolution,
-			defaultConfiguration: settings.buildConfiguration,
-			defaultTargetFramework: settings.targetFramework,
-		});
-		this.discoveredTests = discoverTestsInWorkspace(this.workspaceModel, snap);
+	public setTestState(state: TestCaseRunState): void {
+		this.runStates.set(state.fqn, state);
+		this.stateVersionCounter++;
 		this.emitter.fire(undefined);
+	}
+
+	public discoverWorkspaceTests(
+		explicitRoots?: string[],
+		existingSnapshot?: WorkspaceModelSnapshot | null
+	): DiscoveredTestCase[] {
+		const gen = ++this.discoveryGeneration;
+		const snap = existingSnapshot ?? (() => {
+			const settings = this.runtime.getSettings();
+			const roots = explicitRoots ?? this.runtime.getWorkspaceRoots();
+			return this.workspaceModel.scan(roots, {
+				workspaceState: this.runtime.context.workspaceState,
+				defaultSolutionSetting: settings.defaultSolution,
+				defaultConfiguration: settings.buildConfiguration,
+				defaultTargetFramework: settings.targetFramework,
+			});
+		})();
+		const found = discoverTestsInWorkspace(this.workspaceModel, snap);
+		if (gen >= this.discoveryGeneration) {
+			this.discoveredTests = found;
+			this.discoveryVersionCounter++;
+			this.emitter.fire(undefined);
+		}
 		return this.getDiscoveredTests();
+	}
+
+	public async discoverWorkspaceTestsAsync(
+		explicitRoots?: string[],
+		existingSnapshot?: WorkspaceModelSnapshot | null,
+		signal?: AbortSignal
+	): Promise<DiscoveredTestCase[]> {
+		this.activeDiscoveryController?.abort();
+		const controller = new AbortController();
+		this.activeDiscoveryController = controller;
+		const gen = ++this.discoveryGeneration;
+
+		const onExternalAbort = () => controller.abort();
+		if (signal) {
+			if (signal.aborted) {
+				controller.abort();
+			} else {
+				signal.addEventListener('abort', onExternalAbort, { once: true });
+			}
+		}
+
+		try {
+			const activeSignal = controller.signal;
+			let snap: WorkspaceModelSnapshot | null = existingSnapshot ?? null;
+			if (!snap) {
+				const settings = this.runtime.getSettings();
+				const roots = explicitRoots ?? this.runtime.getWorkspaceRoots();
+				snap = await this.workspaceModel.scanAsync(roots, {
+					workspaceState: this.runtime.context.workspaceState,
+					defaultSolutionSetting: settings.defaultSolution,
+					defaultConfiguration: settings.buildConfiguration,
+					defaultTargetFramework: settings.targetFramework,
+					signal: activeSignal,
+				});
+			}
+			if (!snap || activeSignal.aborted) {
+				return this.getDiscoveredTests();
+			}
+			const found = await discoverTestsInWorkspaceAsync(this.workspaceModel, snap, activeSignal);
+			if (found !== null && !activeSignal.aborted && gen === this.discoveryGeneration) {
+				this.discoveredTests = found;
+				this.discoveryVersionCounter++;
+				this.emitter.fire(undefined);
+			}
+			return this.getDiscoveredTests();
+		} finally {
+			signal?.removeEventListener('abort', onExternalAbort);
+			if (this.activeDiscoveryController === controller) {
+				this.activeDiscoveryController = null;
+			}
+		}
+	}
+
+	public dispose(): void {
+		this.discoveryGeneration++;
+		this.activeDiscoveryController?.abort();
+		this.activeDiscoveryController = null;
 	}
 
 	public async reconcileWithDotnetList(projectOrSlnPath: string): Promise<{
@@ -159,6 +254,7 @@ export class CSharpTestManager {
 				});
 			}
 		}
+		this.stateVersionCounter++;
 		this.emitter.fire(undefined);
 
 		const tempTrxDir = mkdtempSync(join(tmpdir(), 'awa-csharp-trx-'));
@@ -247,6 +343,7 @@ export class CSharpTestManager {
 				lastRunAt: now,
 			});
 		}
+		this.stateVersionCounter++;
 		this.emitter.fire(undefined);
 	}
 
@@ -287,7 +384,7 @@ export function registerTestCommands(
 	context.subscriptions.push(
 		vscode.commands.registerCommand('awacode.csharp.test.discover', async (rawArg?: unknown) => {
 			const args = (rawArg && typeof rawArg === 'object' ? rawArg : undefined) as { workspaceRoot?: string; listTests?: boolean } | undefined;
-			const tests = testManager.discoverWorkspaceTests(args?.workspaceRoot ? [resolve(args.workspaceRoot)] : undefined);
+			const tests = await testManager.discoverWorkspaceTestsAsync(args?.workspaceRoot ? [resolve(args.workspaceRoot)] : undefined);
 			let reconciled = null;
 			if (args?.listTests) {
 				const snap = workspaceModel.getSnapshot();
@@ -305,7 +402,7 @@ export function registerTestCommands(
 	context.subscriptions.push(
 		vscode.commands.registerCommand('awacode.csharp.test.runAll', async (rawArg?: unknown) => {
 			const args = (rawArg && typeof rawArg === 'object' ? rawArg : undefined) as { workspaceRoot?: string; dryRun?: boolean } | undefined;
-			const tests = testManager.discoverWorkspaceTests(args?.workspaceRoot ? [resolve(args.workspaceRoot)] : undefined);
+			const tests = await testManager.discoverWorkspaceTestsAsync(args?.workspaceRoot ? [resolve(args.workspaceRoot)] : undefined);
 			const snap = workspaceModel.getSnapshot();
 			const target = snap?.activeSolution?.filePath ?? snap?.projects.find(p => p.isTestProject)?.filePath;
 			if (!target) {

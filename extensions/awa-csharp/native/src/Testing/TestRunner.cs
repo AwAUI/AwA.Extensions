@@ -35,63 +35,250 @@ public sealed record TrxRunOptions(string TargetPath)
 }
 
 /// <summary>Port of the <c>CSharpTestManager</c> class (testing/testRunner.ts): discovered tests and TRX run states.</summary>
-public sealed partial class CSharpTestManager
+public sealed partial class CSharpTestManager : IDisposable
 {
-    private readonly CSharpHost host;
+    private readonly CSharpHost? host;
+    private readonly Action<string>? log;
     private readonly CSharpWorkspaceModel workspaceModel;
-    private List<DiscoveredTestCase> discoveredTests = [];
+    private readonly Lock stateLock = new();
+    private readonly Lock discoveryLock = new();
+    private CancellationTokenSource? activeDiscoveryCts;
+    private long discoveryGeneration;
+    private IReadOnlyList<DiscoveredTestCase> discoveredTests = [];
     // Insertion-ordered like a JS Map.
     private readonly List<string> stateOrder = [];
     private readonly Dictionary<string, TestCaseRunState> runStates = new(StringComparer.Ordinal);
+    private long discoveryVersion;
+    private long stateVersion;
 
     public CSharpTestManager(CSharpHost host, CSharpWorkspaceModel workspaceModel)
     {
         this.host = host;
+        this.log = host.Log;
         this.workspaceModel = workspaceModel;
+    }
+
+    /// <summary>Host-independent constructor for unit tests.</summary>
+    internal CSharpTestManager(CSharpWorkspaceModel workspaceModel, Action<string>? log = null)
+    {
+        this.workspaceModel = workspaceModel;
+        this.log = log;
     }
 
     /// <summary>Raised whenever discovered tests or run states change (<c>onDidChangeTests</c>).</summary>
     public event Action? DidChangeTests;
 
+    /// <summary>Monotonically incremented whenever the discovered test list changes.</summary>
+    public long DiscoveryVersion
+    {
+        get { lock (stateLock) return discoveryVersion; }
+    }
+
+    /// <summary>Monotonically incremented whenever any test outcome/run state changes.</summary>
+    public long StateVersion
+    {
+        get { lock (stateLock) return stateVersion; }
+    }
+
+    /// <summary>True when at least one test has a recorded run state (allows O(1) aggregate fast-path when false).</summary>
+    public bool HasRunStates
+    {
+        get { lock (stateLock) return runStates.Count > 0; }
+    }
+
     [GeneratedRegex(@"\(.*\)\z", RegexOptions.CultureInvariant)]
     private static partial Regex TrailingArgsRegex();
 
-    public IReadOnlyList<DiscoveredTestCase> GetDiscoveredTests() => [.. discoveredTests];
-
-    public TestCaseRunState? GetTestState(string fqn) => runStates.GetValueOrDefault(fqn);
-
-    public IReadOnlyList<TestCaseRunState> GetAllStates() => stateOrder.Select(k => runStates[k]).ToList();
-
-    public void SetTestState(TestCaseRunState state)
+    public IReadOnlyList<DiscoveredTestCase> GetDiscoveredTests()
     {
-        Store(state);
+        lock (stateLock) return discoveredTests;
+    }
+
+    public TestCaseRunState? GetTestState(string fqn)
+    {
+        lock (stateLock) return runStates.GetValueOrDefault(fqn);
+    }
+
+    public IReadOnlyList<TestCaseRunState> GetAllStates()
+    {
+        lock (stateLock)
+        {
+            var result = new List<TestCaseRunState>(stateOrder.Count);
+            foreach (var k in stateOrder)
+                result.Add(runStates[k]);
+            return result;
+        }
+    }
+
+    public void SetDiscoveredTests(IReadOnlyList<DiscoveredTestCase> tests)
+    {
+        var immutable = tests.Count == 0 ? (IReadOnlyList<DiscoveredTestCase>)[] : Array.AsReadOnly(tests.ToArray());
+        lock (stateLock)
+        {
+            discoveredTests = immutable;
+            discoveryVersion++;
+        }
         Fire();
     }
 
-    private void Store(TestCaseRunState state)
+    public void SetTestState(TestCaseRunState state)
+    {
+        lock (stateLock)
+            StoreLocked(state);
+        Fire();
+    }
+
+    private void StoreLocked(TestCaseRunState state)
     {
         if (!runStates.ContainsKey(state.Fqn))
             stateOrder.Add(state.Fqn);
         runStates[state.Fqn] = state;
+        stateVersion++;
     }
 
     private void Fire()
     {
         try { DidChangeTests?.Invoke(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { host.Log($"Test change listener failed: {ex.Message}"); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { log?.Invoke($"Test change listener failed: {ex.Message}"); }
     }
 
-    public IReadOnlyList<DiscoveredTestCase> DiscoverWorkspaceTests(IReadOnlyList<string>? explicitRoots = null)
+    public IReadOnlyList<DiscoveredTestCase> DiscoverWorkspaceTests(
+        IReadOnlyList<string>? explicitRoots = null,
+        WorkspaceModelSnapshot? existingSnapshot = null,
+        CancellationToken cancellation = default)
     {
-        var snap = CommandJs.ScanWorkspace(host, workspaceModel, explicitRoots);
-        discoveredTests = [.. TestDiscovery.DiscoverTestsInWorkspace(workspaceModel, snap)];
-        Fire();
+        long gen;
+        lock (discoveryLock)
+            gen = ++discoveryGeneration;
+
+        var snap = existingSnapshot ?? (host is not null
+            ? CommandJs.ScanWorkspace(host, workspaceModel, explicitRoots, cancellation)
+            : workspaceModel.Scan(explicitRoots ?? [], cancellation: cancellation));
+        var found = TestDiscovery.DiscoverTestsInWorkspace(workspaceModel, snap, cancellation);
+        var immutable = found.Count == 0 ? (IReadOnlyList<DiscoveredTestCase>)[] : Array.AsReadOnly(found.ToArray());
+
+        bool updated = false;
+        lock (discoveryLock)
+        {
+            if (gen >= discoveryGeneration)
+            {
+                lock (stateLock)
+                {
+                    discoveredTests = immutable;
+                    discoveryVersion++;
+                }
+                updated = true;
+            }
+        }
+        if (updated)
+            Fire();
         return GetDiscoveredTests();
+    }
+
+    /// <summary>
+    /// Runs workspace test discovery on a background thread, canceling and superseding any earlier in-flight
+    /// discovery so rapid refreshes never block the extension thread or overwrite newer results.
+    /// </summary>
+    public async Task<IReadOnlyList<DiscoveredTestCase>> DiscoverWorkspaceTestsAsync(
+        IReadOnlyList<string>? explicitRoots = null,
+        WorkspaceModelSnapshot? existingSnapshot = null,
+        CancellationToken cancellation = default)
+    {
+        // Capture host settings/roots on the calling (extension) thread before hopping to the thread pool.
+        IReadOnlyList<string>? capturedRoots = null;
+        WorkspaceScanOptions? scanOptions = null;
+        if (existingSnapshot is null)
+        {
+            if (host is not null)
+            {
+                var settings = host.GetSettings();
+                capturedRoots = explicitRoots is not null ? explicitRoots.ToArray() : host.GetWorkspaceRoots().ToArray();
+                scanOptions = new WorkspaceScanOptions
+                {
+                    WorkspaceState = host.WorkspaceStore,
+                    DefaultSolutionSetting = settings.DefaultSolution,
+                    DefaultConfiguration = settings.BuildConfiguration,
+                    DefaultTargetFramework = settings.TargetFramework,
+                };
+            }
+            else
+            {
+                capturedRoots = explicitRoots is not null ? explicitRoots.ToArray() : [];
+            }
+        }
+
+        CancellationTokenSource linkedCts;
+        CancellationTokenSource? previousCts;
+        long gen;
+        lock (discoveryLock)
+        {
+            previousCts = activeDiscoveryCts;
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            activeDiscoveryCts = linkedCts;
+            gen = ++discoveryGeneration;
+        }
+
+        if (previousCts is not null)
+        {
+            try { previousCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        try
+        {
+            var token = linkedCts.Token;
+            var snap = existingSnapshot ?? await workspaceModel.ScanAsync(capturedRoots!, scanOptions, token).ConfigureAwait(false);
+            var found = await Task.Run(() => TestDiscovery.DiscoverTestsInWorkspace(workspaceModel, snap, token), token).ConfigureAwait(false);
+            var immutable = found.Count == 0 ? (IReadOnlyList<DiscoveredTestCase>)[] : Array.AsReadOnly(found.ToArray());
+
+            bool updated = false;
+            lock (discoveryLock)
+            {
+                if (gen == discoveryGeneration)
+                {
+                    lock (stateLock)
+                    {
+                        discoveredTests = immutable;
+                        discoveryVersion++;
+                    }
+                    updated = true;
+                }
+            }
+            if (updated)
+                Fire();
+            return GetDiscoveredTests();
+        }
+        finally
+        {
+            lock (discoveryLock)
+            {
+                if (ReferenceEquals(activeDiscoveryCts, linkedCts))
+                    activeDiscoveryCts = null;
+            }
+            linkedCts.Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        CancellationTokenSource? cts;
+        lock (discoveryLock)
+        {
+            cts = activeDiscoveryCts;
+            activeDiscoveryCts = null;
+            discoveryGeneration++;
+        }
+        if (cts is not null)
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
     }
 
     public async Task<JsonObject> ReconcileWithDotnetListAsync(string projectOrSlnPath)
     {
         static JsonObject Failed() => new() { ["ok"] = false, ["listedCount"] = 0, ["matchedCount"] = 0, ["extraFromDotnet"] = new JsonArray() };
+        if (host is null) return Failed();
         var tooling = ServerDetector.DetectCSharpTooling(host.GetSettings());
         if (tooling.Dotnet.Path is not { } dotnet)
             return Failed();
@@ -100,7 +287,7 @@ public sealed partial class CSharpTestManager
         if (!res.Ok)
             return Failed();
         var listed = TestDiscovery.ParseDotnetListTestsOutput(res.Stdout);
-        var rec = TestDiscovery.ReconcileWithDotnetListTests(discoveredTests, listed);
+        var rec = TestDiscovery.ReconcileWithDotnetListTests(GetDiscoveredTests(), listed);
         return new JsonObject
         {
             ["ok"] = true,
@@ -112,16 +299,21 @@ public sealed partial class CSharpTestManager
 
     public async Task<TrxExecutionResult> RunTestsWithTrxAsync(TrxRunOptions options, CancellationToken cancellation = default)
     {
+        if (host is null)
+            return new TrxExecutionResult(false, 1, options.TargetPath, options.FilterFqn, null, "", "Host unavailable.");
         var settings = host.GetSettings();
         var tooling = ServerDetector.DetectCSharpTooling(settings);
         if (tooling.Dotnet.Path is not { } dotnet)
             return new TrxExecutionResult(false, 1, options.TargetPath, options.FilterFqn, null, "", "dotnet CLI not found.");
 
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        foreach (var t in discoveredTests)
+        lock (stateLock)
         {
-            if (string.IsNullOrEmpty(options.FilterFqn) || t.Fqn.Contains(options.FilterFqn, StringComparison.Ordinal))
-                Store(new TestCaseRunState { Fqn = t.Fqn, Outcome = TestOutcomeState.Running, LastRunAt = now });
+            foreach (var t in discoveredTests)
+            {
+                if (string.IsNullOrEmpty(options.FilterFqn) || t.Fqn.Contains(options.FilterFqn, StringComparison.Ordinal))
+                    StoreLocked(new TestCaseRunState { Fqn = t.Fqn, Outcome = TestOutcomeState.Running, LastRunAt = now });
+            }
         }
         Fire();
 
@@ -162,7 +354,7 @@ public sealed partial class CSharpTestManager
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            host.Log($"Could not read TRX results: {ex.Message}");
+            log?.Invoke($"Could not read TRX results: {ex.Message}");
         }
         finally
         {
@@ -176,21 +368,24 @@ public sealed partial class CSharpTestManager
     public void IngestTrxReport(ParsedTrxReport report)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        foreach (var item in report.Results)
+        lock (stateLock)
         {
-            string baseFqn = TrailingArgsRegex().Replace(item.Fqn, "", 1);
-            var existing = runStates.GetValueOrDefault(baseFqn);
-            bool sameRun = existing is not null && existing.LastRunAt == now;
-            string outcome = sameRun && existing!.Outcome == TestOutcomeState.Failed ? TestOutcomeState.Failed : item.Outcome;
-            Store(new TestCaseRunState
+            foreach (var item in report.Results)
             {
-                Fqn = baseFqn,
-                Outcome = outcome,
-                DurationMs = (sameRun ? existing!.DurationMs : 0) + item.DurationMs,
-                ErrorMessage = item.ErrorMessage ?? existing?.ErrorMessage,
-                StackFrames = item.StackFrames.Count > 0 ? item.StackFrames : existing?.StackFrames ?? [],
-                LastRunAt = now,
-            });
+                string baseFqn = TrailingArgsRegex().Replace(item.Fqn, "", 1);
+                var existing = runStates.GetValueOrDefault(baseFqn);
+                bool sameRun = existing is not null && existing.LastRunAt == now;
+                string outcome = sameRun && existing!.Outcome == TestOutcomeState.Failed ? TestOutcomeState.Failed : item.Outcome;
+                StoreLocked(new TestCaseRunState
+                {
+                    Fqn = baseFqn,
+                    Outcome = outcome,
+                    DurationMs = (sameRun ? existing!.DurationMs : 0) + item.DurationMs,
+                    ErrorMessage = item.ErrorMessage ?? existing?.ErrorMessage,
+                    StackFrames = item.StackFrames.Count > 0 ? item.StackFrames : existing?.StackFrames ?? [],
+                    LastRunAt = now,
+                });
+            }
         }
         Fire();
     }
@@ -279,10 +474,10 @@ public static class TestRunner
             CommandJs.Str(args, "workspaceRoot") is { Length: > 0 } root ? [Path.GetFullPath(root)] : null;
 
         // 1. Discover tests
-        subs.Add(host.Commands.Register("awacode.csharp.test.discover", async (rawArgs, _) =>
+        subs.Add(host.Commands.Register("awacode.csharp.test.discover", async (rawArgs, ct) =>
         {
             var args = CommandJs.ObjectArg(rawArgs);
-            var tests = testManager.DiscoverWorkspaceTests(Roots(args));
+            var tests = await testManager.DiscoverWorkspaceTestsAsync(Roots(args), cancellation: ct);
             JsonNode? reconciled = null;
             if (CommandJs.Truthy(args, "listTests") && DefaultTestTarget(workspaceModel.GetSnapshot()) is { } target)
                 reconciled = await testManager.ReconcileWithDotnetListAsync(target);
@@ -300,7 +495,7 @@ public static class TestRunner
         subs.Add(host.Commands.Register("awacode.csharp.test.runAll", async (rawArgs, ct) =>
         {
             var args = CommandJs.ObjectArg(rawArgs);
-            var tests = testManager.DiscoverWorkspaceTests(Roots(args));
+            var tests = await testManager.DiscoverWorkspaceTestsAsync(Roots(args), cancellation: ct);
             if (DefaultTestTarget(workspaceModel.GetSnapshot()) is not { } target)
             {
                 await host.NotifyAsync(NotifyLevel.Warning, "No C# solution or test project found.");

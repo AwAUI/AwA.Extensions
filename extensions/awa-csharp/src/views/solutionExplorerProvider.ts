@@ -150,6 +150,31 @@ export class SolutionExplorerProvider implements TreeDataProvider<SolutionTreeNo
 		return this.snapshot;
 	}
 
+	public async refreshAsync(explicitRoots?: string[], signal?: AbortSignal): Promise<WorkspaceModelSnapshot | null> {
+		const settings = this.runtime.getSettings();
+		const roots = explicitRoots ?? this.runtime.getWorkspaceRoots();
+		const scanned = await this.workspaceModel.scanAsync(roots, {
+			workspaceState: this.runtime.context.workspaceState,
+			defaultSolutionSetting: settings.defaultSolution,
+			defaultConfiguration: settings.buildConfiguration,
+			defaultTargetFramework: settings.targetFramework,
+			signal,
+		});
+		if (!scanned || signal?.aborted) {
+			return null;
+		}
+		this.assetsCache.clear();
+		this.snapshot = scanned;
+		this.emitter.fire(undefined);
+		return scanned;
+	}
+
+	public applySnapshot(nextSnapshot: WorkspaceModelSnapshot): void {
+		this.assetsCache.clear();
+		this.snapshot = nextSnapshot;
+		this.emitter.fire(undefined);
+	}
+
 	public getStartupProjectPath(): string | null {
 		const saved = this.runtime.context.workspaceState?.get<string>(STATE_STARTUP_PROJECT);
 		if (saved) return resolve(saved);
@@ -161,10 +186,12 @@ export class SolutionExplorerProvider implements TreeDataProvider<SolutionTreeNo
 	}
 
 	private ensureSnapshot(): WorkspaceModelSnapshot {
-		if (!this.snapshot) {
-			return this.refresh();
+		const existing = this.snapshot ?? this.workspaceModel.getSnapshot();
+		if (existing) {
+			this.snapshot = existing;
+			return existing;
 		}
-		return this.snapshot;
+		return this.refresh();
 	}
 
 	private getAssetsGraph(project: ParsedProject): ProjectAssetsGraph {
@@ -721,9 +748,9 @@ export function registerSolutionExplorerView(
 	const { vscode, context } = runtime;
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('awacode.csharp.solutionExplorer.refresh', () => {
-			const snap = provider.refresh();
-			return { ok: true, projectCount: snap.projects.length, activeSolution: snap.activeSolution?.filePath ?? null };
+		vscode.commands.registerCommand('awacode.csharp.solutionExplorer.refresh', async () => {
+			const snap = (await provider.refreshAsync()) ?? workspaceModel.getSnapshot();
+			return { ok: true, projectCount: snap?.projects.length ?? 0, activeSolution: snap?.activeSolution?.filePath ?? null };
 		})
 	);
 
