@@ -18,6 +18,7 @@ const DEFAULT_REPOSITORY = 'AwAUI/AwA.Extensions';
 
 const EXCLUDED_TOP_LEVEL = new Set([
 	'src',
+	'native',
 	'test',
 	'tests',
 	'node_modules',
@@ -42,6 +43,16 @@ const CONTENT_TYPES = {
 	txt: 'text/plain',
 	vsixmanifest: 'text/xml',
 	xml: 'application/xml',
+};
+
+// VS Code target platforms → .NET runtime identifiers for awa.nativeMain (NativeAOT) builds.
+export const NATIVE_TARGETS = {
+	'darwin-arm64': 'osx-arm64',
+	'darwin-x64': 'osx-x64',
+	'linux-x64': 'linux-x64',
+	'linux-arm64': 'linux-arm64',
+	'win32-x64': 'win-x64',
+	'win32-arm64': 'win-arm64',
 };
 
 const crcTable = new Uint32Array(256);
@@ -140,7 +151,20 @@ function buildContentTypesXml(entries) {
 	return lines.join('\n') + '\n';
 }
 
-function buildVsixManifestXml(pkg, entryPaths) {
+// The universal (Node) package must not declare awa.nativeMain: AwA.Code refuses to install a package whose
+// declared native executable is missing. Platform packages keep it and ship the executable.
+function packageJsonWithoutNativeMain(pkg) {
+	const clone = JSON.parse(JSON.stringify(pkg));
+	if (clone.awa && typeof clone.awa === 'object') {
+		delete clone.awa.nativeMain;
+		if (Object.keys(clone.awa).length === 0) {
+			delete clone.awa;
+		}
+	}
+	return Buffer.from(JSON.stringify(clone, null, 2) + '\n', 'utf8');
+}
+
+function buildVsixManifestXml(pkg, entryPaths, targetPlatform = null) {
 	const categories = (pkg.categories ?? ['Other']).join(',');
 	const tags = (pkg.keywords ?? []).join(',');
 	const extensionKind = Array.isArray(pkg.extensionKind)
@@ -160,7 +184,7 @@ function buildVsixManifestXml(pkg, entryPaths) {
 		'<?xml version="1.0" encoding="utf-8"?>',
 		'<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">',
 		'  <Metadata>',
-		`    <Identity Language="en-US" Id="${escapeXml(pkg.name)}" Version="${escapeXml(pkg.version)}" Publisher="${escapeXml(pkg.publisher)}"/>`,
+		`    <Identity Language="en-US" Id="${escapeXml(pkg.name)}" Version="${escapeXml(pkg.version)}" Publisher="${escapeXml(pkg.publisher)}"${targetPlatform ? ` TargetPlatform="${escapeXml(targetPlatform)}"` : ''}/>`,
 		`    <DisplayName>${escapeXml(pkg.displayName ?? pkg.name)}</DisplayName>`,
 		`    <Description xml:space="preserve">${escapeXml(pkg.description ?? '')}</Description>`,
 		`    <Categories>${escapeXml(categories)}</Categories>`,
@@ -317,6 +341,10 @@ export function packExtensionInMemory(extDir, options = {}) {
 	const extensionId = `${pkg.publisher}.${pkg.name}`.toLowerCase();
 	const archiveFileName = `${extensionId}-${pkg.version}.vsix`;
 	const sourceEntries = collectExtensionFiles(extDir);
+	if (pkg.awa?.nativeMain) {
+		const manifestEntry = sourceEntries.find(e => e.path === 'extension/package.json');
+		manifestEntry.data = packageJsonWithoutNativeMain(pkg);
+	}
 	const entryPaths = new Set(sourceEntries.map(e => e.path));
 	const extRelDir = relative(repoRoot, extDir).replace(/\\/g, '/');
 
@@ -439,6 +467,8 @@ export function packAllExtensions(mode = 'build', options = {}) {
 
 		// Clean stale packaged files from previous builds so artifacts/ always matches current sources.
 		for (const existing of readdirSync(outDir)) {
+			// Platform-specific native packages (`id-version@platform.vsix`) are built separately by packNativeExtension.
+			if (existing.includes('@')) continue;
 			if (existing.endsWith('.vsix') || existing.endsWith('.vsix.sha256')) {
 				rmSync(join(outDir, existing), { force: true });
 			}
@@ -515,6 +545,61 @@ export function packAllExtensions(mode = 'build', options = {}) {
 	throw new Error(`Unknown pack mode '${mode}'. Expected 'build' or 'verify'.`);
 }
 
+/**
+ * Packs a platform-specific VSIX (`<id>-<version>@<platform>.vsix`) that ships the NativeAOT executable declared by
+ * `awa.nativeMain` next to the Node entry, so AwA.Code runs the native host and VS Code keeps using `main`.
+ */
+export function packNativeExtension(extDir, options) {
+	const targetPlatform = options.targetPlatform;
+	assert.ok(NATIVE_TARGETS[targetPlatform], `Unsupported target platform '${targetPlatform}'.`);
+	const pkg = JSON.parse(readFileSync(join(extDir, 'package.json'), 'utf8'));
+	const nativeMain = pkg.awa?.nativeMain;
+	assert.ok(nativeMain && typeof nativeMain === 'object' && typeof nativeMain.path === 'string',
+		`${extDir}: package.json has no awa.nativeMain.path`);
+	const exeSource = resolve(options.executablePath);
+	assert.ok(existsSync(exeSource), `Missing native executable '${exeSource}'. Run dotnet publish first.`);
+
+	const isWindows = targetPlatform.startsWith('win32-');
+	const exeRelative = nativeMain.path.replace(/^\.\//, '') + (isWindows && !nativeMain.path.endsWith('.exe') ? '.exe' : '');
+	const exeEntryPath = posix.join('extension', exeRelative);
+
+	const sourceEntries = collectExtensionFiles(extDir).filter(e => e.path !== exeEntryPath);
+	sourceEntries.push({ path: exeEntryPath, data: readFileSync(exeSource) });
+	if (isWindows && exeRelative !== nativeMain.path.replace(/^\.\//, '')) {
+		const manifestEntry = sourceEntries.find(e => e.path === 'extension/package.json');
+		const clone = JSON.parse(JSON.stringify(pkg));
+		clone.awa.nativeMain.path = exeRelative;
+		manifestEntry.data = Buffer.from(JSON.stringify(clone, null, 2) + '\n', 'utf8');
+	}
+	const entryPaths = new Set(sourceEntries.map(e => e.path));
+
+	const extensionId = `${pkg.publisher}.${pkg.name}`.toLowerCase();
+	const archiveFileName = `${extensionId}-${pkg.version}@${targetPlatform}.vsix`;
+	const allEntries = [
+		{ path: '[Content_Types].xml', data: Buffer.from(buildContentTypesXml(sourceEntries), 'utf8') },
+		{ path: 'extension.vsixmanifest', data: Buffer.from(buildVsixManifestXml(pkg, entryPaths, targetPlatform), 'utf8') },
+		...sourceEntries,
+	];
+	const archive = createDeterministicZip(allEntries);
+	const digest = sha256(archive);
+
+	const outDir = resolve(options.outDir ?? defaultArtifactsDir);
+	mkdirSync(outDir, { recursive: true });
+	const outVsix = join(outDir, archiveFileName);
+	writeFileSync(outVsix, archive);
+	writeFileSync(`${outVsix}.sha256`, `${digest}  ${archiveFileName}\n`, 'utf8');
+	return {
+		id: extensionId,
+		version: pkg.version,
+		targetPlatform,
+		assetName: archiveFileName,
+		vsixRelativePath: relative(repoRoot, outVsix).replace(/\\/g, '/'),
+		sha256: digest,
+		byteLength: archive.length,
+		entryCount: allEntries.length,
+	};
+}
+
 function parseCliArgs(argv) {
 	let mode = 'build';
 	const options = {};
@@ -528,6 +613,12 @@ function parseCliArgs(argv) {
 			options.repository = argv[++i];
 		} else if (arg === '--out-dir') {
 			options.outDir = argv[++i];
+		} else if (arg === '--extension') {
+			options.extension = argv[++i];
+		} else if (arg === '--target') {
+			options.targetPlatform = argv[++i];
+		} else if (arg === '--executable') {
+			options.executablePath = argv[++i];
 		} else {
 			throw new Error(`Unknown argument: ${arg}`);
 		}
@@ -538,6 +629,8 @@ function parseCliArgs(argv) {
 const isCli = resolve(process.argv[1] ?? '') === resolve(fileURLToPath(import.meta.url));
 if (isCli) {
 	const { mode, options } = parseCliArgs(process.argv.slice(2));
-	const result = packAllExtensions(mode, options);
+	const result = mode === 'native'
+		? packNativeExtension(join(extensionsRoot, options.extension ?? ''), options)
+		: packAllExtensions(mode, options);
 	console.log(JSON.stringify(result, null, 2));
 }

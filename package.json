@@ -14,6 +14,7 @@
     "verify:vsix": "NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs verify",
     "publish:ovsx": "NODE_NO_WARNINGS=1 node tools/publish-ovsx.mjs",
     "publish:ovsx:dry": "NODE_NO_WARNINGS=1 node tools/publish-ovsx.mjs --dry-run",
-    "test": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs && NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build && NODE_NO_WARNINGS=1 node --test extensions/*/test/*.test.mjs"
+    "test": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs && NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build && NODE_NO_WARNINGS=1 node --test extensions/*/test/*.test.mjs",
+    "pack:native": "NODE_NO_WARNINGS=1 node tools/build-native.mjs"
   }
 }

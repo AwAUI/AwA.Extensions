@@ -1,0 +1,234 @@
+{
+ "msb": {
+  "errorCount": 1,
+  "warningCount": 1,
+  "diagnostics": [
+   {
+    "file": "/src/App/Program.cs",
+    "line": 12,
+    "column": 5,
+    "severity": "error",
+    "code": "CS0103",
+    "message": "The name 'foo' does not exist in the current context",
+    "project": "/src/App/App.csproj"
+   },
+   {
+    "file": "C:\\repo\\Lib\\A.cs",
+    "line": 3,
+    "column": 10,
+    "severity": "warning",
+    "code": "CA1822",
+    "message": "Member 'X' does not access instance data",
+    "project": null
+   },
+   {
+    "file": "/x/y.cs",
+    "line": 1,
+    "column": 1,
+    "severity": "info",
+    "code": "IDE0005",
+    "message": "Using directive is unnecessary.",
+    "project": "/p.csproj"
+   }
+  ]
+ },
+ "tests": {
+  "passed": 15,
+  "failed": 2,
+  "skipped": 1,
+  "total": 18
+ },
+ "mtp": {
+  "passed": 9,
+  "failed": 1,
+  "skipped": 0,
+  "total": 10
+ },
+ "ids": [
+  "Package ID cannot be empty / 请输入 NuGet 包 ID。",
+  "Package ID cannot be empty / 请输入 NuGet 包 ID。",
+  null,
+  "Invalid NuGet package ID format (e.g. Newtonsoft.Json or Serilog.AspNetCore).",
+  "Invalid NuGet package ID format (e.g. Newtonsoft.Json or Serilog.AspNetCore).",
+  null,
+  null,
+  "Invalid NuGet package ID format (e.g. Newtonsoft.Json or Serilog.AspNetCore).",
+  "Invalid NuGet package ID format (e.g. Newtonsoft.Json or Serilog.AspNetCore).",
+  null
+ ],
+ "tasks": {
+  "version": "2.0.0",
+  "tasks": [
+   {
+    "label": "dotnet: build",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "build",
+     "${workspaceFolder}/Demo.slnx",
+     "-c",
+     "Release",
+     "/property:GenerateFullPaths=true"
+    ],
+    "group": {
+     "kind": "build",
+     "isDefault": true
+    },
+    "problemMatcher": "$awa-msCompile"
+   },
+   {
+    "label": "dotnet: test",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "test",
+     "${workspaceFolder}/Demo.slnx",
+     "-c",
+     "Release"
+    ],
+    "group": {
+     "kind": "test",
+     "isDefault": true
+    },
+    "problemMatcher": "$awa-msCompile"
+   },
+   {
+    "label": "dotnet: clean",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "clean",
+     "${workspaceFolder}/Demo.slnx"
+    ],
+    "problemMatcher": "$awa-msCompile"
+   },
+   {
+    "label": "dotnet: watch",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "watch",
+     "build",
+     "${workspaceFolder}/Demo.slnx"
+    ],
+    "isBackground": true,
+    "problemMatcher": "$awa-msCompile"
+   }
+  ]
+ },
+ "launch": {
+  "version": "0.2.0",
+  "configurations": [
+   {
+    "name": "Launch App (netcoredbg)",
+    "type": "awa-coreclr",
+    "request": "launch",
+    "preLaunchTask": "dotnet: build",
+    "program": "${workspaceFolder}/src/App/bin/Release/net10.0/App.dll",
+    "args": [],
+    "cwd": "${workspaceFolder}/src/App",
+    "stopAtEntry": false,
+    "console": "internalConsole"
+   },
+   {
+    "name": "Launch Root (netcoredbg)",
+    "type": "awa-coreclr",
+    "request": "launch",
+    "preLaunchTask": "dotnet: build",
+    "program": "${workspaceFolder}/bin/Release/net11.0/RootAsm.dll",
+    "args": [],
+    "cwd": "${workspaceFolder}",
+    "stopAtEntry": false,
+    "console": "internalConsole"
+   },
+   {
+    "name": ".NET Attach (netcoredbg)",
+    "type": "awa-coreclr",
+    "request": "attach",
+    "processId": "${command:pickProcess}"
+   }
+  ]
+ },
+ "launchEmpty": {
+  "version": "0.2.0",
+  "configurations": [
+   {
+    "name": ".NET Launch (netcoredbg)",
+    "type": "awa-coreclr",
+    "request": "launch",
+    "preLaunchTask": "dotnet: build",
+    "program": "${workspaceFolder}/bin/Debug/net11.0/${workspaceFolderBasename}.dll",
+    "args": [],
+    "cwd": "${workspaceFolder}",
+    "stopAtEntry": false
+   },
+   {
+    "name": ".NET Attach (netcoredbg)",
+    "type": "awa-coreclr",
+    "request": "attach",
+    "processId": "${command:pickProcess}"
+   }
+  ]
+ },
+ "tasksEmpty": {
+  "version": "2.0.0",
+  "tasks": [
+   {
+    "label": "dotnet: build",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "build",
+     "${workspaceFolder}",
+     "-c",
+     "Debug",
+     "/property:GenerateFullPaths=true"
+    ],
+    "group": {
+     "kind": "build",
+     "isDefault": true
+    },
+    "problemMatcher": "$awa-msCompile"
+   },
+   {
+    "label": "dotnet: test",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "test",
+     "${workspaceFolder}",
+     "-c",
+     "Debug"
+    ],
+    "group": {
+     "kind": "test",
+     "isDefault": true
+    },
+    "problemMatcher": "$awa-msCompile"
+   },
+   {
+    "label": "dotnet: clean",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "clean",
+     "${workspaceFolder}"
+    ],
+    "problemMatcher": "$awa-msCompile"
+   },
+   {
+    "label": "dotnet: watch",
+    "type": "process",
+    "command": "dotnet",
+    "args": [
+     "watch",
+     "build",
+     "${workspaceFolder}"
+    ],
+    "isBackground": true,
+    "problemMatcher": "$awa-msCompile"
+   }
+  ]
+ },
+ "stringify": "{\n  \"version\": \"0.2.0\",\n  \"configurations\": [\n    {\n      \"name\": \"Launch App (netcoredbg)\",\n      \"type\": \"awa-coreclr\",\n      \"request\": \"launch\",\n      \"preLaunchTask\": \"dotnet: build\",\n      \"program\": \"${workspaceFolder}/src/App/bin/Release/net10.0/App.dll\",\n      \"args\": [],\n      \"cwd\": \"${workspaceFolder}/src/App\",\n      \"stopAtEntry\": false,\n      \"console\": \"internalConsole\"\n    },\n    {\n      \"name\": \"Launch Root (netcoredbg)\",\n      \"type\": \"awa-coreclr\",\n      \"request\": \"launch\",\n      \"preLaunchTask\": \"dotnet: build\",\n      \"program\": \"${workspaceFolder}/bin/Release/net11.0/RootAsm.dll\",\n      \"args\": [],\n      \"cwd\": \"${workspaceFolder}\",\n      \"stopAtEntry\": false,\n      \"console\": \"internalConsole\"\n    },\n    {\n      \"name\": \".NET Attach (netcoredbg)\",\n      \"type\": \"awa-coreclr\",\n      \"request\": \"attach\",\n      \"processId\": \"${command:pickProcess}\"\n    }\n  ]\n}"
+}

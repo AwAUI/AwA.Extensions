@@ -53,6 +53,17 @@
     "workspace"
   ],
   "main": "./dist/extension.js",
+  "awa": {
+    "nativeMain": {
+      "path": "dist/awa-csharp",
+      "protocol": 2,
+      "documentSync": "selector",
+      "dev": {
+        "command": "dotnet",
+        "args": ["run", "--project", "native/AwaCSharp.Native.csproj", "--no-launch-profile"]
+      }
+    }
+  },
   "activationEvents": [
     "onLanguage:csharp",
     "onLanguage:msbuild",

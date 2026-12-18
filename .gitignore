@@ -16,3 +16,9 @@ extensions/*/dist/
 *.log
 coverage/
 .nyc_output/
+
+# NativeAOT extension hosts (extensions/<name>/native)
+extensions/*/native/bin/
+extensions/*/native/obj/
+extensions/*/native/tests/bin/
+extensions/*/native/tests/obj/

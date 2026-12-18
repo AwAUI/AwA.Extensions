@@ -607,7 +607,11 @@ test('2. Solution & MSBuild parsing: real AwA.Code.slnx (read-only) + synthetic 
 	if (existsSync(realAwaCodeSlnx)) {
 		const parsedSlnx = api.parsers.parseSlnx(readFileSync(realAwaCodeSlnx, 'utf8'), realAwaCodeSlnx);
 		assert.equal(parsedSlnx.format, 'slnx');
-		assert.deepEqual(parsedSlnx.projects.map(p => p.name), ['AwA.Code.Core', 'AwA.Code.Desktop', 'AwA.Code.Tests']);
+		// The real solution grows over time (e.g. AwA.Code.Extensibility, samples); its core projects stay.
+		const names = parsedSlnx.projects.map(p => p.name);
+		for (const required of ['AwA.Code.Core', 'AwA.Code.Desktop', 'AwA.Code.Tests']) {
+			assert.ok(names.includes(required), `${required} missing from ${names.join(', ')}`);
+		}
 	}
 
 	const tempRoot = mkdtempSync(join(tmpdir(), 'awa-csharp-sln-'));
