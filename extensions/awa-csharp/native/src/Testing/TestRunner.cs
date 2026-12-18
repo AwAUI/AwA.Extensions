@@ -372,7 +372,7 @@ public sealed partial class CSharpTestManager : IDisposable
         {
             foreach (var item in report.Results)
             {
-                string baseFqn = TrailingArgsRegex().Replace(item.Fqn, "", 1);
+                string baseFqn = TrailingArgsRegex().ReplaceLiteral(item.Fqn, "", 1);
                 var existing = runStates.GetValueOrDefault(baseFqn);
                 bool sameRun = existing is not null && existing.LastRunAt == now;
                 string outcome = sameRun && existing!.Outcome == TestOutcomeState.Failed ? TestOutcomeState.Failed : item.Outcome;

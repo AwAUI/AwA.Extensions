@@ -235,7 +235,7 @@ public static partial class TrxParser
             var body = m.Groups[2].Success ? m.Groups[2].Value : "";
             var testId = attrs.GetValueOrDefault("testId") ?? "";
             var testName = attrs.GetValueOrDefault("testName") ?? "";
-            var fqn = fqnByTestId.TryGetValue(testId, out var known) ? known : TrailingParensRegex().Replace(testName, "", 1);
+            var fqn = fqnByTestId.TryGetValue(testId, out var known) ? known : TrailingParensRegex().ReplaceLiteral(testName, "", 1);
             var outcome = NormalizeOutcome(attrs.GetValueOrDefault("outcome"));
             var durationMs = ParseTrxDurationMs(attrs.GetValueOrDefault("duration"));
 

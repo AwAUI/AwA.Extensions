@@ -378,6 +378,8 @@ public class SolutionTests
             var t = g.Targets[g.TargetFrameworks[0]];
             Assert.Contains(t.DirectPackages, p => p.Id.Equals("xunit", StringComparison.OrdinalIgnoreCase) || p.Id.StartsWith("xunit.v3", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(t.ProjectReferences, r => r.Name == "AwA.Code.Core" && r.IsDirect);
+            // xunit (v2 and v3) ships its Roslyn analyzers in the transitive xunit.analyzers package.
+            Assert.Contains(t.Analyzers, a => a.PackageId == "xunit.analyzers");
         }
     }
 

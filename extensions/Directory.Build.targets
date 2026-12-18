@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Size-first NativeAOT settings shared by every official extension host (extensions/<name>/native/*.csproj).
+    Each host is a single executable in a platform VSIX, so every kilobyte is download and install size.
+    Only applies to PublishAot projects; the xUnit test projects keep the regular runtime behaviour.
+  -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <OptimizationPreference>Size</OptimizationPreference>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Runtime features no extension host uses. -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <NullabilityInfoContextSupport>false</NullabilityInfoContextSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(Configuration)' == 'Release'">
+    <StripSymbols>true</StripSymbols>
+    <!-- Exceptions keep their messages (shown to users); stack traces lose method names (no reflection stack data). -->
+    <StackTraceSupport>false</StackTraceSupport>
+    <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
+    <DebuggerSupport>false</DebuggerSupport>
+  </PropertyGroup>
+</Project>

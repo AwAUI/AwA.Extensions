@@ -1,8 +1,8 @@
 {
   "name": "csharp",
   "displayName": "AwA C# (.NET & Roslyn — Dev Kit Edition)",
-  "description": "100% open-source MIT C# Dev Kit parity for AwA.Code and VS Code: .NET Project & Solution Scaffolding Wizard, standard .editorconfig generator, Solution Explorer TreeView with project.assets.json dependency/analyzer graph & per-project actions, Test Explorer & TRX runner with stack-frame jump + CodeLens (xUnit/NUnit/MSTest), NuGet v3 search & CPM manager, zero-config F5 netcoredbg & launchSettings.json, Hot Reload, full Roslyn Inlay Hints settings, 3-piece live Status Bar, C# 1..15/Razor/AwAUI grammars, 53 snippets, and 8 AST-lite refactorings.",
-  "version": "0.3.1",
+  "description": "100% open-source MIT C# Dev Kit parity for AwA.Code, implemented as a NativeAOT C# extension host: .NET Project & Solution Scaffolding Wizard, standard .editorconfig generator, Solution Explorer TreeView with project.assets.json dependency/analyzer graph & per-project actions, Test Explorer & TRX runner with stack-frame jump + CodeLens (xUnit/NUnit/MSTest), NuGet v3 search & CPM manager, zero-config F5 netcoredbg & launchSettings.json, Hot Reload, full Roslyn Inlay Hints settings, 3-piece live Status Bar, C# 1..15/MSBuild/.sln/Razor grammars, 53 snippets, and 8 AST-lite refactorings.",
+  "version": "0.4.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -45,14 +45,12 @@
     "mstest",
     "razor",
     "blazor",
-    "awaui",
     "netcoredbg",
     "hot-reload"
   ],
   "extensionKind": [
     "workspace"
   ],
-  "main": "./dist/extension.js",
   "awa": {
     "nativeMain": {
       "path": "dist/awa-csharp",
@@ -69,7 +67,6 @@
     "onLanguage:msbuild",
     "onLanguage:sln",
     "onLanguage:razor",
-    "onLanguage:awaui",
     "workspaceContains:**/*.slnx",
     "workspaceContains:**/*.sln",
     "workspaceContains:**/*.csproj",
@@ -187,17 +184,6 @@
           ".cshtml"
         ],
         "configuration": "./markup-language-configuration.json"
-      },
-      {
-        "id": "awaui",
-        "aliases": [
-          "AwAUI",
-          "AwAUI Markup"
-        ],
-        "extensions": [
-          ".awaui"
-        ],
-        "configuration": "./markup-language-configuration.json"
       }
     ],
     "grammars": [
@@ -220,11 +206,6 @@
         "language": "razor",
         "scopeName": "text.html.cshtml",
         "path": "./syntaxes/razor.tmLanguage.json"
-      },
-      {
-        "language": "awaui",
-        "scopeName": "text.html.awaui",
-        "path": "./syntaxes/awaui.tmLanguage.json"
       }
     ],
     "snippets": [

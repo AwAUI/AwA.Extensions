@@ -39,7 +39,7 @@ public static partial class NamespaceResolver
         // Split on dots inside a single directory segment (e.g. "AwA.Core") and sanitize each sub-part.
         var subParts = trimmed.Split('.').Select(part =>
         {
-            string cleaned = NonIdentifierCharRegex().Replace(part, "_");
+            string cleaned = NonIdentifierCharRegex().ReplaceLiteral(part, "_");
             cleaned = LeadingUnderscoresRegex().Replace(cleaned, m => m.Value.Length > 1 ? "_" : m.Value, 1);
             if (cleaned.Length == 0)
                 return "";

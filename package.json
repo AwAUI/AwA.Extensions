@@ -2,17 +2,17 @@
   "name": "awa-extensions",
   "version": "0.1.0",
   "private": true,
-  "description": "Official AwA.Code & VS Code compatible extensions monorepo (zero-dependency Node 24 build & deterministic OPC VSIX packager).",
+  "description": "Official AwA.Code extensions monorepo: NativeAOT C# extension hosts (AwA.Code.Extensibility) with a zero-dependency Node build script for deterministic OPC VSIX packaging.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "node --no-warnings tools/build-extensions.mjs",
-    "pack": "node --no-warnings tools/build-extensions.mjs && node --no-warnings tools/pack-vsix.mjs build",
+    "pack": "node --no-warnings tools/pack-vsix.mjs build",
     "verify:vsix": "node --no-warnings tools/pack-vsix.mjs verify",
-    "test": "node --no-warnings tools/build-extensions.mjs && node --no-warnings tools/pack-vsix.mjs build && node --no-warnings --test extensions/*/test/*.test.mjs",
-    "pack:native": "node --no-warnings tools/build-native.mjs"
+    "test": "node --no-warnings tools/pack-vsix.mjs build && node --no-warnings --test extensions/*/test/*.test.mjs",
+    "pack:native": "node --no-warnings tools/build-native.mjs",
+    "test:native": "node --no-warnings tools/test-native.mjs"
   }
 }

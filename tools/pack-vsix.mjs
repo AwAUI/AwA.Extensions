@@ -9,15 +9,17 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateRawSync } from 'node:zlib';
+import { constants as zlibConstants, deflateRawSync } from 'node:zlib';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const extensionsRoot = join(repoRoot, 'extensions');
 const defaultArtifactsDir = join(repoRoot, 'artifacts');
 const DEFAULT_REPOSITORY = 'AwAUI/AwA.Extensions';
 
+// `dist/` only ever holds the NativeAOT executable, which platform packages add explicitly (packNativeExtension).
 const EXCLUDED_TOP_LEVEL = new Set([
 	'src',
+	'dist',
 	'native',
 	'test',
 	'tests',
@@ -164,8 +166,8 @@ function buildContentTypesXml(entries) {
 	return lines.join('\n') + '\n';
 }
 
-// The universal (Node) package must not declare awa.nativeMain: AwA.Code refuses to install a package whose
-// declared native executable is missing. Platform packages keep it and ship the executable.
+// The universal package must not declare awa.nativeMain: AwA.Code refuses to install a package whose declared native
+// executable is missing. Platform packages keep it and ship the executable.
 function packageJsonWithoutNativeMain(pkg) {
 	const clone = JSON.parse(JSON.stringify(pkg));
 	if (clone.awa && typeof clone.awa === 'object') {
@@ -239,8 +241,47 @@ function buildVsixManifestXml(pkg, entryPaths, targetPlatform = null) {
 	return lines.join('\n') + '\n';
 }
 
+// Smallest raw deflate stream over the zlib strategies at maximum level/memory (deterministic for a given zlib build).
+const DEFLATE_STRATEGIES = [zlibConstants.Z_DEFAULT_STRATEGY, zlibConstants.Z_FILTERED];
+function smallestDeflate(raw) {
+	let best = null;
+	for (const strategy of DEFLATE_STRATEGIES) {
+		const candidate = deflateRawSync(raw, { level: 9, memLevel: 9, windowBits: 15, strategy });
+		if (best === null || candidate.length < best.length) best = candidate;
+	}
+	return best;
+}
+
+// JSON payloads (manifest, grammars, snippets, language configuration) ship minified when they are strict JSON;
+// JSONC files (comments/trailing commas) are kept byte-for-byte.
+const MINIFIABLE_JSON = /\.(json|code-snippets)$/i;
+export function compactEntries(entries) {
+	return entries.map(entry => {
+		if (!MINIFIABLE_JSON.test(entry.path)) return entry;
+		const text = Buffer.isBuffer(entry.data) ? entry.data.toString('utf8') : entry.data;
+		try {
+			const minified = Buffer.from(JSON.stringify(JSON.parse(text.replace(/^\uFEFF/, ''))), 'utf8');
+			return minified.length < Buffer.byteLength(text) ? { ...entry, data: minified } : entry;
+		} catch {
+			return entry;
+		}
+	});
+}
+
+// Identifies POSIX executable payloads (ELF, Mach-O, Universal binary, or shebang script) by header bytes so
+// packaged permissions are deterministic across build OSes regardless of checkout file modes.
+function isPosixExecutablePayload(data) {
+	const buf = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+	if (buf.length < 2) return false;
+	if (buf[0] === 0x23 && buf[1] === 0x21) return true; // #!
+	if (buf.length < 4) return false;
+	if (buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46) return true; // \x7fELF
+	const magic = buf.readUInt32BE(0);
+	return magic === 0xfeedface || magic === 0xfeedfacf || magic === 0xcefaedfe || magic === 0xcffaedfe || magic === 0xcafebabe;
+}
+
 // Deterministic ZIP builder: fixed DOS timestamp 1980-01-01 00:00:00, UTF-8 names, deflate level 9,
-// POSIX regular file external attrs (0o100644), sorted lexicographically.
+// POSIX regular file external attrs (0o100755 when entry.executable is true, else 0o100644), sorted lexicographically.
 export function createDeterministicZip(entries) {
 	const seen = new Set();
 	const sorted = [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -260,7 +301,7 @@ export function createDeterministicZip(entries) {
 
 		const nameBuf = Buffer.from(entry.path, 'utf8');
 		const raw = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data, 'utf8');
-		const deflated = deflateRawSync(raw, { level: 9 });
+		const deflated = smallestDeflate(raw);
 		const useDeflate = deflated.length < raw.length;
 		const method = useDeflate ? 8 : 0;
 		const compressed = useDeflate ? deflated : raw;
@@ -297,7 +338,8 @@ export function createDeterministicZip(entries) {
 		centralHeader.writeUInt16LE(0, 32);
 		centralHeader.writeUInt16LE(0, 34);
 		centralHeader.writeUInt16LE(0, 36);
-		centralHeader.writeUInt32LE((0o100644 << 16) >>> 0, 38); // regular file -rw-r--r--
+		const posixMode = entry.executable ? 0o100755 : 0o100644;
+		centralHeader.writeUInt32LE((posixMode << 16) >>> 0, 38); // regular file -rwxr-xr-x or -rw-r--r--
 		centralHeader.writeUInt32LE(offset, 42);
 
 		centralParts.push(centralHeader, nameBuf);
@@ -334,8 +376,22 @@ function deriveCapabilities(pkg) {
 	if (contributes.views && Object.keys(contributes.views).length > 0) caps.push('views');
 	if (contributes.viewsContainers && Object.keys(contributes.viewsContainers).length > 0) caps.push('viewsContainers');
 	if (contributes.awacode?.languageServers) caps.push('languageServers');
-	if (pkg.main) caps.push('extensionHostRuntime');
+	if (pkg.awa?.nativeMain) caps.push('nativeHost');
 	return caps;
+}
+
+/**
+ * Resolves a `%key%` manifest placeholder against the extension's default `package.nls.json` (the catalog is
+ * language-neutral; AwA.Code localizes the installed manifest itself).
+ */
+function localizeManifestString(extDir, value) {
+	if (typeof value !== 'string') return value;
+	const match = /^%([^%]+)%$/.exec(value);
+	if (!match) return value;
+	const nlsPath = join(extDir, 'package.nls.json');
+	if (!existsSync(nlsPath)) return value;
+	const resolved = JSON.parse(readFileSync(nlsPath, 'utf8'))[match[1]];
+	return typeof resolved === 'string' ? resolved : value;
 }
 
 export function packExtensionInMemory(extDir, options = {}) {
@@ -346,18 +402,21 @@ export function packExtensionInMemory(extDir, options = {}) {
 	const pkgPath = join(extDir, 'package.json');
 	const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
 	assert.ok(pkg.publisher && pkg.name && pkg.version, `Invalid package.json in ${extDir}`);
-	if (pkg.main) {
-		const mainAbs = resolve(extDir, pkg.main);
-		assert.ok(existsSync(mainAbs), `Missing compiled main entry '${pkg.main}' in ${extDir}. Run npm run build first.`);
-	}
+	// Official extensions ship only as NativeAOT C# hosts (awa.nativeMain); there is no Node entry point.
+	assert.ok(!pkg.main && !pkg.browser, `${extDir}: official extensions must not declare a Node 'main'/'browser' entry.`);
+	assert.ok(pkg.awa?.nativeMain && typeof pkg.awa.nativeMain.path === 'string',
+		`${extDir}: official extensions must declare awa.nativeMain (a NativeAOT C# host).`);
 
 	const extensionId = `${pkg.publisher}.${pkg.name}`.toLowerCase();
 	const archiveFileName = `${extensionId}-${pkg.version}.vsix`;
-	const sourceEntries = collectExtensionFiles(extDir);
-	if (pkg.awa?.nativeMain) {
-		const manifestEntry = sourceEntries.find(e => e.path === 'extension/package.json');
-		manifestEntry.data = packageJsonWithoutNativeMain(pkg);
-	}
+	let sourceEntries = collectExtensionFiles(extDir);
+	// The universal package is the declarative fallback for platforms without a native build (grammars, language
+	// configuration, snippets, settings). A bundled language server (server/) is started by the native host, so only
+	// platform packages carry it.
+	sourceEntries = sourceEntries.filter(e => !e.path.startsWith('extension/server/'));
+	const manifestEntry = sourceEntries.find(e => e.path === 'extension/package.json');
+	manifestEntry.data = packageJsonWithoutNativeMain(pkg);
+	sourceEntries = compactEntries(sourceEntries);
 	const entryPaths = new Set(sourceEntries.map(e => e.path));
 	const extRelDir = relative(repoRoot, extDir).replace(/\\/g, '/');
 
@@ -390,8 +449,8 @@ export function packExtensionInMemory(extDir, options = {}) {
 		publisher: pkg.publisher,
 		name: pkg.name,
 		version: pkg.version,
-		displayName: pkg.displayName ?? pkg.name,
-		description: pkg.description ?? '',
+		displayName: localizeManifestString(extDir, pkg.displayName) ?? pkg.name,
+		description: localizeManifestString(extDir, pkg.description) ?? '',
 		categories: pkg.categories ?? ['Other'],
 		directory: extRelDir,
 		assetName: archiveFileName,
@@ -465,7 +524,7 @@ function buildCatalogObject(builtList, repository, releaseTag) {
 /**
  * Platform-specific packages (`<id>-<version>-<platform>.vsix`, built by tools/build-native.mjs) already present in
  * <paramref name="outDir"/> for the extension's current version. They carry the NativeAOT host; the catalog lists them
- * next to the universal (Node-only) package so AwA.Code can pick the one matching its platform.
+ * next to the universal (declarative-only) package so AwA.Code can pick the one matching its platform.
  */
 function collectPlatformAssets(outDir, item) {
 	if (!existsSync(outDir)) return [];
@@ -524,8 +583,13 @@ export function packAllExtensions(mode = 'build', options = {}) {
 
 		// Clean stale packaged files from previous builds so artifacts/ always matches current sources.
 		for (const existing of readdirSync(outDir)) {
-			// Platform-specific native packages (`id-version-platform.vsix`) are built separately by packNativeExtension.
-			if (platformOfArchive(existing) !== null) continue;
+			// Platform-specific native packages (`id-version-platform.vsix`) are built separately by packNativeExtension;
+			// keep the ones of each extension's current version and drop those left over from older versions.
+			if (platformOfArchive(existing) !== null) {
+				const owner = builtList.find(item => existing.startsWith(`${item.id}-`));
+				if (owner && !existing.startsWith(`${owner.id}-${owner.version}-`)) rmSync(join(outDir, existing), { force: true });
+				continue;
+			}
 			if (existing.endsWith('.vsix') || existing.endsWith('.vsix.sha256')) {
 				rmSync(join(outDir, existing), { force: true });
 			}
@@ -612,7 +676,7 @@ export function packAllExtensions(mode = 'build', options = {}) {
 
 /**
  * Packs a platform-specific VSIX (`<id>-<version>-<platform>.vsix`) that ships the NativeAOT executable declared by
- * `awa.nativeMain` next to the Node entry, so AwA.Code runs the native host and VS Code keeps using `main`.
+ * `awa.nativeMain` (and, when staged, the bundled language server under server/).
  */
 export function packNativeExtension(extDir, options) {
 	const targetPlatform = options.targetPlatform;
@@ -628,17 +692,31 @@ export function packNativeExtension(extDir, options) {
 	const exeRelative = nativeMain.path.replace(/^\.\//, '') + (isWindows && !nativeMain.path.endsWith('.exe') ? '.exe' : '');
 	const exeEntryPath = posix.join('extension', exeRelative);
 
-	const sourceEntries = collectExtensionFiles(extDir).filter(e => e.path !== exeEntryPath);
-	sourceEntries.push({ path: exeEntryPath, data: readFileSync(exeSource) });
+	let sourceEntries = collectExtensionFiles(extDir).filter(e => e.path !== exeEntryPath);
+	if (!isWindows) {
+		sourceEntries = sourceEntries.map(e => (isPosixExecutablePayload(e.data) ? { ...e, executable: true } : e));
+	}
+	sourceEntries.push({ path: exeEntryPath, data: readFileSync(exeSource), executable: !isWindows });
 	if (isWindows && exeRelative !== nativeMain.path.replace(/^\.\//, '')) {
 		const manifestEntry = sourceEntries.find(e => e.path === 'extension/package.json');
 		const clone = JSON.parse(JSON.stringify(pkg));
 		clone.awa.nativeMain.path = exeRelative;
 		manifestEntry.data = Buffer.from(JSON.stringify(clone, null, 2) + '\n', 'utf8');
 	}
+	sourceEntries = compactEntries(sourceEntries);
 	const entryPaths = new Set(sourceEntries.map(e => e.path));
 
 	const extensionId = `${pkg.publisher}.${pkg.name}`.toLowerCase();
+	const warnings = [];
+	if (extensionId === 'awacode.awaui') {
+		const hasBundledLsp = entryPaths.has('extension/server/awaui-lsp.dll')
+			|| entryPaths.has(`extension/server/awaui-lsp${isWindows ? '.exe' : ''}`);
+		if (!hasBundledLsp) {
+			const warning = `Warning: packing ${extensionId} (${targetPlatform}) without staged server/awaui-lsp.dll (or native server/awaui-lsp); .awaui files will lack bundled LSP unless awaui.lsp.path or awaui.repoPath is configured.`;
+			warnings.push(warning);
+			console.warn(warning);
+		}
+	}
 	const archiveFileName = `${extensionId}-${pkg.version}-${targetPlatform}.vsix`;
 	const allEntries = [
 		{ path: '[Content_Types].xml', data: Buffer.from(buildContentTypesXml(sourceEntries), 'utf8') },
@@ -662,6 +740,7 @@ export function packNativeExtension(extDir, options) {
 		sha256: digest,
 		byteLength: archive.length,
 		entryCount: allEntries.length,
+		warnings,
 	};
 }
 

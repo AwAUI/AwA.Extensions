@@ -2,10 +2,10 @@ using AwA.Code.Extensibility;
 
 namespace AwaCSharp;
 
-/// <summary>Native entry point of awacode.csharp v0.3.1 (port of src/extension.ts).</summary>
+/// <summary>Entry point of awacode.csharp: the NativeAOT host AwA.Code runs for <c>awa.nativeMain</c>.</summary>
 public sealed class CSharpExtension : IAwaExtension
 {
-    public const string Version = "0.3.1";
+    public const string Version = "0.4.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -105,6 +105,8 @@ public sealed class CSharpExtension : IAwaExtension
         // Solution Explorer TreeView ("C# 项目详细信息")
         var solutionExplorer = SolutionExplorerProvider.RegisterSolutionExplorerView(host, workspaceModel);
         SolutionExplorer = solutionExplorer.Provider;
+        solutionExplorer.Provider.SnapshotRefreshed += statusBar.UpdateFromWorkspace;
+        context.Subscriptions.Add(new Disposable(() => solutionExplorer.Provider.SnapshotRefreshed -= statusBar.UpdateFromWorkspace));
 
         // Test Explorer TreeView, TRX runner and test CodeLens
         var testManager = TestManager = new CSharpTestManager(host, workspaceModel);
@@ -143,7 +145,6 @@ public sealed class CSharpExtension : IAwaExtension
                     if (doScan || snap is null)
                     {
                         snap = await solutionExplorer.Provider.RefreshAsync(cancellation: token).ConfigureAwait(true);
-                        statusBar.UpdateFromWorkspace(snap);
                     }
 
                     if (doDiscover && snap is not null)

@@ -672,7 +672,7 @@ public static partial class CSharpAstLite
         foreach (string part in parts)
         {
             // Remove leading attributes [NotNull] etc.
-            string cleaned = JsTrim(LeadingAttributesRegex().Replace(part, "", 1));
+            string cleaned = JsTrim(LeadingAttributesRegex().ReplaceLiteral(part, "", 1));
             if (cleaned.Length == 0) continue;
 
             string? defaultValue = null;
@@ -700,7 +700,7 @@ public static partial class CSharpAstLite
             Match mm;
             while ((mm = ParamModifierRegex().Match(rest)).Success)
             {
-                modifiers.Add(JsWhitespaceRunRegex().Replace(mm.Groups[1].Value, " "));
+                modifiers.Add(JsWhitespaceRunRegex().ReplaceLiteral(mm.Groups[1].Value, " "));
                 rest = JsTrim(rest[mm.Length..]);
             }
 
@@ -722,7 +722,7 @@ public static partial class CSharpAstLite
         var result = new List<string>();
         foreach (string p in SplitTopLevelCommas(rawGeneric))
         {
-            string cleaned = JsTrim(GenericVarianceRegex().Replace(p, "", 1));
+            string cleaned = JsTrim(GenericVarianceRegex().ReplaceLiteral(p, "", 1));
             if (cleaned.Length > 0) result.Add(cleaned);
         }
         return result;
@@ -850,9 +850,9 @@ public static partial class CSharpAstLite
             string indent = LineIndentAt(source, lineStarts, lineStart);
 
             // Clean leading comments/attributes from headerRaw for signature parsing
-            string cleanHeader = LeadingCommentsRegex().Replace(headerRaw, "");
-            cleanHeader = LeadingAttributesRegex().Replace(cleanHeader, "");
-            cleanHeader = JsTrim(JsWhitespaceRunRegex().Replace(cleanHeader, " "));
+            string cleanHeader = LeadingCommentsRegex().ReplaceLiteral(headerRaw, "");
+            cleanHeader = LeadingAttributesRegex().ReplaceLiteral(cleanHeader, "");
+            cleanHeader = JsTrim(JsWhitespaceRunRegex().ReplaceLiteral(cleanHeader, " "));
             if (cleanHeader.Length == 0) continue;
 
             // Extract leading modifiers
@@ -1150,18 +1150,18 @@ public static partial class CSharpAstLite
             string indent = m.Groups[1].Value;
             string modStr = JsTrim(m.Groups[2].Value);
             IReadOnlyList<string> modifiers = modStr.Length > 0 ? JsWhitespaceRunRegex().Split(modStr) : [];
-            string kind = JsWhitespaceRunRegex().Replace(m.Groups[3].Value, " ");
+            string kind = JsWhitespaceRunRegex().ReplaceLiteral(m.Groups[3].Value, " ");
             string name = m.Groups[4].Value;
             var typeParameters = ParseGenericParams(m.Groups[5].Success ? m.Groups[5].Value : null);
             string baseListRaw = m.Groups[6].Success && m.Groups[6].Length > 0
-                ? JsTrim(WhereClauseTailRegex().Replace(m.Groups[6].Value, "", 1))
+                ? JsTrim(WhereClauseTailRegex().ReplaceLiteral(m.Groups[6].Value, "", 1))
                 : "";
             var baseTypes = new List<string>();
             if (baseListRaw.Length > 0)
             {
                 foreach (string b in SplitTopLevelCommas(baseListRaw))
                 {
-                    string cleaned = JsTrim(TrailingParenArgsRegex().Replace(b, "", 1));
+                    string cleaned = JsTrim(TrailingParenArgsRegex().ReplaceLiteral(b, "", 1));
                     if (cleaned.Length > 0) baseTypes.Add(cleaned);
                 }
             }

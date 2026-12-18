@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Native (NativeAOT C#) host for awacode.csharp. Runs out of process and speaks AwA.Code extension
-    protocol v2 through AwA.Code.Extensibility; package.json declares it as awa.nativeMain so AwA.Code
-    prefers it over the Node entry (dist/extension.js), which stays for VS Code and older AwA.Code builds.
+    NativeAOT C# host of awacode.csharp (the extension's only runtime). AwA.Code starts it out of process
+    from package.json's awa.nativeMain (dist/awa-csharp) and talks extension protocol v2 to it through
+    AwA.Code.Extensibility. tools/build-native.mjs publishes it per platform and packs it as
+    extension/dist/awa-csharp into the platform VSIX (awacode.csharp-<version>-<platform>.vsix).
 
       dotnet publish -c Release -r osx-arm64
         → bin/Release/net11.0/osx-arm64/publish/awa-csharp

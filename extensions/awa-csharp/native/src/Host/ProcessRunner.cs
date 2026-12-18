@@ -16,6 +16,7 @@ public sealed record ProcessResult(bool Ok, int ExitCode, string Stdout, string 
 public static class ProcessRunner
 {
     public const int DefaultMaxOutputChars = 10 * 1024 * 1024;
+    private static readonly TimeSpan PipeDrainGrace = TimeSpan.FromSeconds(5);
 
     public static async Task<ProcessResult> RunAsync(
         string fileName,
@@ -38,6 +39,7 @@ public static class ProcessRunner
 
         using (process)
         {
+            CloseStandardInput(process);
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
             var stdoutTask = PumpAsync(process.StandardOutput, stdout);
@@ -52,15 +54,28 @@ public static class ProcessRunner
             }
             catch (OperationCanceledException)
             {
-                timedOut = timeoutCts.IsCancellationRequested;
+                timedOut = timeoutCts.IsCancellationRequested && !cancellation.IsCancellationRequested;
                 Kill(process);
-                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                using var killWait = new CancellationTokenSource(PipeDrainGrace);
+                try
+                {
+                    await process.WaitForExitAsync(killWait.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
             }
 
-            await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
+            // Detached grandchildren may keep stdout/stderr open after the direct child exits: bound the drain.
+            var drain = Task.WhenAll(stdoutTask, stderrTask);
+            if (await Task.WhenAny(drain, Task.Delay(PipeDrainGrace, CancellationToken.None)).ConfigureAwait(false) != drain)
+                Kill(process);
             int exitCode = process.HasExited ? process.ExitCode : -1;
             cancellation.ThrowIfCancellationRequested();
-            return new ProcessResult(!timedOut && exitCode == 0, exitCode, stdout.ToString(), stderr.ToString(), timedOut);
+            string outText, errText;
+            lock (stdout) outText = stdout.ToString();
+            lock (stderr) errText = stderr.ToString();
+            return new ProcessResult(!timedOut && exitCode == 0, exitCode, outText, errText, timedOut);
         }
     }
 
@@ -92,6 +107,7 @@ public static class ProcessRunner
             };
             if (!process.Start())
                 return null;
+            CloseStandardInput(process);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             return process;
@@ -100,6 +116,19 @@ public static class ProcessRunner
         {
             onError?.Invoke(ex.Message);
             return null;
+        }
+    }
+
+    /// <summary>Gives the child an immediately closed stdin (EOF) so interactive prompts fail instead of hanging.</summary>
+    private static void CloseStandardInput(Process process)
+    {
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            // The child already exited.
         }
     }
 
@@ -125,7 +154,8 @@ public static class ProcessRunner
         var psi = new ProcessStartInfo(fileName)
         {
             UseShellExecute = false,
-            RedirectStandardInput = false,
+            // Never inherit the host's stdin: it carries the AwA.Code protocol, and a child reading it would steal frames.
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
@@ -154,11 +184,21 @@ public static class ProcessRunner
     private static async Task PumpAsync(StreamReader reader, StringBuilder sink)
     {
         var buffer = new char[8192];
-        int read;
-        while ((read = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        try
         {
-            if (sink.Length < DefaultMaxOutputChars)
-                sink.Append(buffer, 0, Math.Min(read, DefaultMaxOutputChars - sink.Length));
+            int read;
+            while ((read = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            {
+                lock (sink)
+                {
+                    if (sink.Length < DefaultMaxOutputChars)
+                        sink.Append(buffer, 0, Math.Min(read, DefaultMaxOutputChars - sink.Length));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Pipe closed by a killed or disposed process.
         }
     }
 }

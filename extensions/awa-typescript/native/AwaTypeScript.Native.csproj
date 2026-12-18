@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Native (NativeAOT C#) host for awacode.typescript. Runs out of process and speaks AwA.Code extension protocol v2
+    through AwA.Code.Extensibility; package.json declares it as awa.nativeMain (there is no Node entry point).
+
+      dotnet publish -c Release -r osx-arm64
+        → bin/Release/net11.0/osx-arm64/publish/awa-typescript
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <AssemblyName>awa-typescript</AssemblyName>
+    <RootNamespace>AwaTypeScript</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <!-- Xcode 16's deprecated -ld_classic rejects an unaligned GSS symbol in .NET 11 osx-x64 libSystem.Net.Security.Native.a; ld_prime links cleanly. -->
+    <UseLdClassicXCodeLinker Condition="'$(RuntimeIdentifier)' == 'osx-x64'">false</UseLdClassicXCodeLinker>
+    <!-- Checkout of https://github.com/AwAUI/AwA.Code next to this repository (override with -p:AwaCodeRoot=...). -->
+    <AwaCodeRoot Condition="'$(AwaCodeRoot)' == ''">$(MSBuildThisFileDirectory)../../../../AwA.Code/</AwaCodeRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
+    <InternalsVisibleTo Include="AwaTypeScript.Native.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(AwaCodeRoot)src/AwA.Code.Extensibility/AwA.Code.Extensibility.csproj" />
+  </ItemGroup>
+</Project>

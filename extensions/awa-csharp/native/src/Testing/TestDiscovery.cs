@@ -431,7 +431,7 @@ public static partial class TestDiscovery
         var extra = new List<string>();
         foreach (var listed in listedFqns)
         {
-            string withoutArgs = CSharpAstLite.JsTrim(TrailingArgsRegex().Replace(listed, "", 1));
+            string withoutArgs = CSharpAstLite.JsTrim(TrailingArgsRegex().ReplaceLiteral(listed, "", 1));
             if (baseFqns.Contains(withoutArgs) || baseFqns.Contains(listed))
                 matched++;
             else

@@ -86,6 +86,9 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
     private readonly Func<IReadOnlyList<string>> getWorkspaceRoots;
     private readonly IStateStore? workspaceState;
     private readonly Dictionary<string, ProjectAssetsGraph> assetsCache = new(StringComparer.Ordinal);
+    private readonly Lock refreshStateLock = new();
+    private Task<WorkspaceModelSnapshot>? inFlightRefresh;
+    private long inFlightRefreshId;
     private volatile WorkspaceModelSnapshot? snapshot;
 
     public SolutionExplorerProvider(CSharpHost host, CSharpWorkspaceModel workspaceModel)
@@ -112,6 +115,9 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
     /// <summary><c>onDidChangeTreeData</c>: raised with null (whole tree) after every refresh.</summary>
     public event Action<SolutionTreeNode?>? DidChangeTreeData;
 
+    /// <summary>Raised whenever a refresh produces a new workspace snapshot.</summary>
+    public event Action<WorkspaceModelSnapshot>? SnapshotRefreshed;
+
     public WorkspaceModelSnapshot Refresh(IReadOnlyList<string>? explicitRoots = null)
     {
         assetsCache.Clear();
@@ -127,25 +133,62 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         snapshot = scanned;
         View?.Refresh();
         DidChangeTreeData?.Invoke(null);
+        SnapshotRefreshed?.Invoke(scanned);
         return scanned;
     }
 
-    public async Task<WorkspaceModelSnapshot> RefreshAsync(IReadOnlyList<string>? explicitRoots = null, CancellationToken cancellation = default)
+    public Task<WorkspaceModelSnapshot> RefreshAsync(IReadOnlyList<string>? explicitRoots = null, CancellationToken cancellation = default)
+    {
+        if (explicitRoots is not null)
+            return RefreshCoreAsync(explicitRoots, refreshId: 0, cancellation);
+
+        long id;
+        lock (refreshStateLock)
+            id = ++inFlightRefreshId;
+
+        var task = RefreshCoreAsync(explicitRoots: null, id, cancellation);
+        lock (refreshStateLock)
+        {
+            if (inFlightRefreshId == id && !task.IsCompleted)
+                inFlightRefresh = task;
+        }
+        return task;
+    }
+
+    private async Task<WorkspaceModelSnapshot> RefreshCoreAsync(
+        IReadOnlyList<string>? explicitRoots,
+        long refreshId,
+        CancellationToken cancellation)
     {
         var settings = getSettings();
         var roots = explicitRoots ?? getWorkspaceRoots();
-        var scanned = await workspaceModel.ScanAsync(roots, new WorkspaceScanOptions
+        try
         {
-            WorkspaceState = workspaceState,
-            DefaultSolutionSetting = settings.DefaultSolution,
-            DefaultConfiguration = settings.BuildConfiguration,
-            DefaultTargetFramework = settings.TargetFramework,
-        }, cancellation).ConfigureAwait(true);
-        assetsCache.Clear();
-        snapshot = scanned;
-        View?.Refresh();
-        DidChangeTreeData?.Invoke(null);
-        return scanned;
+            var scanned = await workspaceModel.ScanAsync(roots, new WorkspaceScanOptions
+            {
+                WorkspaceState = workspaceState,
+                DefaultSolutionSetting = settings.DefaultSolution,
+                DefaultConfiguration = settings.BuildConfiguration,
+                DefaultTargetFramework = settings.TargetFramework,
+            }, cancellation).ConfigureAwait(true);
+            assetsCache.Clear();
+            snapshot = scanned;
+            View?.Refresh();
+            DidChangeTreeData?.Invoke(null);
+            SnapshotRefreshed?.Invoke(scanned);
+            return scanned;
+        }
+        finally
+        {
+            if (refreshId != 0)
+            {
+                lock (refreshStateLock)
+                {
+                    if (inFlightRefreshId == refreshId)
+                        inFlightRefresh = null;
+                }
+            }
+        }
     }
 
     public void ApplySnapshot(WorkspaceModelSnapshot nextSnapshot)
@@ -171,10 +214,32 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
 
     private WorkspaceModelSnapshot EnsureSnapshot() => snapshot ?? workspaceModel.GetSnapshot() ?? Refresh();
 
-    private Task<WorkspaceModelSnapshot> EnsureSnapshotAsync(CancellationToken cancellation) =>
-        (snapshot ?? workspaceModel.GetSnapshot()) is { } existing
-            ? Task.FromResult(existing)
-            : RefreshAsync(cancellation: cancellation);
+    private async Task<WorkspaceModelSnapshot> EnsureSnapshotAsync(CancellationToken cancellation)
+    {
+        if ((snapshot ?? workspaceModel.GetSnapshot()) is { } existing)
+            return existing;
+
+        // Join an in-flight background refresh instead of starting a second ScanAsync, which would cancel the
+        // initial activation scan (e.g. when the host primes the Explorer tree view right after activation).
+        Task<WorkspaceModelSnapshot>? pending;
+        lock (refreshStateLock)
+            pending = inFlightRefresh;
+
+        if (pending is not null)
+        {
+            try
+            {
+                return await pending.WaitAsync(cancellation).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+            {
+                if ((snapshot ?? workspaceModel.GetSnapshot()) is { } updated)
+                    return updated;
+            }
+        }
+
+        return await RefreshAsync(cancellation: cancellation).ConfigureAwait(true);
+    }
 
     private ProjectAssetsGraph GetAssetsGraph(ParsedProject project)
     {

@@ -2,7 +2,6 @@
 // Directory.Build.props, Directory.Packages.props (Central Package Management), and global.json.
 // The XML formats are parsed with the same regexes as the TS code so malformed input is tolerated identically.
 
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -115,8 +114,6 @@ public static partial class SolutionParser
 {
     public const string SolutionFolderTypeGuid = "2150E333-8FDC-42A3-9474-1A3956D46DE8";
 
-    private static readonly ConcurrentDictionary<string, Regex> TagRegexCache = new(StringComparer.Ordinal);
-
     [GeneratedRegex(@"<!--[\s\S]*?-->")]
     private static partial Regex XmlCommentRegex();
 
@@ -167,7 +164,7 @@ public static partial class SolutionParser
 
     // ------------------------------------------------------------------ helpers
 
-    internal static string StripXmlComments(string xml) => XmlCommentRegex().Replace(xml, "");
+    internal static string StripXmlComments(string xml) => XmlCommentRegex().ReplaceLiteral(xml, "");
 
     internal static Dictionary<string, string> ParseXmlAttributes(string attrText)
     {
@@ -203,19 +200,42 @@ public static partial class SolutionParser
             _ => "unknown",
         };
 
-    private static Regex TagRegex(string tagName) =>
-        TagRegexCache.GetOrAdd(tagName, static t =>
+    /// <summary>
+    /// Group 1 of every match of <c>new Regex($@"&lt;{Regex.Escape(tagName)}\b[^&gt;]*&gt;([\s\S]*?)&lt;/{Regex.Escape(tagName)}&gt;",
+    /// IgnoreCase | CultureInvariant).Matches(xml)</c>, without constructing a regex at runtime.
+    /// </summary>
+    internal static List<string> MatchXmlTagContents(string xml, string tagName)
+    {
+        var contents = new List<string>();
+        int pos = 0;
+        while (true)
         {
-            string e = Regex.Escape(t);
-            return new Regex($@"<{e}\b[^>]*>([\s\S]*?)</{e}>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        });
+            int lt = xml.IndexOf('<', pos);
+            if (lt < 0) break;
+            int afterName = lt + 1 + tagName.Length;
+            if (!CiXmlScanner.MatchesAt(xml, lt + 1, tagName) || !CiXmlScanner.IsWordBoundary(xml, afterName))
+            {
+                pos = lt + 1;
+                continue;
+            }
+            // [^>]*> can only end at the first '>'; if there is none (or no closing tag after it), no later
+            // start position can match either.
+            int gt = xml.IndexOf('>', afterName);
+            if (gt < 0) break;
+            int close = CiXmlScanner.IndexOfCloseTag(xml, gt + 1, tagName);
+            if (close < 0) break;
+            contents.Add(xml[(gt + 1)..close]);
+            pos = close + tagName.Length + 3;
+        }
+        return contents;
+    }
 
     internal static List<string> ExtractXmlTagValues(string xml, string tagName)
     {
         var values = new List<string>();
-        foreach (Match m in TagRegex(tagName).Matches(xml))
+        foreach (string content in MatchXmlTagContents(xml, tagName))
         {
-            string trimmed = SolutionNodeCompat.JsTrim(m.Groups[1].Value);
+            string trimmed = SolutionNodeCompat.JsTrim(content);
             if (trimmed.Length > 0)
                 values.Add(trimmed);
         }

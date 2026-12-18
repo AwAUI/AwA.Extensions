@@ -1,8 +1,8 @@
 {
   "name": "typescript",
   "displayName": "AwA TypeScript & JavaScript",
-  "description": "100% open-source MIT TypeScript 5.x, JavaScript, TSX/JSX & Node companion extension for AwA.Code and VS Code: typescript-language-server preset, NPM Scripts Explorer TreeView with lockfile package-manager detection (npm/pnpm/yarn/bun), pure TS/JS AST-lite refactorings (Organize Imports, Convert to Arrow Function, Toggle Async/Await), Vitest/Jest/Node test discovery & runner, tsc --noEmit typecheck, tsconfig scaffolding, live Status Bar, TS 5.x & JS TextMate grammars, 30 snippets, and TypeScript Doctor.",
-  "version": "0.1.0",
+  "description": "100% open-source MIT TypeScript 5.x, JavaScript, TSX/JSX & Node companion extension for AwA.Code (native C# NativeAOT host): typescript-language-server preset, NPM Scripts Explorer TreeView with lockfile package-manager detection (npm/pnpm/yarn/bun), pure TS/JS AST-lite refactorings (Organize Imports, Convert to Arrow Function, Toggle Async/Await), Vitest/Jest/Node test discovery & runner, tsc --noEmit typecheck, tsconfig scaffolding, live Status Bar, TS 5.x & JS TextMate grammars, 30 snippets, and TypeScript Doctor.",
+  "version": "0.2.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -45,7 +45,17 @@
   "extensionKind": [
     "workspace"
   ],
-  "main": "./dist/extension.js",
+  "awa": {
+    "nativeMain": {
+      "path": "dist/awa-typescript",
+      "protocol": 2,
+      "documentSync": "selector",
+      "dev": {
+        "command": "dotnet",
+        "args": ["run", "--project", "native/AwaTypeScript.Native.csproj", "--no-launch-profile"]
+      }
+    }
+  },
   "activationEvents": [
     "onLanguage:typescript",
     "onLanguage:typescriptreact",

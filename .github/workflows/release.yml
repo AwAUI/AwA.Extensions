@@ -27,6 +27,11 @@ on:
         required: false
         default: main
         type: string
+      awaui_ref:
+        description: "AwAUI ref whose src/tools/AwAUI.LanguageServer is bundled into awacode.awaui platform packages"
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -36,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Platform-specific packages (<id>-<version>-<platform>.vsix) for extensions that declare awa.nativeMain.
+  # Platform-specific packages (<id>-<version>-<platform>.vsix): every official extension is a NativeAOT C# host (awa.nativeMain).
   # NativeAOT compiles per OS; macOS builds both architectures, Windows cross-compiles arm64.
   native:
     name: Native package (${{ matrix.target }})
@@ -71,22 +76,36 @@ jobs:
           path: awa-code
           fetch-depth: 1
 
+      - name: Checkout AwAUI (awaui-lsp for awacode.awaui)
+        uses: actions/checkout@v4
+        with:
+          repository: AwAUI/AwAUI
+          ref: ${{ inputs.awaui_ref || 'main' }}
+          path: awaui
+          fetch-depth: 1
+
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
-      - name: Setup .NET 11
+      - name: Setup .NET 10 & 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "11.0.x"
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Install NativeAOT prerequisites (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
-      - name: Build extensions
-        run: npm run build
+      # awaui-lsp is not on NuGet: publish it (framework-dependent, portable) into extensions/awa-awaui/server/.
+      - name: Stage the AwAUI language server
+        shell: bash
+        env:
+          AWAUI_ROOT: ${{ github.workspace }}/awaui
+        run: NODE_NO_WARNINGS=1 node tools/stage-awaui-lsp.mjs
 
       - name: Publish NativeAOT hosts & pack platform VSIX
         shell: bash
@@ -164,9 +183,6 @@ jobs:
           echo "should_publish=$should_publish" >> "$GITHUB_OUTPUT"
           echo "Prepared release $tag (prerelease=$is_prerelease, publish=$should_publish)"
 
-      - name: Build all extensions
-        run: npm run build
-
       - name: Download platform packages
         uses: actions/download-artifact@v4
         with:
@@ -201,7 +217,7 @@ jobs:
             const lines = [
               `# AwA.Extensions ${process.env.RELEASE_TAG}`,
               "",
-              "Official MIT-licensed extensions for **AwA.Code** and **Visual Studio Code**.",
+              "Official MIT-licensed extensions for **AwA.Code**, each a NativeAOT C# extension host.",
               "",
               "## Packaged Extensions",
               "",
@@ -222,8 +238,8 @@ jobs:
               "",
               "- `catalog.json`: Official extension catalog consumed by AwA.Code.",
               "- `SHA256SUMS.txt` & `*.vsix.sha256`: Deterministic SHA-256 verification digests.",
-              "- `*.vsix`: Standard OPC VSIX packages compatible with AwA.Code and VS Code.",
-              "- `*-<platform>.vsix`: Platform packages that add the NativeAOT host; AwA.Code runs it natively, VS Code keeps using the Node entry.",
+              "- `*-<platform>.vsix`: Platform packages with the NativeAOT C# host; AwA.Code installs the one matching its platform.",
+              "- `*.vsix`: Universal declarative fallback (grammars, language configuration, snippets, settings) without the native host.",
               ""
             );
             fs.writeFileSync("artifacts/release-notes.md", lines.join("\n"), "utf8");

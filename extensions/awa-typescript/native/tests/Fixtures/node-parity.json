@@ -1,0 +1,1931 @@
+{
+  "collation": {
+    "input": [
+      "Zod",
+      "axios",
+      "zod",
+      "Axios",
+      "a-b",
+      "a_b",
+      "ab",
+      "aB",
+      "Ab",
+      "AB",
+      "a.b",
+      "a1",
+      "a10",
+      "a2",
+      "$x",
+      "_x",
+      "x$",
+      "react-dom",
+      "react",
+      "React",
+      "@acme/web",
+      "@acme/Web",
+      "acme",
+      "node:fs",
+      "./local",
+      "../up",
+      "b",
+      "B",
+      "useState",
+      "UseState",
+      "a b",
+      "e",
+      "f",
+      "E",
+      "build",
+      "build:watch",
+      "build-prod",
+      "test",
+      "test:unit",
+      "lint",
+      "dev",
+      "Dev",
+      "preview",
+      "prebuild",
+      "postbuild",
+      "start",
+      "~/a",
+      "#internal",
+      "@/types",
+      "vue",
+      "Vue",
+      "x",
+      "X",
+      "",
+      "a",
+      "A",
+      "aa",
+      "a$",
+      "a0"
+    ],
+    "sorted": [
+      "",
+      "_x",
+      "../up",
+      "./local",
+      "@/types",
+      "@acme/web",
+      "@acme/Web",
+      "#internal",
+      "~/a",
+      "$x",
+      "a",
+      "A",
+      "a b",
+      "a_b",
+      "a-b",
+      "a.b",
+      "a$",
+      "a0",
+      "a1",
+      "a10",
+      "a2",
+      "aa",
+      "ab",
+      "aB",
+      "Ab",
+      "AB",
+      "acme",
+      "axios",
+      "Axios",
+      "b",
+      "B",
+      "build",
+      "build-prod",
+      "build:watch",
+      "dev",
+      "Dev",
+      "e",
+      "E",
+      "f",
+      "lint",
+      "node:fs",
+      "postbuild",
+      "prebuild",
+      "preview",
+      "react",
+      "React",
+      "react-dom",
+      "start",
+      "test",
+      "test:unit",
+      "useState",
+      "UseState",
+      "vue",
+      "Vue",
+      "x",
+      "X",
+      "x$",
+      "zod",
+      "Zod"
+    ]
+  },
+  "stripJson": [
+    {
+      "input": "{\n  // c\n  \"a\": 1, /* b */\n  \"b\": [1,2,],\n}",
+      "output": "{\n  \n  \"a\": 1, \n  \"b\": [1,2]\n}"
+    },
+    {
+      "input": "{\"url\": \"http://x//y\", \"s\": \"a /* not */ b\", \"e\": \"q\\\"//x\"}",
+      "output": "{\"url\": \"http://x//y\", \"s\": \"a /* not */ b\", \"e\": \"q\\\"//x\"}"
+    },
+    {
+      "input": "{ \"a\": { \"b\": 1 , } , }",
+      "output": "{ \"a\": { \"b\": 1  }  }"
+    },
+    {
+      "input": "/* only */",
+      "output": ""
+    },
+    {
+      "input": "{\"x\": \"unterminated",
+      "output": "{\"x\": \"unterminated"
+    },
+    {
+      "input": "{ \"a\": 1 // tail",
+      "output": "{ \"a\": 1 "
+    },
+    {
+      "input": "{ \"a\": \"\\\\\", \"b\": 2, }",
+      "output": "{ \"a\": \"\\\\\", \"b\": 2 }"
+    },
+    {
+      "input": "[1, 2, /* x */ ]",
+      "output": "[1, 2  ]"
+    }
+  ],
+  "organize": [
+    {
+      "input": "'use strict';\nimport { z, a } from './local';\nimport { b } from './local';\nimport React from 'react';\nimport { useState } from 'react';\nimport { readFileSync } from 'node:fs';\nimport type { Config } from '@/types';\nimport 'reflect-metadata';\nimport 'reflect-metadata';\n\nexport const x = readFileSync;\n",
+      "options": null,
+      "output": "'use strict';\n\nimport 'reflect-metadata';\n\nimport { readFileSync } from 'node:fs';\n\nimport React, { useState } from 'react';\n\nimport type { Config } from '@/types';\n\nimport { a, b, z } from './local';\n\nexport const x = readFileSync;\n"
+    },
+    {
+      "input": "'use strict';\nimport { z, a } from './local';\nimport { b } from './local';\nimport React from 'react';\nimport { useState } from 'react';\nimport { readFileSync } from 'node:fs';\nimport type { Config } from '@/types';\nimport 'reflect-metadata';\nimport 'reflect-metadata';\n\nexport const x = readFileSync;\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "'use strict';\n\nimport \"reflect-metadata\";\n\nimport { readFileSync } from \"node:fs\";\n\nimport React, { useState } from \"react\";\n\nimport type { Config } from \"@/types\";\n\nimport { a, b, z } from \"./local\";\n\nexport const x = readFileSync;\n"
+    },
+    {
+      "input": "'use strict';\nimport { z, a } from './local';\nimport { b } from './local';\nimport React from 'react';\nimport { useState } from 'react';\nimport { readFileSync } from 'node:fs';\nimport type { Config } from '@/types';\nimport 'reflect-metadata';\nimport 'reflect-metadata';\n\nexport const x = readFileSync;\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "'use strict';\n\nimport 'reflect-metadata'\n\nimport { readFileSync } from 'node:fs'\n\nimport React, { useState } from 'react'\n\nimport type { Config } from '@/types'\n\nimport { a, b, z } from './local'\n\nexport const x = readFileSync;\n"
+    },
+    {
+      "input": "'use strict';\nimport { z, a } from './local';\nimport { b } from './local';\nimport React from 'react';\nimport { useState } from 'react';\nimport { readFileSync } from 'node:fs';\nimport type { Config } from '@/types';\nimport 'reflect-metadata';\nimport 'reflect-metadata';\n\nexport const x = readFileSync;\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "'use strict';\n\nimport \"reflect-metadata\";\n\nimport { readFileSync } from \"node:fs\";\n\nimport React, { useState } from \"react\";\n\nimport type { Config } from \"@/types\";\n\nimport { a, b, z } from \"./local\";\n\nexport const x = readFileSync;\n"
+    },
+    {
+      "input": "import { b } from './x';\nimport { a } from 'node:path';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "options": null,
+      "output": "import { a } from 'node:path';\n\nimport { b } from './x';\n\nexport function greet(name: string): string {\n  return name;\n}\n"
+    },
+    {
+      "input": "import { b } from './x';\nimport { a } from 'node:path';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import { a } from \"node:path\";\n\nimport { b } from \"./x\";\n\nexport function greet(name: string): string {\n  return name;\n}\n"
+    },
+    {
+      "input": "import { b } from './x';\nimport { a } from 'node:path';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import { a } from 'node:path'\n\nimport { b } from './x'\n\nexport function greet(name: string): string {\n  return name;\n}\n"
+    },
+    {
+      "input": "import { b } from './x';\nimport { a } from 'node:path';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import { a } from \"node:path\";\n\nimport { b } from \"./x\";\n\nexport function greet(name: string): string {\n  return name;\n}\n"
+    },
+    {
+      "input": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\nimport {\n  Zeta,\n  alpha as A,\n  type Beta,\n} from \"lib\";\nimport * as path from \"node:path\";\nimport * as path from \"node:path\";\nimport Def, * as NS from \"mod\";\nimport type { T1 } from \"lib\";\nimport { type T2, Zeta } from \"lib\";\nconst a = 1;",
+      "options": null,
+      "output": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\n\nimport * as path from 'node:path';\n\nimport { alpha as A, Zeta, type Beta, type T2 } from 'lib';\nimport type { T1 } from 'lib';\nimport Def, * as NS from 'mod';\n\nconst a = 1;"
+    },
+    {
+      "input": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\nimport {\n  Zeta,\n  alpha as A,\n  type Beta,\n} from \"lib\";\nimport * as path from \"node:path\";\nimport * as path from \"node:path\";\nimport Def, * as NS from \"mod\";\nimport type { T1 } from \"lib\";\nimport { type T2, Zeta } from \"lib\";\nconst a = 1;",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\n\nimport * as path from \"node:path\";\n\nimport { alpha as A, Zeta, type Beta, type T2 } from \"lib\";\nimport type { T1 } from \"lib\";\nimport Def, * as NS from \"mod\";\n\nconst a = 1;"
+    },
+    {
+      "input": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\nimport {\n  Zeta,\n  alpha as A,\n  type Beta,\n} from \"lib\";\nimport * as path from \"node:path\";\nimport * as path from \"node:path\";\nimport Def, * as NS from \"mod\";\nimport type { T1 } from \"lib\";\nimport { type T2, Zeta } from \"lib\";\nconst a = 1;",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\n\nimport * as path from 'node:path'\n\nimport { alpha as A, Zeta, type Beta, type T2 } from 'lib'\nimport type { T1 } from 'lib'\nimport Def, * as NS from 'mod'\n\nconst a = 1;"
+    },
+    {
+      "input": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\nimport {\n  Zeta,\n  alpha as A,\n  type Beta,\n} from \"lib\";\nimport * as path from \"node:path\";\nimport * as path from \"node:path\";\nimport Def, * as NS from \"mod\";\nimport type { T1 } from \"lib\";\nimport { type T2, Zeta } from \"lib\";\nconst a = 1;",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "#!/usr/bin/env node\n// header comment\n/* block\n * comment */\n\"use client\"\n\nimport * as path from \"node:path\";\n\nimport { alpha as A, Zeta, type Beta, type T2 } from \"lib\";\nimport type { T1 } from \"lib\";\nimport Def, * as NS from \"mod\";\n\nconst a = 1;"
+    },
+    {
+      "input": "import A from 'm';\nimport B from 'm';\nimport { c } from 'm';\n\n\nfoo();",
+      "options": null,
+      "output": "import A, { c } from 'm';\nimport B from 'm';\n\nfoo();"
+    },
+    {
+      "input": "import A from 'm';\nimport B from 'm';\nimport { c } from 'm';\n\n\nfoo();",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import A, { c } from \"m\";\nimport B from \"m\";\n\nfoo();"
+    },
+    {
+      "input": "import A from 'm';\nimport B from 'm';\nimport { c } from 'm';\n\n\nfoo();",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import A, { c } from 'm'\nimport B from 'm'\n\nfoo();"
+    },
+    {
+      "input": "import A from 'm';\nimport B from 'm';\nimport { c } from 'm';\n\n\nfoo();",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import A, { c } from \"m\";\nimport B from \"m\";\n\nfoo();"
+    },
+    {
+      "input": "import { x } from '~/x';\nimport { y } from '#y';\nimport { w } from '../w';\nimport { v } from '.';\nimport { u } from 'Zod';\nimport { t } from 'axios';\nimport './styles.css';\nimport { s } from '@scope/pkg'\nlet q = 2\n",
+      "options": null,
+      "output": "import './styles.css';\n\nimport { s } from '@scope/pkg';\nimport { t } from 'axios';\nimport { u } from 'Zod';\n\nimport { y } from '#y';\nimport { x } from '~/x';\n\nimport { v } from '.';\nimport { w } from '../w';\n\nlet q = 2\n"
+    },
+    {
+      "input": "import { x } from '~/x';\nimport { y } from '#y';\nimport { w } from '../w';\nimport { v } from '.';\nimport { u } from 'Zod';\nimport { t } from 'axios';\nimport './styles.css';\nimport { s } from '@scope/pkg'\nlet q = 2\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import \"./styles.css\";\n\nimport { s } from \"@scope/pkg\";\nimport { t } from \"axios\";\nimport { u } from \"Zod\";\n\nimport { y } from \"#y\";\nimport { x } from \"~/x\";\n\nimport { v } from \".\";\nimport { w } from \"../w\";\n\nlet q = 2\n"
+    },
+    {
+      "input": "import { x } from '~/x';\nimport { y } from '#y';\nimport { w } from '../w';\nimport { v } from '.';\nimport { u } from 'Zod';\nimport { t } from 'axios';\nimport './styles.css';\nimport { s } from '@scope/pkg'\nlet q = 2\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import './styles.css'\n\nimport { s } from '@scope/pkg'\nimport { t } from 'axios'\nimport { u } from 'Zod'\n\nimport { y } from '#y'\nimport { x } from '~/x'\n\nimport { v } from '.'\nimport { w } from '../w'\n\nlet q = 2\n"
+    },
+    {
+      "input": "import { x } from '~/x';\nimport { y } from '#y';\nimport { w } from '../w';\nimport { v } from '.';\nimport { u } from 'Zod';\nimport { t } from 'axios';\nimport './styles.css';\nimport { s } from '@scope/pkg'\nlet q = 2\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import \"./styles.css\";\n\nimport { s } from \"@scope/pkg\";\nimport { t } from \"axios\";\nimport { u } from \"Zod\";\n\nimport { y } from \"#y\";\nimport { x } from \"~/x\";\n\nimport { v } from \".\";\nimport { w } from \"../w\";\n\nlet q = 2\n"
+    },
+    {
+      "input": "const notImport = 1;\nimport { a } from 'a';\n",
+      "options": null,
+      "output": "const notImport = 1;\nimport { a } from 'a';\n"
+    },
+    {
+      "input": "const notImport = 1;\nimport { a } from 'a';\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "const notImport = 1;\nimport { a } from 'a';\n"
+    },
+    {
+      "input": "const notImport = 1;\nimport { a } from 'a';\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "const notImport = 1;\nimport { a } from 'a';\n"
+    },
+    {
+      "input": "const notImport = 1;\nimport { a } from 'a';\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "const notImport = 1;\nimport { a } from 'a';\n"
+    },
+    {
+      "input": "import { a } from 'a';\r\nimport { b } from 'b';\r\n\r\nrun();\r\n",
+      "options": null,
+      "output": "import { a } from 'a';\nimport { b } from 'b';\n\nrun();\n"
+    },
+    {
+      "input": "import { a } from 'a';\r\nimport { b } from 'b';\r\n\r\nrun();\r\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import { a } from \"a\";\nimport { b } from \"b\";\n\nrun();\n"
+    },
+    {
+      "input": "import { a } from 'a';\r\nimport { b } from 'b';\r\n\r\nrun();\r\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import { a } from 'a'\nimport { b } from 'b'\n\nrun();\n"
+    },
+    {
+      "input": "import { a } from 'a';\r\nimport { b } from 'b';\r\n\r\nrun();\r\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import { a } from \"a\";\nimport { b } from \"b\";\n\nrun();\n"
+    },
+    {
+      "input": "import { a,\n b } from 'a'\nimport { a } from 'a'\nimport { type a } from 'a'\n",
+      "options": null,
+      "output": "import { a, b } from 'a';\n"
+    },
+    {
+      "input": "import { a,\n b } from 'a'\nimport { a } from 'a'\nimport { type a } from 'a'\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import { a, b } from \"a\";\n"
+    },
+    {
+      "input": "import { a,\n b } from 'a'\nimport { a } from 'a'\nimport { type a } from 'a'\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import { a, b } from 'a'\n"
+    },
+    {
+      "input": "import { a,\n b } from 'a'\nimport { a } from 'a'\nimport { type a } from 'a'\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import { a, b } from \"a\";\n"
+    },
+    {
+      "input": "import { type X } from 'x';\nimport { X } from 'x';\nexport {};",
+      "options": null,
+      "output": "import { X } from 'x';\n\nexport {};"
+    },
+    {
+      "input": "import { type X } from 'x';\nimport { X } from 'x';\nexport {};",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import { X } from \"x\";\n\nexport {};"
+    },
+    {
+      "input": "import { type X } from 'x';\nimport { X } from 'x';\nexport {};",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import { X } from 'x'\n\nexport {};"
+    },
+    {
+      "input": "import { type X } from 'x';\nimport { X } from 'x';\nexport {};",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import { X } from \"x\";\n\nexport {};"
+    },
+    {
+      "input": "import(\"dyn\");\nimport { a } from 'a';",
+      "options": null,
+      "output": "import(\"dyn\");\nimport { a } from 'a';"
+    },
+    {
+      "input": "import(\"dyn\");\nimport { a } from 'a';",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import(\"dyn\");\nimport { a } from 'a';"
+    },
+    {
+      "input": "import(\"dyn\");\nimport { a } from 'a';",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import(\"dyn\");\nimport { a } from 'a';"
+    },
+    {
+      "input": "import(\"dyn\");\nimport { a } from 'a';",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import(\"dyn\");\nimport { a } from 'a';"
+    },
+    {
+      "input": "import { a } from 'a';\nimport { broken from 'b';\nimport { c } from 'c';\n",
+      "options": null,
+      "output": "import { a } from 'a';\n\nimport { broken from 'b';\nimport { c } from 'c';\n"
+    },
+    {
+      "input": "import { a } from 'a';\nimport { broken from 'b';\nimport { c } from 'c';\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import { a } from \"a\";\n\nimport { broken from 'b';\nimport { c } from 'c';\n"
+    },
+    {
+      "input": "import { a } from 'a';\nimport { broken from 'b';\nimport { c } from 'c';\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import { a } from 'a'\n\nimport { broken from 'b';\nimport { c } from 'c';\n"
+    },
+    {
+      "input": "import { a } from 'a';\nimport { broken from 'b';\nimport { c } from 'c';\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import { a } from \"a\";\n\nimport { broken from 'b';\nimport { c } from 'c';\n"
+    },
+    {
+      "input": "",
+      "options": null,
+      "output": ""
+    },
+    {
+      "input": "",
+      "options": {
+        "singleQuote": false
+      },
+      "output": ""
+    },
+    {
+      "input": "",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": ""
+    },
+    {
+      "input": "",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": ""
+    },
+    {
+      "input": "// only comments\n",
+      "options": null,
+      "output": "// only comments\n"
+    },
+    {
+      "input": "// only comments\n",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "// only comments\n"
+    },
+    {
+      "input": "// only comments\n",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "// only comments\n"
+    },
+    {
+      "input": "// only comments\n",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "// only comments\n"
+    },
+    {
+      "input": "import { /* c */ a, // trailing\n b } from 'a';\nx();",
+      "options": null,
+      "output": "import { a, b } from 'a';\n\nx();"
+    },
+    {
+      "input": "import { /* c */ a, // trailing\n b } from 'a';\nx();",
+      "options": {
+        "singleQuote": false
+      },
+      "output": "import { a, b } from \"a\";\n\nx();"
+    },
+    {
+      "input": "import { /* c */ a, // trailing\n b } from 'a';\nx();",
+      "options": {
+        "semicolons": "remove"
+      },
+      "output": "import { a, b } from 'a'\n\nx();"
+    },
+    {
+      "input": "import { /* c */ a, // trailing\n b } from 'a';\nx();",
+      "options": {
+        "singleQuote": false,
+        "semicolons": "ignore"
+      },
+      "output": "import { a, b } from \"a\";\n\nx();"
+    }
+  ],
+  "arrow": [
+    {
+      "input": "export async function computeTotal<T>(items: T[], tax: number): Promise<number> {\n  return items.length * tax;\n}",
+      "line": 0,
+      "result": {
+        "text": "export const computeTotal = async <T>(items: T[], tax: number): Promise<number> => {\n  return items.length * tax;\n};",
+        "changed": true,
+        "functionName": "computeTotal"
+      }
+    },
+    {
+      "input": "import { b } from './x';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "line": 0,
+      "result": {
+        "text": "import { b } from './x';\n\nexport const greet = (name: string): string => {\n  return name;\n};\n",
+        "changed": true,
+        "functionName": "greet"
+      }
+    },
+    {
+      "input": "import { b } from './x';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "line": 2,
+      "result": {
+        "text": "import { b } from './x';\n\nexport const greet = (name: string): string => {\n  return name;\n};\n",
+        "changed": true,
+        "functionName": "greet"
+      }
+    },
+    {
+      "input": "import { b } from './x';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "line": 3,
+      "result": {
+        "text": "import { b } from './x';\n\nexport const greet = (name: string): string => {\n  return name;\n};\n",
+        "changed": true,
+        "functionName": "greet"
+      }
+    },
+    {
+      "input": "import { b } from './x';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "line": 4,
+      "result": {
+        "text": "import { b } from './x';\n\nexport const greet = (name: string): string => {\n  return name;\n};\n",
+        "changed": true,
+        "functionName": "greet"
+      }
+    },
+    {
+      "input": "import { b } from './x';\n\nexport function greet(name: string): string {\n  return name;\n}\n",
+      "line": 5,
+      "result": {
+        "text": "import { b } from './x';\n\nexport const greet = (name: string): string => {\n  return name;\n};\n",
+        "changed": true,
+        "functionName": "greet"
+      }
+    },
+    {
+      "input": "export default function main() {\n  const s = \"}\";\n  // }\n  /* } */\n  return `${s}`;\n}\n",
+      "line": 0,
+      "result": {
+        "text": "const main = () => {\n  const s = \"}\";\n  // }\n  /* } */\n  return `${s}`;\n};\nexport default main;\n",
+        "changed": true,
+        "functionName": "main"
+      }
+    },
+    {
+      "input": "export default function main() {\n  const s = \"}\";\n  // }\n  /* } */\n  return `${s}`;\n}\n",
+      "line": 3,
+      "result": {
+        "text": "const main = () => {\n  const s = \"}\";\n  // }\n  /* } */\n  return `${s}`;\n};\nexport default main;\n",
+        "changed": true,
+        "functionName": "main"
+      }
+    },
+    {
+      "input": "  function inner(a, b) {\n    return { a, b };\n  };\n",
+      "line": 1,
+      "result": {
+        "text": "  const inner = (a, b) => {\n    return { a, b };\n  };\n",
+        "changed": true,
+        "functionName": "inner"
+      }
+    },
+    {
+      "input": "const x = 1;\n\n\n\n\n\n\n\nfunction far() {}\n",
+      "line": 0,
+      "result": {
+        "text": "const x = 1;\n\n\n\n\n\n\n\nfunction far() {}\n",
+        "changed": false
+      }
+    },
+    {
+      "input": "const x = 1;\n\n\n\n\n\n\n\nfunction far() {}\n",
+      "line": 2,
+      "result": {
+        "text": "const x = 1;\n\n\n\n\n\n\n\nfunction far() {}\n",
+        "changed": false
+      }
+    },
+    {
+      "input": "const x = 1;\n\n\n\n\n\n\n\nfunction far() {}\n",
+      "line": 8,
+      "result": {
+        "text": "const x = 1;\n\n\n\n\n\n\n\nconst far = () => {};\n",
+        "changed": true,
+        "functionName": "far"
+      }
+    },
+    {
+      "input": "const x = 1;\n\n\n\n\n\n\n\nfunction far() {}\n",
+      "line": 20,
+      "result": {
+        "text": "const x = 1;\n\n\n\n\n\n\n\nconst far = () => {};\n",
+        "changed": true,
+        "functionName": "far"
+      }
+    },
+    {
+      "input": "export default async function handler(req: Req): Promise<void> {\n  await req;\n};\nnext();",
+      "line": 0,
+      "result": {
+        "text": "const handler = async (req: Req): Promise<void> => {\n  await req;\n};\nexport default handler;\nnext();",
+        "changed": true,
+        "functionName": "handler"
+      }
+    },
+    {
+      "input": "let a = 1;\nlet b = 2;",
+      "line": 0,
+      "result": {
+        "text": "let a = 1;\nlet b = 2;",
+        "changed": false
+      }
+    },
+    {
+      "input": "function noClose() {\n  return 1;\n",
+      "line": 0,
+      "result": {
+        "text": "const noClose = () => {\n  return 1;\n",
+        "changed": true,
+        "functionName": "noClose"
+      }
+    },
+    {
+      "input": "function esc() {\n  const s = '\\'}';\n  return s;\n}",
+      "line": 0,
+      "result": {
+        "text": "const esc = () => {\n  const s = '\\'}';\n  return s;\n};",
+        "changed": true,
+        "functionName": "esc"
+      }
+    }
+  ],
+  "toggle": [
+    {
+      "input": "export function loadUser(id: string): User {\n  return { id };\n}",
+      "line": 0,
+      "result": {
+        "text": "export async function loadUser(id: string): Promise<User> {\n  return { id };\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "export async function loadUser(id: string): Promise<User> {\n  return { id };\n}",
+      "line": 0,
+      "result": {
+        "text": "export function loadUser(id: string): User {\n  return { id };\n}",
+        "changed": true,
+        "isAsync": false
+      }
+    },
+    {
+      "input": "export const fetcher = async (url: string): Promise<Response> => fetch(url);",
+      "line": 0,
+      "result": {
+        "text": "export const fetcher = (url: string): Response => fetch(url);",
+        "changed": true,
+        "isAsync": false
+      }
+    },
+    {
+      "input": "const f = <T>(x: T): T => x;",
+      "line": 0,
+      "result": {
+        "text": "const f = async <T>(x: T): Promise<T> => x;",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "let g = () => 1;",
+      "line": 0,
+      "result": {
+        "text": "let g = async () => 1;",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+      "line": 1,
+      "result": {
+        "text": "class S {\n  public fetch(id: string): User {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+        "changed": true,
+        "isAsync": false
+      }
+    },
+    {
+      "input": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+      "line": 2,
+      "result": {
+        "text": "class S {\n  public fetch(id: string): User {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+        "changed": true,
+        "isAsync": false
+      }
+    },
+    {
+      "input": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+      "line": 4,
+      "result": {
+        "text": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static async save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+      "line": 5,
+      "result": {
+        "text": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static async save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+      "line": 6,
+      "result": {
+        "text": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static async save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+      "line": 10,
+      "result": {
+        "text": "class S {\n  public async fetch(id: string): Promise<User> {\n    return db.get(id);\n  }\n  private static async save(u: User) {\n    if (u) {\n      return;\n    }\n  }\n  constructor() {}\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "function plain() {\n}\n",
+      "line": 0,
+      "result": {
+        "text": "async function plain() {\n}\n",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "function plain() {\n}\n",
+      "line": 1,
+      "result": {
+        "text": "async function plain() {\n}\n",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "  if (x) {\n  }",
+      "line": 0,
+      "result": {
+        "text": "  if (x) {\n  }",
+        "changed": false
+      }
+    },
+    {
+      "input": "function r(): Promise <Map<string, number>> {\n}",
+      "line": 0,
+      "result": {
+        "text": "async function r(): Promise <Map<string, number>> {\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "function weird():  {\n}",
+      "line": 0,
+      "result": {
+        "text": "async function weird(){\n}",
+        "changed": true,
+        "isAsync": true
+      }
+    },
+    {
+      "input": "nothing here",
+      "line": 0,
+      "result": {
+        "text": "nothing here",
+        "changed": false
+      }
+    }
+  ],
+  "templates": {
+    "node-esm": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2024\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"lib\": [\n      \"ES2024\"\n    ],\n    \"strict\": true,\n    \"esModuleInterop\": true,\n    \"skipLibCheck\": true,\n    \"forceConsistentCasingInFileNames\": true,\n    \"resolveJsonModule\": true,\n    \"isolatedModules\": true,\n    \"noUncheckedIndexedAccess\": true,\n    \"outDir\": \"./dist\",\n    \"rootDir\": \"./src\"\n  },\n  \"include\": [\n    \"src/**/*.ts\"\n  ],\n  \"exclude\": [\n    \"node_modules\",\n    \"dist\"\n  ]\n}\n",
+    "react-app": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"ESNext\",\n    \"moduleResolution\": \"Bundler\",\n    \"lib\": [\n      \"ES2022\",\n      \"DOM\",\n      \"DOM.Iterable\"\n    ],\n    \"jsx\": \"react-jsx\",\n    \"strict\": true,\n    \"noEmit\": true,\n    \"isolatedModules\": true,\n    \"skipLibCheck\": true,\n    \"resolveJsonModule\": true,\n    \"allowImportingTsExtensions\": true\n  },\n  \"include\": [\n    \"src\"\n  ],\n  \"exclude\": [\n    \"node_modules\",\n    \"dist\"\n  ]\n}\n",
+    "library": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"declaration\": true,\n    \"declarationMap\": true,\n    \"sourceMap\": true,\n    \"strict\": true,\n    \"verbatimModuleSyntax\": true,\n    \"isolatedModules\": true,\n    \"skipLibCheck\": true,\n    \"outDir\": \"./dist\",\n    \"rootDir\": \"./src\"\n  },\n  \"include\": [\n    \"src/**/*.ts\"\n  ],\n  \"exclude\": [\n    \"node_modules\",\n    \"dist\",\n    \"**/*.test.ts\"\n  ]\n}\n",
+    "strict-ts5": "{\n  \"compilerOptions\": {\n    \"target\": \"ESNext\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"erasableSyntaxOnly\": true,\n    \"verbatimModuleSyntax\": true,\n    \"noUncheckedIndexedAccess\": true,\n    \"exactOptionalPropertyTypes\": true,\n    \"noImplicitOverride\": true,\n    \"noEmit\": true,\n    \"skipLibCheck\": true\n  },\n  \"include\": [\n    \"src/**/*.ts\",\n    \"test/**/*.ts\"\n  ],\n  \"exclude\": [\n    \"node_modules\",\n    \"dist\"\n  ]\n}\n"
+  },
+  "templateDefault": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2024\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"lib\": [\n      \"ES2024\"\n    ],\n    \"strict\": true,\n    \"esModuleInterop\": true,\n    \"skipLibCheck\": true,\n    \"forceConsistentCasingInFileNames\": true,\n    \"resolveJsonModule\": true,\n    \"isolatedModules\": true,\n    \"noUncheckedIndexedAccess\": true,\n    \"outDir\": \"./dist\",\n    \"rootDir\": \"./src\"\n  },\n  \"include\": [\n    \"src/**/*.ts\"\n  ],\n  \"exclude\": [\n    \"node_modules\",\n    \"dist\"\n  ]\n}\n",
+  "scriptArgs": [
+    {
+      "pm": "npm",
+      "extra": [],
+      "result": {
+        "executable": "npm",
+        "args": [
+          "run",
+          "build"
+        ]
+      }
+    },
+    {
+      "pm": "npm",
+      "extra": [
+        "--watch",
+        "x"
+      ],
+      "result": {
+        "executable": "npm",
+        "args": [
+          "run",
+          "build",
+          "--",
+          "--watch",
+          "x"
+        ]
+      }
+    },
+    {
+      "pm": "pnpm",
+      "extra": [],
+      "result": {
+        "executable": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ]
+      }
+    },
+    {
+      "pm": "pnpm",
+      "extra": [
+        "--watch",
+        "x"
+      ],
+      "result": {
+        "executable": "pnpm",
+        "args": [
+          "run",
+          "build",
+          "--watch",
+          "x"
+        ]
+      }
+    },
+    {
+      "pm": "yarn",
+      "extra": [],
+      "result": {
+        "executable": "yarn",
+        "args": [
+          "run",
+          "build"
+        ]
+      }
+    },
+    {
+      "pm": "yarn",
+      "extra": [
+        "--watch",
+        "x"
+      ],
+      "result": {
+        "executable": "yarn",
+        "args": [
+          "run",
+          "build",
+          "--watch",
+          "x"
+        ]
+      }
+    },
+    {
+      "pm": "bun",
+      "extra": [],
+      "result": {
+        "executable": "bun",
+        "args": [
+          "run",
+          "build"
+        ]
+      }
+    },
+    {
+      "pm": "bun",
+      "extra": [
+        "--watch",
+        "x"
+      ],
+      "result": {
+        "executable": "bun",
+        "args": [
+          "run",
+          "build",
+          "--watch",
+          "x"
+        ]
+      }
+    }
+  ],
+  "discovery": [
+    {
+      "source": "import { describe, it, test } from 'vitest';\n\ndescribe('Calculator', () => {\n  describe('addition', () => {\n    it('adds positive numbers', () => {\n      expect(1 + 2).toBe(3);\n    });\n    it.skip('handles BigInt', () => {});\n  });\n  test.concurrent('multiplies asynchronously', async () => {\n    expect(2 * 3).toBe(6);\n  });\n});",
+      "result": {
+        "filePath": "/repo/src/case0.test.ts",
+        "relativePath": "src/case0.test.ts",
+        "runner": "vitest",
+        "suites": [
+          {
+            "name": "Calculator",
+            "line": 3,
+            "depth": 0
+          },
+          {
+            "name": "addition",
+            "line": 4,
+            "depth": 1
+          }
+        ],
+        "tests": [
+          {
+            "id": "src/case0.test.ts::5::Calculator > addition > adds positive numbers",
+            "name": "adds positive numbers",
+            "fullName": "Calculator > addition > adds positive numbers",
+            "suitePath": [
+              "Calculator",
+              "addition"
+            ],
+            "kind": "it",
+            "modifier": "none",
+            "filePath": "/repo/src/case0.test.ts",
+            "relativePath": "src/case0.test.ts",
+            "line": 5
+          },
+          {
+            "id": "src/case0.test.ts::8::Calculator > addition > handles BigInt",
+            "name": "handles BigInt",
+            "fullName": "Calculator > addition > handles BigInt",
+            "suitePath": [
+              "Calculator",
+              "addition"
+            ],
+            "kind": "it",
+            "modifier": "skip",
+            "filePath": "/repo/src/case0.test.ts",
+            "relativePath": "src/case0.test.ts",
+            "line": 8
+          },
+          {
+            "id": "src/case0.test.ts::10::Calculator > multiplies asynchronously",
+            "name": "multiplies asynchronously",
+            "fullName": "Calculator > multiplies asynchronously",
+            "suitePath": [
+              "Calculator"
+            ],
+            "kind": "test",
+            "modifier": "concurrent",
+            "filePath": "/repo/src/case0.test.ts",
+            "relativePath": "src/case0.test.ts",
+            "line": 10
+          }
+        ]
+      }
+    },
+    {
+      "source": "suite.only(\"outer\", function () {\n  test(`tmpl ${x}`, () => {});\n  it.each([1,2])('each %s', (n) => {\n  });\n  test.todo('later');\n});\ntest('top level', () => { const o = { a: '}' }; });\ndescribe.skip('s2', () => {\n  // it('commented', () => {});\n  it('escaped \\'q\\' name', () => {});\n});\nit(\"after\", () => {});\n",
+      "result": {
+        "filePath": "/repo/src/case1.test.ts",
+        "relativePath": "src/case1.test.ts",
+        "runner": "vitest",
+        "suites": [
+          {
+            "name": "outer",
+            "line": 1,
+            "depth": 0
+          },
+          {
+            "name": "s2",
+            "line": 8,
+            "depth": 0
+          }
+        ],
+        "tests": [
+          {
+            "id": "src/case1.test.ts::2::outer > tmpl ${x}",
+            "name": "tmpl ${x}",
+            "fullName": "outer > tmpl ${x}",
+            "suitePath": [
+              "outer"
+            ],
+            "kind": "test",
+            "modifier": "none",
+            "filePath": "/repo/src/case1.test.ts",
+            "relativePath": "src/case1.test.ts",
+            "line": 2
+          },
+          {
+            "id": "src/case1.test.ts::3::outer > each %s",
+            "name": "each %s",
+            "fullName": "outer > each %s",
+            "suitePath": [
+              "outer"
+            ],
+            "kind": "it",
+            "modifier": "each",
+            "filePath": "/repo/src/case1.test.ts",
+            "relativePath": "src/case1.test.ts",
+            "line": 3
+          },
+          {
+            "id": "src/case1.test.ts::5::outer > later",
+            "name": "later",
+            "fullName": "outer > later",
+            "suitePath": [
+              "outer"
+            ],
+            "kind": "test",
+            "modifier": "todo",
+            "filePath": "/repo/src/case1.test.ts",
+            "relativePath": "src/case1.test.ts",
+            "line": 5
+          },
+          {
+            "id": "src/case1.test.ts::7::top level",
+            "name": "top level",
+            "fullName": "top level",
+            "suitePath": [],
+            "kind": "test",
+            "modifier": "none",
+            "filePath": "/repo/src/case1.test.ts",
+            "relativePath": "src/case1.test.ts",
+            "line": 7
+          },
+          {
+            "id": "src/case1.test.ts::10::s2 > escaped \\'q\\' name",
+            "name": "escaped \\'q\\' name",
+            "fullName": "s2 > escaped \\'q\\' name",
+            "suitePath": [
+              "s2"
+            ],
+            "kind": "it",
+            "modifier": "none",
+            "filePath": "/repo/src/case1.test.ts",
+            "relativePath": "src/case1.test.ts",
+            "line": 10
+          },
+          {
+            "id": "src/case1.test.ts::12::after",
+            "name": "after",
+            "fullName": "after",
+            "suitePath": [],
+            "kind": "it",
+            "modifier": "none",
+            "filePath": "/repo/src/case1.test.ts",
+            "relativePath": "src/case1.test.ts",
+            "line": 12
+          }
+        ]
+      }
+    },
+    {
+      "source": "describe('a', () => {\n}); describe('b', () => {\n  it('in b?', () => {});\n});\n",
+      "result": {
+        "filePath": "/repo/src/case2.test.ts",
+        "relativePath": "src/case2.test.ts",
+        "runner": "vitest",
+        "suites": [
+          {
+            "name": "a",
+            "line": 1,
+            "depth": 0
+          }
+        ],
+        "tests": [
+          {
+            "id": "src/case2.test.ts::3::in b?",
+            "name": "in b?",
+            "fullName": "in b?",
+            "suitePath": [],
+            "kind": "it",
+            "modifier": "none",
+            "filePath": "/repo/src/case2.test.ts",
+            "relativePath": "src/case2.test.ts",
+            "line": 3
+          }
+        ]
+      }
+    },
+    {
+      "source": "no tests here\n",
+      "result": {
+        "filePath": "/repo/src/case3.test.ts",
+        "relativePath": "src/case3.test.ts",
+        "runner": "vitest",
+        "suites": [],
+        "tests": []
+      }
+    },
+    {
+      "source": "describe('x', () => {\r\n  it('crlf', () => {});\r\n});\r\n",
+      "result": {
+        "filePath": "/repo/src/case4.test.ts",
+        "relativePath": "src/case4.test.ts",
+        "runner": "vitest",
+        "suites": [
+          {
+            "name": "x",
+            "line": 1,
+            "depth": 0
+          }
+        ],
+        "tests": [
+          {
+            "id": "src/case4.test.ts::2::x > crlf",
+            "name": "crlf",
+            "fullName": "x > crlf",
+            "suitePath": [
+              "x"
+            ],
+            "kind": "it",
+            "modifier": "none",
+            "filePath": "/repo/src/case4.test.ts",
+            "relativePath": "src/case4.test.ts",
+            "line": 2
+          }
+        ]
+      }
+    }
+  ],
+  "discoveryNoRoot": {
+    "filePath": "/repo/src/x.spec.ts",
+    "relativePath": "/repo/src/x.spec.ts",
+    "runner": "jest",
+    "suites": [
+      {
+        "name": "Calculator",
+        "line": 3,
+        "depth": 0
+      },
+      {
+        "name": "addition",
+        "line": 4,
+        "depth": 1
+      }
+    ],
+    "tests": [
+      {
+        "id": "/repo/src/x.spec.ts::5::Calculator > addition > adds positive numbers",
+        "name": "adds positive numbers",
+        "fullName": "Calculator > addition > adds positive numbers",
+        "suitePath": [
+          "Calculator",
+          "addition"
+        ],
+        "kind": "it",
+        "modifier": "none",
+        "filePath": "/repo/src/x.spec.ts",
+        "relativePath": "/repo/src/x.spec.ts",
+        "line": 5
+      },
+      {
+        "id": "/repo/src/x.spec.ts::8::Calculator > addition > handles BigInt",
+        "name": "handles BigInt",
+        "fullName": "Calculator > addition > handles BigInt",
+        "suitePath": [
+          "Calculator",
+          "addition"
+        ],
+        "kind": "it",
+        "modifier": "skip",
+        "filePath": "/repo/src/x.spec.ts",
+        "relativePath": "/repo/src/x.spec.ts",
+        "line": 8
+      },
+      {
+        "id": "/repo/src/x.spec.ts::10::Calculator > multiplies asynchronously",
+        "name": "multiplies asynchronously",
+        "fullName": "Calculator > multiplies asynchronously",
+        "suitePath": [
+          "Calculator"
+        ],
+        "kind": "test",
+        "modifier": "concurrent",
+        "filePath": "/repo/src/x.spec.ts",
+        "relativePath": "/repo/src/x.spec.ts",
+        "line": 10
+      }
+    ]
+  },
+  "findAtLine": [
+    {
+      "line": 1,
+      "name": "adds positive numbers"
+    },
+    {
+      "line": 4,
+      "name": "adds positive numbers"
+    },
+    {
+      "line": 5,
+      "name": "adds positive numbers"
+    },
+    {
+      "line": 6,
+      "name": "adds positive numbers"
+    },
+    {
+      "line": 8,
+      "name": "handles BigInt"
+    },
+    {
+      "line": 9,
+      "name": "handles BigInt"
+    },
+    {
+      "line": 10,
+      "name": "multiplies asynchronously"
+    },
+    {
+      "line": 13,
+      "name": "multiplies asynchronously"
+    },
+    {
+      "line": 100,
+      "name": "multiplies asynchronously"
+    }
+  ],
+  "findAtLineEmpty": null,
+  "runCommands": [
+    {
+      "runner": "vitest",
+      "options": {
+        "filePath": "/repo/src/calc.test.ts",
+        "testName": "adds positive numbers"
+      },
+      "result": {
+        "executable": "npx",
+        "args": [
+          "vitest",
+          "run",
+          "/repo/src/calc.test.ts",
+          "-t",
+          "adds positive numbers"
+        ]
+      }
+    },
+    {
+      "runner": "vitest",
+      "options": {},
+      "result": {
+        "executable": "npx",
+        "args": [
+          "vitest",
+          "run"
+        ]
+      }
+    },
+    {
+      "runner": "jest",
+      "options": {
+        "filePath": "/repo/a.test.ts",
+        "testName": "n"
+      },
+      "result": {
+        "executable": "npx",
+        "args": [
+          "jest",
+          "/repo/a.test.ts",
+          "-t",
+          "n"
+        ]
+      }
+    },
+    {
+      "runner": "jest",
+      "options": {
+        "workspaceRoot": "/nonexistent-root"
+      },
+      "result": {
+        "executable": "npx",
+        "args": [
+          "jest"
+        ]
+      }
+    },
+    {
+      "runner": "node",
+      "options": {
+        "filePath": "/repo/a.test.mjs",
+        "testName": "x y"
+      },
+      "result": {
+        "executable": "/usr/local/bin/node",
+        "args": [
+          "--test",
+          "--test-name-pattern=x y",
+          "/repo/a.test.mjs"
+        ]
+      }
+    },
+    {
+      "runner": "node",
+      "options": {},
+      "result": {
+        "executable": "/usr/local/bin/node",
+        "args": [
+          "--test"
+        ]
+      }
+    }
+  ],
+  "tsconfig": [
+    {
+      "raw": "{\n  // JSONC comment allowed\n  \"compilerOptions\": {\n    \"target\": \"ES2024\",\n    \"strict\": true, /* trailing comma */\n  },\n  \"include\": [\"src/**/*.ts\",],\n}",
+      "result": {
+        "filePath": "/nonexistent-ts/tsconfig.json",
+        "dirPath": "/nonexistent-ts",
+        "extends": null,
+        "compilerOptions": {
+          "target": "ES2024",
+          "strict": true
+        },
+        "include": [
+          "src/**/*.ts"
+        ],
+        "exclude": [],
+        "references": []
+      }
+    },
+    {
+      "raw": "{ \"extends\": [\"@tsconfig/node22\", 5, \"./base.json\"], \"compilerOptions\": [], \"references\": [{\"path\": \"./a\"}, {\"x\": 1}, {\"path\": 3}, null], \"exclude\": \"nope\" }",
+      "result": {
+        "filePath": "/nonexistent-ts/tsconfig.json",
+        "dirPath": "/nonexistent-ts",
+        "extends": [
+          "@tsconfig/node22",
+          "./base.json"
+        ],
+        "compilerOptions": {},
+        "include": [],
+        "exclude": [],
+        "references": [
+          "./a"
+        ]
+      }
+    },
+    {
+      "raw": "{ \"extends\": \"./base.json\", \"compilerOptions\": { \"paths\": { \"@/*\": [\"src/*\"] }, \"lib\": [\"ES2024\", \"DOM\"], \"noEmit\": false, \"2\": \"num\", \"b\": null } }",
+      "result": {
+        "filePath": "/nonexistent-ts/tsconfig.json",
+        "dirPath": "/nonexistent-ts",
+        "extends": "./base.json",
+        "compilerOptions": {
+          "2": "num",
+          "paths": {
+            "@/*": [
+              "src/*"
+            ]
+          },
+          "lib": [
+            "ES2024",
+            "DOM"
+          ],
+          "noEmit": false,
+          "b": null
+        },
+        "include": [],
+        "exclude": [],
+        "references": []
+      }
+    }
+  ],
+  "packageJson": [
+    {
+      "raw": "{\"name\":\" my-app \",\"version\":\"1.0.0\",\"private\":\"yes\",\"type\":\"module\",\"packageManager\":\"pnpm@9.0.0\",\"scripts\":{\"test\":\"vitest\",\"build\":\"tsc\",\"bad\":5},\"dependencies\":{\"zod\":\"^3\",\"react\":\"^19\"},\"devDependencies\":{\"typescript\":\"^5.8.2\",\"@types/node\":\"22\"},\"peerDependencies\":{\"react\":\"*\"},\"optionalDependencies\":{\"fsevents\":\"2\"},\"workspaces\":{\"packages\":[\"packages/*\",3]},\"engines\":{\"node\":\">=20\"}}",
+      "filePath": "/nonexistent-ws/packages/app/package.json",
+      "root": "/nonexistent-ws",
+      "result": {
+        "filePath": "/nonexistent-ws/packages/app/package.json",
+        "dirPath": "/nonexistent-ws/packages/app",
+        "relativeDir": "packages/app",
+        "name": "my-app",
+        "version": "1.0.0",
+        "private": true,
+        "moduleType": "module",
+        "packageManagerField": "pnpm@9.0.0",
+        "scripts": {
+          "test": "vitest",
+          "build": "tsc"
+        },
+        "dependencies": {
+          "zod": "^3",
+          "react": "^19"
+        },
+        "devDependencies": {
+          "typescript": "^5.8.2",
+          "@types/node": "22"
+        },
+        "peerDependencies": {
+          "react": "*"
+        },
+        "optionalDependencies": {
+          "fsevents": "2"
+        },
+        "allDependencies": [
+          {
+            "name": "react",
+            "version": "^19",
+            "section": "dependencies"
+          },
+          {
+            "name": "zod",
+            "version": "^3",
+            "section": "dependencies"
+          },
+          {
+            "name": "@types/node",
+            "version": "22",
+            "section": "devDependencies"
+          },
+          {
+            "name": "typescript",
+            "version": "^5.8.2",
+            "section": "devDependencies"
+          },
+          {
+            "name": "react",
+            "version": "*",
+            "section": "peerDependencies"
+          },
+          {
+            "name": "fsevents",
+            "version": "2",
+            "section": "optionalDependencies"
+          }
+        ],
+        "workspaces": [
+          "packages/*"
+        ],
+        "engines": {
+          "node": ">=20"
+        },
+        "tsconfigPath": null,
+        "jsconfigPath": null
+      }
+    },
+    {
+      "raw": "{\"type\":\"commonjs\",\"workspaces\":[\"a\",\"b\"],\"scripts\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"bee\",\"a\":\"ay\"}}",
+      "filePath": "/nonexistent-ws/package.json",
+      "root": "/nonexistent-ws",
+      "result": {
+        "filePath": "/nonexistent-ws/package.json",
+        "dirPath": "/nonexistent-ws",
+        "relativeDir": ".",
+        "name": "nonexistent-ws",
+        "version": "0.0.0",
+        "private": false,
+        "moduleType": "commonjs",
+        "packageManagerField": null,
+        "scripts": {
+          "2": "two",
+          "10": "ten",
+          "b": "bee",
+          "a": "ay"
+        },
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {},
+        "allDependencies": [],
+        "workspaces": [
+          "a",
+          "b"
+        ],
+        "engines": {},
+        "tsconfigPath": null,
+        "jsconfigPath": null
+      }
+    },
+    {
+      "raw": "{\"name\":\"\",\"version\":2}",
+      "filePath": "/nonexistent-ws/lib/package.json",
+      "root": null,
+      "result": {
+        "filePath": "/nonexistent-ws/lib/package.json",
+        "dirPath": "/nonexistent-ws/lib",
+        "relativeDir": "lib",
+        "name": "lib",
+        "version": "0.0.0",
+        "private": false,
+        "moduleType": "unspecified",
+        "packageManagerField": null,
+        "scripts": {},
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {},
+        "allDependencies": [],
+        "workspaces": [],
+        "engines": {},
+        "tsconfigPath": null,
+        "jsconfigPath": null
+      }
+    },
+    {
+      "raw": "[1,2]",
+      "filePath": "/nonexistent-ws/arr/package.json",
+      "root": "/nonexistent-ws",
+      "result": {
+        "filePath": "/nonexistent-ws/arr/package.json",
+        "dirPath": "/nonexistent-ws/arr",
+        "relativeDir": "arr",
+        "name": "arr",
+        "version": "0.0.0",
+        "private": false,
+        "moduleType": "unspecified",
+        "packageManagerField": null,
+        "scripts": {},
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {},
+        "allDependencies": [],
+        "workspaces": [],
+        "engines": {},
+        "tsconfigPath": null,
+        "jsconfigPath": null
+      }
+    }
+  ],
+  "doctor": [
+    {
+      "name": "full-pnpm",
+      "report": {
+        "health": "healthy",
+        "tooling": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "node": {
+            "available": true,
+            "path": "/usr/bin/node",
+            "version": "v24.1.0",
+            "source": "path"
+          },
+          "npm": {
+            "available": true,
+            "path": "/usr/bin/npm",
+            "version": "11.0.0",
+            "source": "path"
+          },
+          "pnpm": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "yarn": {
+            "available": true,
+            "path": "/y",
+            "version": null,
+            "source": "path"
+          },
+          "bun": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "tsc": {
+            "available": true,
+            "path": "/ws/node_modules/.bin/tsc",
+            "version": "Version 5.8.2",
+            "source": "workspace-node-modules"
+          },
+          "languageServer": {
+            "available": true,
+            "path": "/ls",
+            "version": "4.3.3",
+            "source": "awacode-tools"
+          }
+        },
+        "workspace": {
+          "roots": [
+            "/nonexistent-ws"
+          ],
+          "packageCount": 2,
+          "tsconfigCount": 1,
+          "scriptCount": 3,
+          "packageManager": "pnpm",
+          "packageManagerSource": "lockfile",
+          "typescriptVersion": "5.8.2"
+        },
+        "recommendations": [
+          "Detected package manager 'pnpm' is not on PATH; install 'pnpm' or switch awacode.typescript.packageManager."
+        ],
+        "summaryLines": [
+          "AwA TypeScript Doctor — status: HEALTHY (darwin/arm64)",
+          "  node: v24.1.0 (/usr/bin/node)",
+          "  npm: 11.0.0 (/usr/bin/npm)",
+          "  pnpm: not found",
+          "  yarn: ok (/y)",
+          "  bun: not found",
+          "  tsc: Version 5.8.2 (/ws/node_modules/.bin/tsc)",
+          "  typescript-language-server: 4.3.3 (/ls)",
+          "  workspace: 2 package(s), 1 tsconfig(s), 3 script(s), pm=pnpm (lockfile)",
+          "Recommendations:",
+          "  - Detected package manager 'pnpm' is not on PATH; install 'pnpm' or switch awacode.typescript.packageManager."
+        ]
+      }
+    },
+    {
+      "name": "nols-nots",
+      "report": {
+        "health": "degraded",
+        "tooling": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "node": {
+            "available": true,
+            "path": "/usr/bin/node",
+            "version": "v24.1.0",
+            "source": "path"
+          },
+          "npm": {
+            "available": true,
+            "path": "/usr/bin/npm",
+            "version": "11.0.0",
+            "source": "path"
+          },
+          "pnpm": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "yarn": {
+            "available": true,
+            "path": "/y",
+            "version": null,
+            "source": "path"
+          },
+          "bun": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "tsc": {
+            "available": true,
+            "path": "/ws/node_modules/.bin/tsc",
+            "version": "Version 5.8.2",
+            "source": "workspace-node-modules"
+          },
+          "languageServer": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          }
+        },
+        "workspace": {
+          "roots": [
+            "/nonexistent-ws"
+          ],
+          "packageCount": 2,
+          "tsconfigCount": 0,
+          "scriptCount": 3,
+          "packageManager": "npm",
+          "packageManagerSource": "default",
+          "typescriptVersion": "Version 5.8.2"
+        },
+        "recommendations": [
+          "Install `typescript-language-server` (`npm i -g typescript-language-server typescript`) for full LSP IntelliSense."
+        ],
+        "summaryLines": [
+          "AwA TypeScript Doctor — status: DEGRADED (darwin/arm64)",
+          "  node: v24.1.0 (/usr/bin/node)",
+          "  npm: 11.0.0 (/usr/bin/npm)",
+          "  pnpm: not found",
+          "  yarn: ok (/y)",
+          "  bun: not found",
+          "  tsc: Version 5.8.2 (/ws/node_modules/.bin/tsc)",
+          "  typescript-language-server: not found",
+          "  workspace: 2 package(s), 0 tsconfig(s), 3 script(s), pm=npm (default)",
+          "Recommendations:",
+          "  - Install `typescript-language-server` (`npm i -g typescript-language-server typescript`) for full LSP IntelliSense."
+        ]
+      }
+    },
+    {
+      "name": "nonode-null",
+      "report": {
+        "health": "missing-runtime",
+        "tooling": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "node": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "npm": {
+            "available": true,
+            "path": "/usr/bin/npm",
+            "version": "11.0.0",
+            "source": "path"
+          },
+          "pnpm": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "yarn": {
+            "available": true,
+            "path": "/y",
+            "version": null,
+            "source": "path"
+          },
+          "bun": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "tsc": {
+            "available": false,
+            "path": null,
+            "version": null,
+            "source": "not-found"
+          },
+          "languageServer": {
+            "available": true,
+            "path": "/ls",
+            "version": "4.3.3",
+            "source": "awacode-tools"
+          }
+        },
+        "workspace": {
+          "roots": [],
+          "packageCount": 0,
+          "tsconfigCount": 0,
+          "scriptCount": 0,
+          "packageManager": "npm",
+          "packageManagerSource": "default",
+          "typescriptVersion": null
+        },
+        "recommendations": [
+          "Install Node.js LTS (https://nodejs.org) so TypeScript tooling and scripts can run.",
+          "Install TypeScript locally (`npm i -D typescript`) or globally (`npm i -g typescript`) to enable `tsc --noEmit`."
+        ],
+        "summaryLines": [
+          "AwA TypeScript Doctor — status: MISSING-RUNTIME (darwin/arm64)",
+          "  node: not found",
+          "  npm: 11.0.0 (/usr/bin/npm)",
+          "  pnpm: not found",
+          "  yarn: ok (/y)",
+          "  bun: not found",
+          "  tsc: not found",
+          "  typescript-language-server: 4.3.3 (/ls)",
+          "  workspace: 0 package(s), 0 tsconfig(s), 0 script(s), pm=npm (default)",
+          "Recommendations:",
+          "  - Install Node.js LTS (https://nodejs.org) so TypeScript tooling and scripts can run.",
+          "  - Install TypeScript locally (`npm i -D typescript`) or globally (`npm i -g typescript`) to enable `tsc --noEmit`."
+        ]
+      }
+    }
+  ],
+  "pmField": [
+    {
+      "field": "pnpm@9",
+      "result": {
+        "packageManager": "pnpm",
+        "source": "packageManager-field",
+        "lockfilePath": null
+      }
+    },
+    {
+      "field": "Yarn@4",
+      "result": {
+        "packageManager": "yarn",
+        "source": "packageManager-field",
+        "lockfilePath": null
+      }
+    },
+    {
+      "field": "bun@1",
+      "result": {
+        "packageManager": "bun",
+        "source": "packageManager-field",
+        "lockfilePath": null
+      }
+    },
+    {
+      "field": "npm@10",
+      "result": {
+        "packageManager": "npm",
+        "source": "packageManager-field",
+        "lockfilePath": null
+      }
+    },
+    {
+      "field": "deno@2",
+      "result": {
+        "packageManager": "npm",
+        "source": "default",
+        "lockfilePath": null
+      }
+    },
+    {
+      "field": null,
+      "result": {
+        "packageManager": "npm",
+        "source": "default",
+        "lockfilePath": null
+      }
+    }
+  ],
+  "pmSetting": {
+    "packageManager": "yarn",
+    "source": "setting",
+    "lockfilePath": null
+  },
+  "tsVersionSpecs": [
+    {
+      "spec": "^5.8.2",
+      "result": {
+        "version": "5.8.2",
+        "source": "package-json"
+      }
+    },
+    {
+      "spec": "~5",
+      "result": {
+        "version": "5",
+        "source": "package-json"
+      }
+    },
+    {
+      "spec": "latest",
+      "result": {
+        "version": "latest",
+        "source": "package-json"
+      }
+    },
+    {
+      "spec": "workspace:*",
+      "result": {
+        "version": "workspace:*",
+        "source": "package-json"
+      }
+    },
+    {
+      "spec": ">=5.0.0 <6",
+      "result": {
+        "version": "5.0.0 <6",
+        "source": "package-json"
+      }
+    },
+    {
+      "spec": "npm:typescript@5.4.0",
+      "result": {
+        "version": "5.4.0",
+        "source": "package-json"
+      }
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "name": "python",
   "displayName": "AwA Python & Pytest",
-  "description": "100% open-source MIT Python 3.12+, Pyright, Pytest & debugpy companion extension for AwA.Code and VS Code: pyright-langserver preset, Virtual Environment & Interpreter Detector (.venv/venv/conda/pyenv/uv/system) with workspaceState persistence and live Status Bar, Environments & Dependencies Explorer TreeView, Pytest/Unittest Test Explorer TreeView with parametrize discovery, awa-debugpy DebugConfigurationProvider, PEP 8/isort Import Organizer, Type Annotation Stub generator, pyproject.toml scaffolding, Python 3.12+ grammar, 30 snippets, and Python Doctor.",
-  "version": "0.1.0",
+  "description": "100% open-source MIT Python 3.12+, Pyright, Pytest & debugpy companion extension for AwA.Code (native C# NativeAOT host): pyright-langserver preset, Virtual Environment & Interpreter Detector (.venv/venv/conda/pyenv/uv/system) with workspaceState persistence and live Status Bar, Environments & Dependencies Explorer TreeView, Pytest/Unittest Test Explorer TreeView with parametrize discovery, awa-debugpy DebugConfigurationProvider, PEP 8/isort Import Organizer, Type Annotation Stub generator, pyproject.toml scaffolding, Python 3.12+ grammar, 30 snippets, and Python Doctor.",
+  "version": "0.2.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -48,7 +48,22 @@
   "extensionKind": [
     "workspace"
   ],
-  "main": "./dist/extension.js",
+  "awa": {
+    "nativeMain": {
+      "path": "dist/awa-python",
+      "protocol": 2,
+      "documentSync": "selector",
+      "dev": {
+        "command": "dotnet",
+        "args": [
+          "run",
+          "--project",
+          "native/AwaPython.Native.csproj",
+          "--no-launch-profile"
+        ]
+      }
+    }
+  },
   "activationEvents": [
     "onLanguage:python",
     "workspaceContains:**/pyproject.toml",

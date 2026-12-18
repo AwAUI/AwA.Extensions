@@ -22,3 +22,6 @@ extensions/*/native/bin/
 extensions/*/native/obj/
 extensions/*/native/tests/bin/
 extensions/*/native/tests/obj/
+
+# Language servers staged into an extension for its platform packages (tools/stage-awaui-lsp.mjs)
+extensions/*/server/

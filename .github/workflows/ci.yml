@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, Pack & Verify VSIX (Node 24)
+    name: Pack & Verify VSIX (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -28,16 +28,16 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Run build, pack & extension test suite
+      - name: Pack & run the manifest/VSIX test suite
         run: npm test
 
       - name: Verify deterministic VSIX & catalog
         run: npm run verify:vsix
 
   native:
-    name: Native C# host (build, AOT analyzers & unit tests)
+    name: Native C# hosts (build, AOT analyzers & unit tests)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
 
     steps:
       - name: Checkout AwA.Extensions
@@ -52,13 +52,19 @@ jobs:
           path: awa-code
           fetch-depth: 1
 
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "11.0.x"
 
-      - name: Build native awacode.csharp (warnings as errors, AOT/trim analyzers)
-        run: dotnet build extensions/awa-csharp/native/AwaCSharp.Native.csproj -c Release -p:AwaCodeRoot=${{ github.workspace }}/awa-code/
-
-      - name: Run native unit tests
-        run: dotnet test extensions/awa-csharp/native/tests/AwaCSharp.Native.Tests.csproj -c Release -p:AwaCodeRoot=${{ github.workspace }}/awa-code/
+      # Every official extension is a NativeAOT C# host: build each one (warnings as errors, AOT/trim analyzers)
+      # and run its xUnit tests.
+      - name: Build & test every native extension host
+        env:
+          AWA_CODE_ROOT: ${{ github.workspace }}/awa-code
+        run: node --no-warnings tools/test-native.mjs --configuration Release

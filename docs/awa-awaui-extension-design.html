@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AwAUI Studio：C# 原生 AwAUI 扩展设计</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa;
+    --accent: #2f6fdb; --accent-soft: rgba(47, 111, 219, .12); --edge: #a8a29e; --grid: #e7e5e4;
+    --callout: #fff8e6; --callout-border: #e8b931; --good: #1a7f37; --warn: #9a6700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --fg: #e6edf3; --muted: #9198a1; --border: #30363d; --code-bg: #161b22;
+      --accent: #5b9cff; --accent-soft: rgba(91, 156, 255, .16); --edge: #6e7681; --grid: #30363d;
+      --callout: #2a2410; --callout-border: #9e7c1c; --good: #3fb950; --warn: #d29922;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 900px); gap: 48px; max-width: 1220px; margin: 0 auto; padding: 48px 32px 96px; }
+  nav { position: sticky; top: 32px; align-self: start; font-size: 13px; }
+  nav .nav-title { font-weight: 600; margin-bottom: 8px; color: var(--muted); }
+  nav ol { list-style: none; padding: 0; margin: 0; }
+  nav li { margin: 4px 0; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } nav { position: static; } }
+  h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; }
+  .byline { color: var(--muted); font-size: 13px; margin-bottom: 32px; }
+  h2 { font-size: 21px; margin: 48px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 16px; margin: 28px 0 8px; }
+  p { margin: 10px 0; }
+  ul, ol.body { padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; }
+  pre code { background: none; padding: 0; font-size: 12.5px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); font-weight: 600; }
+  figure { margin: 18px 0; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: 12.5px; margin-top: 6px; text-align: center; }
+  .callout { background: var(--callout); border: 1px solid var(--callout-border); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
+  .tasks { list-style: none; padding-left: 4px; }
+  .tasks li::before { content: "☐ "; color: var(--muted); }
+  .moments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+  @media (max-width: 760px) { .moments { grid-template-columns: 1fr; } }
+  .moment { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .moment .n { color: var(--accent); font-weight: 700; font-size: 13px; }
+  .moment .t { font-weight: 600; margin: 2px 0 6px; }
+  .moment p { font-size: 13.5px; margin: 0; color: var(--muted); }
+  .tag { display: inline-block; font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .tag-hot { border-color: var(--accent); color: var(--accent); }
+  .tag-dep { border-color: var(--warn); color: var(--warn); }
+
+  /* SVG */
+  .t-ink { fill: var(--fg); }
+  .t-quiet { fill: var(--muted); }
+  .t-hot { fill: var(--accent); }
+  .box { fill: none; stroke: var(--edge); stroke-width: 1.25; }
+  .box-hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .box-dash { fill: none; stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 4 4; }
+  .ln { fill: none; stroke: var(--edge); stroke-width: 1.25; }
+  .ln-hot { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .ln-dash { fill: none; stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 4 4; }
+  .mk { fill: var(--edge); }
+  .mk-hot { fill: var(--accent); }
+  .gate { fill: var(--accent); stroke: var(--accent); }
+  svg text { font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="nav-title">目录</div>
+  <ol>
+    <li><a href="#summary">1. 结论先行</a></li>
+    <li><a href="#assets">2. 现有资产盘点</a></li>
+    <li><a href="#positioning">3. 爆款定位</a></li>
+    <li><a href="#features">4. 功能全景</a></li>
+    <li><a href="#flagship">5. 旗舰功能详细设计</a></li>
+    <li><a href="#arch">6. 总体架构</a></li>
+    <li><a href="#platform">7. 平台前置改造</a></li>
+    <li><a href="#manifest">8. 扩展清单与命令</a></li>
+    <li><a href="#security">9. 安全、隐私与性能预算</a></li>
+    <li><a href="#quality">10. 质量与测试</a></li>
+    <li><a href="#plan">11. 分阶段计划</a></li>
+    <li><a href="#metrics">12. 成功指标</a></li>
+    <li><a href="#open">13. 待决问题</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>AwAUI Studio：C# 原生 AwAUI 扩展设计</h1>
+<div class="byline">2026-12-18 · 状态：草案 · 扩展 ID <code>awacode.awaui</code> · 位置 <code>AwA.Extensions/extensions/awa-awaui</code></div>
+
+<!-- 1 -->
+<h2 id="summary">1. 结论先行</h2>
+<p>AwAUI Studio 是一个用 C# 编写、以 NativeAOT 在 AwA.Code 原生扩展宿主中运行的官方扩展，服务 AwAUI 应用开发者。它的目标不是“又一个语法高亮插件”，而是把 AwAUI 已有但分散在 CLI、F12 DevTools、LSP、PreviewWorker 里的能力，收拢成编辑器里的一个闭环：</p>
+<div class="callout"><strong>北极星体验：改一行，一眨眼看到，并且被证明是对的。</strong>保存 <code>.awaui</code> / CSS 后，画布在 100 ms 内更新，扩展自动确认“新帧已渲染且目标样式符合预期”，性能和视觉回归在同一处给出结论。</div>
+<p>三条设计原则：</p>
+<ul>
+  <li><strong>不重造，做集成。</strong>语言能力直接复用 <code>AwAUI.LanguageServer</code>（已有补全、重命名、格式化、语义着色、颜色、代码操作等 LSP 3.17 能力），由 AwA.Code 内置 LSP 客户端承载。扩展自身专注 IDE 里还没有的东西。</li>
+  <li><strong>补空白，做旗舰。</strong>现有 VS Code / Visual Studio / Rider 插件都只走 LSP 与 F5 热重载通道，完全没有接入 <code>awaui dev --agent</code> 调试通道：元素树、样式检查、保存即验证、指标、追踪、内存对比、回放测试都只能在命令行里用。这是最大的空白，也是爆款机会。</li>
+  <li><strong>吃自己的狗粮。</strong>AwA.Code 本身就是 AwAUI 应用。扩展的每个功能都先在 AwA.Code 仓库自身上验证，团队是第一批重度用户。</li>
+</ul>
+
+<!-- 2 -->
+<h2 id="assets">2. 现有资产盘点</h2>
+<p>以下均为 AwAUI 仓库（<code>/Users/token/code/AwAUI</code>）与 AwA.Code 中已存在、可直接复用的能力。设计以它们为地基，缺口在第 7 节列为前置改造。</p>
+<table>
+  <thead><tr><th>资产</th><th>位置</th><th>已有能力</th><th>扩展如何使用</th></tr></thead>
+  <tbody>
+    <tr><td>语言服务器</td><td><code>src/tools/AwAUI.LanguageServer</code>（<code>awaui-lsp.dll</code>）</td><td>completion、hover、definition、references、rename、formatting、codeAction、documentColor、semanticTokens、linkedEditingRange、foldingRange、documentSymbol；自定义 <code>awaui/hotReload/*</code>、<code>awaui/preview/*</code></td><td>通过 <code>contributes.awacode.languageServers</code> 声明，由 AwA.Code 内置客户端启动</td></tr>
+    <tr><td>实时预览进程</td><td><code>src/tools/AwAUI.PreviewWorker</code></td><td>无头软件渲染；<code>mount</code>、<code>env</code>、指针/键盘/文本输入、<code>setProp</code>、<code>inspect</code>、<code>highlight</code>、<code>tree</code>、<code>stylePatch</code>、<code>componentPatch</code></td><td>Live Canvas 的渲染引擎</td></tr>
+    <tr><td>调试代理通道</td><td><code>src/AwAUI.UI/DevTools/AgentProtocol.cs</code>、<code>AgentSession*.cs</code></td><td>命名管道 <code>awaui-&lt;sessionId&gt;</code>（仅当前用户）、4 字节长度前缀 + JSON；snapshot（≤256 节点）、inspect、verify（revision 语义）、screenshot、metrics、trace、memory、replay、受控输入</td><td>Inspector、保存即验证、性能面板、回放测试的数据源</td></tr>
+    <tr><td>会话发现</td><td><code>&lt;LocalAppData&gt;/AwAUI/debug-v1/</code></td><td><code>&lt;sessionId&gt;.json</code>（id、run、pid、project）、运行日志、截图</td><td>会话视图；清理失效会话</td></tr>
+    <tr><td>F5 热重载</td><td><code>AwAUI.HotReload.Agent</code> + LSP 内 <code>HotReloadCoordinator</code></td><td>启动钩子注入；<code>stylePatch</code> ≈10 ms，<code>componentPatch</code> ≈50–70 ms</td><td>调试配置提供程序注入环境变量</td></tr>
+    <tr><td>CLI</td><td><code>src/tools/AwAUI.Cli</code></td><td><code>new</code>（多平台、shadcn/arc/fluent、MVVM、测试）、<code>add</code>/<code>diff</code>（组件注册表）、<code>check</code>/<code>format</code>、<code>package</code>（.app/.dmg/AppImage/Windows 安装器）、<code>mobile</code>/<code>harmony doctor</code></td><td>向导、Doctor、打包任务</td></tr>
+    <tr><td>CSS 元数据</td><td><code>src/AwAUI.Css/Properties.json</code>、<code>CssPropertyRegistry</code></td><td>237 个长属性、96 个简写、71 个枚举，含 planned / unsupported 列表</td><td>CSS 支持度提示、令牌面板</td></tr>
+    <tr><td>组件目录</td><td><code>AwA.Arc/agentdocs/catalog.json</code>（含 schema）</td><td>514 个条目：API 表与示例</td><td>组件画廊、插入代码片段</td></tr>
+    <tr><td>图标</td><td><code>AwAUI.Icons.Lucide</code>、<code>ArcIcons</code>（222 个）</td><td>静态 <code>SvgDocument</code></td><td>图标选择器</td></tr>
+    <tr><td>预览属性</td><td><code>[AwAuiPreview(Name, Width, Height, Scale, Dark, HighContrast, ReducedMotion, Group)]</code></td><td>声明式预览变体</td><td>变体矩阵</td></tr>
+    <tr><td>测试基建</td><td><code>AwAUI.Headless</code>、golden 图（<code>AWAUI_UPDATE_GOLDEN=1</code>）、回放计划 JSON</td><td>确定性帧推进、像素比较、性能预算（p95、丢帧）</td><td>视觉回归与性能测试接入测试资源管理器</td></tr>
+    <tr><td>AwA.Code 原生宿主</td><td><code>AwA.Code.Extensibility</code></td><td>命令、QuickPick、InputBox、状态栏、输出、进度、树视图、终端、文档镜像、诊断、CodeLens、Hover、Definition、调试配置提供程序、状态存储</td><td>扩展主体</td></tr>
+    <tr><td>AwA.Code LSP 客户端</td><td><code>WorkspaceLanguageServiceManager</code></td><td>completion、hover、signatureHelp、definition 系列、inlayHint、codeLens、codeAction、rename、references、documentSymbol、formatting、诊断（推/拉）、workspaceSymbol</td><td>承载 awaui-lsp</td></tr>
+  </tbody>
+</table>
+<p><strong>已知痛点</strong>（来自仓库现状，扩展可以顺手解决）：调试会话文件只增不减（本机已有 316 个会话标记、296 张截图）；多窗口时必须手动选会话；CLI 摘要与 AW1xxx 诊断只有中文；<code>awaui debug --help</code> 指向已删除的文档；<code>.awaui</code> 语言 ID 被 awa-csharp 与 vscode-awaui 同时占用；Visual Studio / Rider 需要手动复制热重载环境变量；目录中有多个 <code>.csproj</code> 时 <code>awaui dev</code> 失败。</p>
+
+<!-- 3 -->
+<h2 id="positioning">3. 爆款定位</h2>
+<h3>目标用户</h3>
+<ul>
+  <li><strong>AwAUI 应用开发者</strong>：写 <code>.awaui</code>、CSS、C# 组件，主要诉求是改得快、看得见、不回归。</li>
+  <li><strong>组件库与主题作者</strong>：维护 shadcn / Arc / Fluent 风格组件与设计令牌，诉求是多主题、多状态同时检查。</li>
+  <li><strong>性能与质量负责人</strong>：关注帧时间、内存、视觉回归，诉求是能复现、能在 CI 设预算。</li>
+  <li><strong>AI 编码代理</strong>：仓库已有 <code>awaui-debug</code> 技能，代理同样需要“编辑 → 验证”的闭环；扩展把同一套能力变成可视化的 IDE 体验。</li>
+</ul>
+
+<h3>三个“哇”时刻</h3>
+<p>爆款靠的是第一次使用的 5 分钟内就出现、会被截图分享的时刻。下面三个时刻是全部设计取舍的依据：</p>
+<div class="moments">
+  <div class="moment"><div class="n">时刻 1</div><div class="t">点画布，跳源码；改 CSS，画布即变</div><p>在 Live Canvas 上点一个按钮，编辑器跳到 <code>.awaui</code> 中对应标签。修改 <code>padding</code>，画布 ≈10 ms 更新，状态栏出现“✓ rev 42 · 12 ms · 已验证”。</p></div>
+  <div class="moment"><div class="n">时刻 2</div><div class="t">一个组件，八种世界同屏</div><p>变体矩阵同时渲染亮 / 暗 / 高对比、中文 / 英文 / RTL、手机 / 平板宽度。改一处样式，所有变体一起刷新，问题一眼可见。</p></div>
+  <div class="moment"><div class="n">时刻 3</div><div class="t">录一次操作，得到一条性能测试</div><p>在运行中的应用里点几下，扩展生成回放计划和帧预算（p95、丢帧），出现在测试资源管理器里，并可一键加入 CI。</p></div>
+</div>
+
+<h3>差异化</h3>
+<table>
+  <thead><tr><th>能力</th><th>vscode-awaui / VS / Rider 插件（现状）</th><th>AwAUI Studio</th></tr></thead>
+  <tbody>
+    <tr><td>语言能力</td><td>LSP（同一服务器）</td><td>LSP（同一服务器）+ CSS 支持度、令牌、AW 诊断说明</td></tr>
+    <tr><td>预览</td><td>单组件预览面板</td><td>可交互画布 + 双向源码定位 + 变体矩阵</td></tr>
+    <tr><td>运行中应用检查</td><td>无（只能用 CLI 或 F12）</td><td>元素树、样式检查、截图、受控输入</td></tr>
+    <tr><td>热重载结果</td><td>发出补丁，不确认结果</td><td>保存即验证：确认新帧与期望样式，失败给出原因与一键重启</td></tr>
+    <tr><td>性能</td><td>无</td><td>实时 HUD、帧追踪时间线、内存快照对比、组件级 CodeLens</td></tr>
+    <tr><td>测试</td><td>无</td><td>golden 图差异审阅、录制生成回放测试、CI 预算</td></tr>
+    <tr><td>运行时</td><td>Node / JVM / VS</td><td>NativeAOT，冷启动目标 &lt; 150 ms，常驻内存目标 &lt; 40 MB</td></tr>
+  </tbody>
+</table>
+
+<!-- 4 -->
+<h2 id="features">4. 功能全景</h2>
+<p>功能按七个模块组织。<span class="tag tag-hot">旗舰</span> 为爆款核心，<span class="tag tag-dep">依赖改造</span> 表示需要第 7 节的平台前置改造。</p>
+
+<h3>A. 编写（Author）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>语言接入</td><td><code>.awaui</code>、<code>.awaui.css</code>、<code>.awaui.global.css</code> 的补全、跳转、重命名、格式化、代码操作、诊断</td><td>声明 awaui-lsp；语法采用 <code>source.awaui</code> TextMate 语法；接管 <code>awaui</code> 语言 ID（awa-csharp 移除其重复定义）</td><td>M0</td></tr>
+    <tr><td>语义着色、颜色块、折叠、联动编辑</td><td>组件标签 / 内置元素 / 指令分色；CSS 颜色旁显示色块并可取色；成对标签同步改名</td><td>LSP 已提供，AwA.Code 客户端补齐消费 <span class="tag tag-dep">依赖改造</span></td><td>M1</td></tr>
+    <tr><td>CSS 支持度提示</td><td>使用 <code>Properties.json</code> 中 unsupported / planned 的属性时给出警告与替代写法；hover 显示枚举值与初始值</td><td>扩展基于 <code>Properties.json</code> 生成诊断与 Hover（也可回馈给 LSP）</td><td>M1</td></tr>
+    <tr><td>AW 诊断百科</td><td>悬停 <code>AW1006</code>、<code>AW4008</code> 等诊断时显示英文 / 中文解释、示例与修复方法，弥补 CLI 只有中文、文档缺 AW2xxx / AW5003 的问题</td><td>扩展内置诊断说明表（随 AwAUI 版本生成）</td><td>M0</td></tr>
+    <tr><td>代码片段与生成</td><td>新建组件（<code>.awaui</code> + 作用域 CSS + 可选测试）、提取为组件、包一层 <code>&lt;&gt;</code>、<code>@foreach</code> 自动加 <code>@key</code></td><td>命令 + WorkspaceEdit；“提取组件”走 LSP codeAction 扩展</td><td>M1</td></tr>
+    <tr><td>本地化助手</td><td><code>T("key")</code> 悬停显示各语言文本；缺失键诊断；一键新增键到 JSON / PO 资源</td><td>扩展解析 <code>AwAUI.Localization</code> 资源文件</td><td>M3</td></tr>
+  </tbody>
+</table>
+
+<h3>B. 预览（Preview）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>Live Canvas <span class="tag tag-hot">旗舰</span></td><td>当前组件的可交互画布：缩放、平移、真实指针与键盘输入、动画单步</td><td>PreviewWorker 渲染；AwA.Code 新增“原生画面”能力显示帧并回传输入 <span class="tag tag-dep">依赖改造</span></td><td>M2</td></tr>
+    <tr><td>双向源码定位 <span class="tag tag-hot">旗舰</span></td><td>点画布元素跳源码；光标在源码标签上时画布高亮该元素</td><td>PreviewWorker <code>inspect</code>/<code>highlight</code> + 生成代码中的 <code>#line</code> 与 <code>[ComponentSource]</code> 映射</td><td>M2</td></tr>
+    <tr><td>变体矩阵 <span class="tag tag-hot">旗舰</span></td><td>按 <code>[AwAuiPreview]</code> 与全局开关（主题、对比度、减弱动画、语言、RTL、宽度断点）批量渲染</td><td>每个变体一次 <code>env</code> + <code>mount</code>，复用同一 worker 进程顺序渲染，结果缓存</td><td>M2</td></tr>
+    <tr><td>属性调节器</td><td>在侧栏直接改组件参数（字符串、数字、枚举、布尔），不改源码</td><td>PreviewWorker <code>setProp</code>；参数元数据来自生成器输出</td><td>M3</td></tr>
+    <tr><td>无画布降级</td><td>平台改造完成前，预览以“刷新截图”方式显示在编辑器旁</td><td>worker 输出 PNG，扩展以只读图片文档打开</td><td>M1</td></tr>
+  </tbody>
+</table>
+
+<h3>C. 运行与热重载（Run）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>一键运行（Agent 模式）</td><td>状态栏“▶ AwAUI”：选择项目与目标框架后启动 <code>awaui dev --agent</code>，自动处理多 <code>.csproj</code> / 多目标框架</td><td>终端任务 + 项目解析；进程归扩展管理，窗口关闭即清理</td><td>M0</td></tr>
+    <tr><td>保存即验证 <span class="tag tag-hot">旗舰</span></td><td>保存后自动 <code>verify --since</code>；状态栏显示“✓ rev 42 · 12 ms”；失败时说明原因（编译错误、需重启的编辑、超时）并提供一键重启</td><td>代理通道 + 文档保存事件 <span class="tag tag-dep">依赖改造</span>（保存事件）</td><td>M0</td></tr>
+    <tr><td>期望断言</td><td>在 CSS 规则上 CodeLens “验证此规则”：对命中的元素检查计算后的值是否等于源码中的值</td><td>代理 <code>inspect</code>；需要扩展完整计算样式 <span class="tag tag-dep">依赖改造</span></td><td>M1</td></tr>
+    <tr><td>F5 调试 + 热重载</td><td><code>coreclr</code> 调试时自动注入 <code>DOTNET_STARTUP_HOOKS</code> 与热重载端点；VS / Rider 用户不再手抄环境变量</td><td>DebugConfigurationProvider；端点从 LSP <code>awaui/hotReload/start</code> 获取 <span class="tag tag-dep">依赖改造</span></td><td>M1</td></tr>
+    <tr><td>会话管理</td><td>会话视图列出运行中的窗口（项目、PID、revision）；自动清理失效标记、日志、截图；多窗口时按当前文件所属项目自动选择</td><td>读取 <code>debug-v1</code> 目录 + PID 存活检查</td><td>M0</td></tr>
+  </tbody>
+</table>
+
+<h3>D. 检查（Inspect）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>元素树 <span class="tag tag-hot">旗舰</span></td><td>运行中应用的元素树：标签、组件名、id、class、文本、尺寸；按组件折叠；搜索</td><td>代理 <code>snapshot</code> → 树视图；超过 256 节点时按子树懒加载 <span class="tag tag-dep">依赖改造</span></td><td>M1</td></tr>
+    <tr><td>样式检查器</td><td>选中元素的计算样式、盒模型、命中的规则及其来源文件行（哪条规则胜出、为什么）</td><td>需要代理返回完整计算样式与层叠来源 <span class="tag tag-dep">依赖改造</span></td><td>M2</td></tr>
+    <tr><td>选择元素模式</td><td>在真实应用窗口里悬停高亮、点击选中，同步到元素树与源码</td><td>代理新增 <code>pick</code> 命令（应用内覆盖层） <span class="tag tag-dep">依赖改造</span></td><td>M2</td></tr>
+    <tr><td>截图与对比</td><td>对窗口或元素截图；保存前后自动对比，差异以高亮显示</td><td>代理 <code>screenshot</code> + 本地像素比较</td><td>M1</td></tr>
+  </tbody>
+</table>
+
+<h3>E. 性能（Perf）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>实时 HUD</td><td>状态栏显示帧时间与丢帧；悬停展开 build / style / layout / paint / raster 分解和内存（托管、工作集、元素数、纹理）</td><td>代理 <code>metrics</code> 低频轮询（可见时 1 Hz）</td><td>M1</td></tr>
+    <tr><td>帧追踪时间线 <span class="tag tag-hot">旗舰</span></td><td>录制一段交互，按帧显示各阶段耗时，标出超预算帧；点击帧查看重建的组件</td><td>代理 <code>trace</code>（≤2048 帧）；可视化需要画布或网页视图 <span class="tag tag-dep">依赖改造</span></td><td>M3</td></tr>
+    <tr><td>组件级 CodeLens</td><td>组件类定义上显示“最近 1 分钟重建 340 次 · 平均 2.1 ms”，帮助发现不必要的重建</td><td>需要代理按组件聚合重建统计 <span class="tag tag-dep">依赖改造</span></td><td>M3</td></tr>
+    <tr><td>内存快照对比</td><td>拍两次快照，树视图展示增长最多的类型与元素数</td><td>代理 <code>memory take / diff</code></td><td>M3</td></tr>
+  </tbody>
+</table>
+
+<h3>F. 测试（Test）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>录制生成回放测试 <span class="tag tag-hot">旗舰</span></td><td>在运行中的应用里录制点击、滚动、输入，生成回放计划 JSON（含默认预算），保存到 <code>tests/replay/</code></td><td>代理新增 <code>record start/stop</code> <span class="tag tag-dep">依赖改造</span>；回放用现有 <code>replay</code></td><td>M3</td></tr>
+    <tr><td>回放与预算测试</td><td>回放计划出现在测试资源管理器；结果显示 p95、最大帧、丢帧与基线对比</td><td>代理 <code>replay --compare</code></td><td>M3</td></tr>
+    <tr><td>Golden 图审阅</td><td>失败的 golden 测试并排显示期望 / 实际 / 差异；“接受新图”一键替换</td><td>读取 <code>tests/TestFiles/Output</code>；接受等价于 <code>AWAUI_UPDATE_GOLDEN=1</code> 单测重跑</td><td>M2</td></tr>
+    <tr><td>Schema</td><td>回放计划与 <code>awaui.json</code> 的 JSON Schema，提供补全与校验</td><td>扩展内置 schema 并贡献 <code>jsonValidation</code></td><td>M1</td></tr>
+  </tbody>
+</table>
+
+<h3>G. 设计系统与项目（Design &amp; Project）</h3>
+<table>
+  <thead><tr><th>功能</th><th>说明</th><th>实现</th><th>阶段</th></tr></thead>
+  <tbody>
+    <tr><td>组件画廊</td><td>浏览 Arc / shadcn 组件：API、示例、实时缩略图；一键插入或 <code>awaui add</code></td><td><code>AwA.Arc/agentdocs/catalog.json</code> + CLI <code>add</code>/<code>diff</code></td><td>M3</td></tr>
+    <tr><td>图标选择器</td><td>按名称搜索 Lucide / ArcIcons，预览并插入 <code>new Icon(LucideIcons.X)</code> 或标记写法</td><td>QuickPick + 图标缩略图</td><td>M1</td></tr>
+    <tr><td>设计令牌面板</td><td>列出 <code>--primary</code>、<code>--arc-*</code> 等令牌在亮 / 暗主题下的值；查找令牌的所有使用处；未定义令牌诊断</td><td>解析全局样式表 + LSP references</td><td>M2</td></tr>
+    <tr><td>新建项目向导</td><td>图形化 <code>awaui new</code>：平台、UI 栈（shadcn / arc / fluent）、MVVM、测试、DevTools</td><td>多步 QuickPick + CLI</td><td>M0</td></tr>
+    <tr><td>打包与发布</td><td>为 macOS / Linux / Windows 生成 <code>awaui package</code> 任务（NativeAOT、签名、DMG、AppImage、安装器）</td><td>任务提供 + 参数向导</td><td>M3</td></tr>
+    <tr><td>Doctor</td><td>检查 .NET SDK、awaui CLI、LSP、PreviewWorker 版本是否与项目引用的 AwAUI 版本一致；移动端与鸿蒙环境检查</td><td>汇总 <code>mobile doctor</code>、<code>harmony doctor</code> 与版本探测</td><td>M0</td></tr>
+  </tbody>
+</table>
+
+<!-- 5 -->
+<h2 id="flagship">5. 旗舰功能详细设计</h2>
+
+<h3>5.1 保存即验证（M0 即可交付的第一个爆点）</h3>
+<p>它不依赖画布，只依赖已有的代理通道，所以最早能上线，也最能体现“被证明是对的”。</p>
+<ol class="body">
+  <li>用户保存 <code>X.awaui</code> 或 <code>X.awaui.css</code>。扩展根据文件所属项目找到会话（多个窗口时选最近激活的那个，并在状态栏显示可切换）。</li>
+  <li>保存前，扩展已缓存该会话的 revision（每次验证后更新）。保存后调用 <code>verify --since &lt;rev&gt;</code>，超时 3 s。</li>
+  <li>结果映射：
+    <ul>
+      <li>新帧出现 → 状态栏“✓ rev N · 耗时”，绿色 2 秒后淡出。</li>
+      <li>编译失败 → 跳转到第一条错误；状态栏红色“✗ 编译失败”。</li>
+      <li>需要重启的编辑（rude edit）或 <code>dev</code> 已重启 → 提示“已重启应用，状态未保留”；若未自动重启，提供“重启”按钮。</li>
+      <li>超时 → 读取会话日志最后 60 行，在输出通道显示，并给出可能原因。</li>
+    </ul>
+  </li>
+  <li>可选：开启“验证样式”后，对本次 CSS 改动涉及的选择器，取命中元素做 <code>inspect</code>，比较计算值与源码值；不一致时在规则上显示警告（例如被更高优先级规则覆盖）。</li>
+</ol>
+<pre><code>保存 ──▶ 找会话 ──▶ verify --since rev ──┬─▶ ✓ 新帧：更新 rev，状态栏显示耗时
+                                         ├─▶ ✗ 编译错误：跳转诊断
+                                         ├─▶ ↻ 已重启 / 需重启：提示并提供重启
+                                         └─▶ ⏱ 超时：输出日志尾部与排查建议</code></pre>
+
+<h3>5.2 Live Canvas 与双向定位</h3>
+<p>画布是最直观的爆点，但需要平台支持把另一个进程渲染的画面显示在编辑区。方案对比：</p>
+<table>
+  <thead><tr><th>方案</th><th>做法</th><th>优点</th><th>缺点</th><th>结论</th></tr></thead>
+  <tbody>
+    <tr><td>A. 网页视图</td><td>原生宿主支持 webview，worker 帧编码成 PNG 推给网页</td><td>与 VS Code 生态一致，其他扩展也受益</td><td>AwA.Code 是自绘 UI，需要内嵌浏览器；帧经过 base64 与网页转发，延迟高</td><td>作为通用能力后续做，不作为画布主路径</td></tr>
+    <tr><td>B. 原生画面（推荐）</td><td>Protocol v2 新增能力位 <code>surfaces</code>：扩展创建一个 surface，按帧提交像素（共享内存或文件句柄 + 脏区），AwA.Code 直接作为纹理绘制并回传指针 / 键盘事件</td><td>零浏览器依赖；可做到一帧内显示；AwA.Code 与 PreviewWorker 同为 AwAUI 渲染，色彩与字体一致</td><td>需要新协议与 AwA.Code 渲染改造</td><td><strong>采用</strong></td></tr>
+    <tr><td>C. 截图文档</td><td>worker 输出 PNG，扩展打开为只读图片并在保存后刷新</td><td>立即可做</td><td>不可交互</td><td>M1 降级方案</td></tr>
+  </tbody>
+</table>
+<p><strong>定位映射。</strong>生成的 C# 带有按列对齐的 <code>#line</code> 与 <code>[ComponentSource("X.awaui")]</code>，代理 snapshot 节点已有 <code>component</code> 与 <code>source</code> 字段。需要补齐的是“元素 → 源码位置（行、列、范围）”的精确映射：由标记编译器在生成元素时附带源码范围（仅 Debug 构建，发布构建裁剪），worker 的 <code>inspect</code> 返回它。反向（源码 → 元素）由扩展维护“源码范围 → 元素引用”表，光标移动时节流 50 ms 调用 <code>highlight</code>。</p>
+
+<h3>5.3 变体矩阵</h3>
+<ul>
+  <li>变体来源：组件上的 <code>[AwAuiPreview]</code>（名称、宽高、缩放、Dark、HighContrast、ReducedMotion、Group）；没有声明时使用工作区默认矩阵（亮 / 暗 × 375 / 1024 宽）。</li>
+  <li>全局开关：语言（读取本地化资源中的可用文化）、RTL、字体缩放、减弱动画。</li>
+  <li>渲染策略：同一 PreviewWorker 顺序渲染，变体间只切换 <code>env</code>；样式补丁后只重绘受影响变体；超过 12 个变体时分页。</li>
+  <li>导出：一键导出为 PNG 网格或 golden 基线，直接进入视觉回归测试。</li>
+</ul>
+
+<h3>5.4 录制生成回放测试</h3>
+<ol class="body">
+  <li>用户在运行中的应用（<code>--allow-input</code> 会话）点击“开始录制”。代理在应用内记录指针、滚动、文本输入，并把目标解析为稳定选择器（优先 <code>#id</code>、<code>data-slot</code>，其次组件名 + 序号）。</li>
+  <li>停止后生成回放计划（符合现有格式：1–100 步、≤256 KiB），并用录制期间的帧数据生成默认预算：p95 取实测值 ×1.2，丢帧取实测值 + 2。</li>
+  <li>计划保存为 <code>tests/replay/&lt;name&gt;.json</code>，出现在测试资源管理器；运行即 <code>debug replay --compare</code>，失败时显示超预算的帧与步骤。</li>
+  <li>CI：扩展可生成一段 GitHub Actions 步骤（无头运行 + 回放），由用户确认后写入工作流文件。</li>
+</ol>
+
+<!-- 6 -->
+<h2 id="arch">6. 总体架构</h2>
+<figure>
+<svg viewBox="0 0 900 470" role="img" aria-label="AwAUI Studio 进程架构">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
+    <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk-hot"/></marker>
+  </defs>
+  <rect x="20" y="20" width="300" height="430" rx="10" class="box"/>
+  <text x="36" y="46" font-weight="600" class="t-ink">AwA.Code（AwAUI 应用）</text>
+  <rect x="40" y="66" width="260" height="56" rx="8" class="box"/>
+  <text x="56" y="90" font-size="13" class="t-ink">内置 LSP 客户端</text>
+  <text x="56" y="110" font-size="12" class="t-quiet">补全、重命名、格式化、诊断…</text>
+  <rect x="40" y="136" width="260" height="56" rx="8" class="box"/>
+  <text x="56" y="160" font-size="13" class="t-ink">原生扩展宿主（Protocol v2）</text>
+  <text x="56" y="180" font-size="12" class="t-quiet">命令、树视图、状态栏、CodeLens</text>
+  <rect x="40" y="206" width="260" height="56" rx="8" class="box-hot"/>
+  <text x="56" y="230" font-size="13" class="t-hot" font-weight="600">Surface 合成（新增）</text>
+  <text x="56" y="250" font-size="12" class="t-quiet">画布帧显示、输入回传</text>
+  <rect x="40" y="276" width="260" height="56" rx="8" class="box"/>
+  <text x="56" y="300" font-size="13" class="t-ink">测试资源管理器 / 调试</text>
+  <text x="56" y="320" font-size="12" class="t-quiet">回放、golden、F5 热重载</text>
+
+  <rect x="380" y="120" width="220" height="210" rx="10" class="box-hot"/>
+  <text x="396" y="146" font-weight="600" class="t-hot">awacode.awaui</text>
+  <text x="396" y="166" font-size="12" class="t-quiet">NativeAOT C# 扩展进程</text>
+  <text x="396" y="194" font-size="12.5" class="t-ink">· 会话管理器</text>
+  <text x="396" y="214" font-size="12.5" class="t-ink">· 代理客户端（管道）</text>
+  <text x="396" y="234" font-size="12.5" class="t-ink">· 预览编排（worker 池）</text>
+  <text x="396" y="254" font-size="12.5" class="t-ink">· 验证器 / 性能采样</text>
+  <text x="396" y="274" font-size="12.5" class="t-ink">· 回放录制与测试</text>
+  <text x="396" y="294" font-size="12.5" class="t-ink">· 画廊 / 令牌 / 向导</text>
+
+  <rect x="660" y="40" width="220" height="60" rx="8" class="box"/>
+  <text x="676" y="64" font-size="13" class="t-ink">awaui-lsp</text>
+  <text x="676" y="84" font-size="12" class="t-quiet">AwAUI.LanguageServer</text>
+  <rect x="660" y="140" width="220" height="60" rx="8" class="box"/>
+  <text x="676" y="164" font-size="13" class="t-ink">AwAUI.PreviewWorker</text>
+  <text x="676" y="184" font-size="12" class="t-quiet">无头渲染、inspect、highlight</text>
+  <rect x="660" y="240" width="220" height="60" rx="8" class="box"/>
+  <text x="676" y="264" font-size="13" class="t-ink">用户应用（awaui dev --agent）</text>
+  <text x="676" y="284" font-size="12" class="t-quiet">AgentSession · 命名管道</text>
+  <rect x="660" y="340" width="220" height="60" rx="8" class="box-dash"/>
+  <text x="676" y="364" font-size="13" class="t-ink">awaui CLI</text>
+  <text x="676" y="384" font-size="12" class="t-quiet">new / add / package / doctor</text>
+
+  <path d="M300 94 H 640 V 70 H 656" class="ln" marker-end="url(#ar)"/>
+  <text x="430" y="88" font-size="11.5" class="t-quiet">stdio LSP</text>
+  <path d="M300 164 H 376" class="ln" marker-end="url(#ar)"/>
+  <text x="312" y="156" font-size="11" class="t-quiet">NDJSON</text>
+  <path d="M600 170 H 656" class="ln-hot" marker-end="url(#arh)"/>
+  <path d="M600 270 H 656" class="ln-hot" marker-end="url(#arh)"/>
+  <text x="604" y="262" font-size="11" class="t-quiet">pipe</text>
+  <path d="M600 310 Q 630 370 656 370" class="ln-dash" marker-end="url(#ar)"/>
+  <path d="M376 234 H 300" class="ln-hot" marker-end="url(#arh)"/>
+  <text x="308" y="226" font-size="11" class="t-hot">帧 + 输入</text>
+</svg>
+<figcaption>扩展进程是编排者：语言能力交给 AwA.Code 内置 LSP 客户端，画面与检查由扩展连接 PreviewWorker 与运行中的应用</figcaption>
+</figure>
+
+<h3>关键设计决定</h3>
+<ul>
+  <li><strong>LSP 不经扩展转发。</strong>awaui-lsp 由 AwA.Code 内置客户端直接启动，扩展只在需要自定义方法（<code>awaui/hotReload/*</code>）时通过新增的“同扩展语言服务器请求”接口调用，避免两份工作区模型。</li>
+  <li><strong>PreviewWorker 由扩展自己管理。</strong>LSP 内的预览编排面向单一预览面板，画布需要变体矩阵、worker 池与 surface 输出，扩展直接启动并管理 worker（每个工作区默认 1 个，变体多时最多 2 个）。</li>
+  <li><strong>代理协议复用源码。</strong>与 CLI 一样，链接 <code>AgentProtocol.cs</code> 共享消息定义，JSON 使用源生成器，满足 AOT 0 警告。协议版本以 <code>debug-v1</code> 目录名为准，不兼容时提示升级 AwAUI 工具。</li>
+  <li><strong>工具版本跟随项目。</strong>LSP、PreviewWorker、CLI 优先从项目引用的 AwAUI 包版本对应的 NuGet 缓存解析，避免工具与运行时版本不一致；找不到时回退到全局 <code>awaui</code> 工具并在 Doctor 中警告。</li>
+  <li><strong>懒激活。</strong>激活事件为 <code>workspaceContains:**/*.awaui</code>、<code>onLanguage:awaui</code> 与相关命令；未打开 AwAUI 项目时进程不启动。</li>
+  <li><strong>与 awa-csharp 的分工。</strong>awa-csharp 负责 C# / .NET 通用能力（解决方案、测试、调试、NuGet）；AwAUI Studio 负责 AwAUI 专属能力，通过 <code>extensionDependencies</code> 依赖 awa-csharp，并接管 <code>awaui</code> 语言 ID。</li>
+</ul>
+
+<h3>扩展内部模块</h3>
+<table>
+  <thead><tr><th>模块</th><th>职责</th><th>主要依赖</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sessions</code></td><td>扫描 <code>debug-v1</code>、存活检查、项目归属、清理、选择策略</td><td>文件系统、进程表</td></tr>
+    <tr><td><code>Agent</code></td><td>管道客户端：单请求连接、超时、错误码映射、revision 跟踪</td><td><code>AgentProtocol.cs</code>（源码链接）</td></tr>
+    <tr><td><code>Verify</code></td><td>保存事件 → 验证 → 状态栏 / 诊断</td><td>Sessions、Agent、文档事件</td></tr>
+    <tr><td><code>Preview</code></td><td>worker 进程池、mount / env / patch、变体调度、帧输出到 surface</td><td>PreviewWorker、Surface API</td></tr>
+    <tr><td><code>Inspect</code></td><td>元素树数据提供程序、样式检查、源码映射</td><td>Agent、Preview</td></tr>
+    <tr><td><code>Perf</code></td><td>指标轮询、追踪、内存对比、组件 CodeLens</td><td>Agent</td></tr>
+    <tr><td><code>Testing</code></td><td>回放发现与运行、录制、golden 审阅</td><td>Agent、测试资源管理器 API</td></tr>
+    <tr><td><code>Design</code></td><td>组件画廊、图标、令牌、CSS 支持度</td><td>catalog.json、Properties.json</td></tr>
+    <tr><td><code>Project</code></td><td>新建向导、运行、打包任务、Doctor</td><td>awaui CLI</td></tr>
+  </tbody>
+</table>
+
+<!-- 7 -->
+<h2 id="platform">7. 平台前置改造</h2>
+<p>旗舰功能需要三处改造。按“能否独立交付价值”排序，并标出阻塞的功能。</p>
+<h3>7.1 AwA.Code 与原生 SDK</h3>
+<table>
+  <thead><tr><th>改造</th><th>内容</th><th>阻塞</th></tr></thead>
+  <tbody>
+    <tr><td>扩展注册语言服务器（M0 已完成）</td><td>SDK <code>Languages.RegisterLanguageServerAsync</code>：只接受清单 <code>contributes.awacode.languageServers</code> 中声明的 id 和语言，命令按用户配置同等校验（绝对路径、不经 shell、工作区外、仅受信任工作区启动），扩展停用时自动撤销</td><td>.awaui 语言服务</td></tr>
+    <tr><td>语言变化后重新绑定（M0 已完成）</td><td>文档打开后语言才变化（<code>files.associations</code>、切换语言模式）时，从旧语言的服务器关闭并绑定到新语言的服务器</td><td>.awaui 通过关联获得 awaui 语言</td></tr>
+    <tr><td><code>.awaui</code> 语言 ID 与高亮（待定）</td><td>AwA.Code 目前把 <code>.awaui</code> 映射到内置 xml，且不读取扩展的 <code>contributes.languages</code> 与 TextMate 语法；编辑器高亮由 AwA.Arc 内置 Monarch 语法提供（NuGet 包，内部类）。需要 AwA.Arc 增加 <code>awaui</code> 语言（可复用 razor / xml 语法）并发版，AwA.Code 再把 <code>.awaui</code> 映射到 <code>awaui</code>。在此之前用户需设置 <code>"files.associations": { "*.awaui": "awaui" }</code>，代价是失去 xml 高亮</td><td>默认开箱的 .awaui 语言服务</td></tr>
+    <tr><td>文档保存与文件事件</td><td>SDK 增加 <code>OnDidSaveTextDocument</code>、<code>CreateFileSystemWatcher</code></td><td>保存即验证、回放发现</td></tr>
+    <tr><td>LSP 客户端补齐</td><td>消费 semanticTokens、documentColor / colorPresentation、foldingRange、linkedEditingRange（awaui-lsp 已提供）</td><td>语义着色、颜色块、折叠、联动编辑</td></tr>
+    <tr><td>同扩展语言服务器请求</td><td>SDK <code>Languages.SendServerRequestAsync(serverId, method, json)</code>，只允许访问本扩展声明的服务器</td><td>F5 热重载端点</td></tr>
+    <tr><td>Surface 能力</td><td>Protocol v2 能力位 <code>surfaces</code>：创建 / 关闭 / 提交帧（共享内存或临时文件 + 脏区）/ 输入事件回传；AwA.Code 作为纹理绘制在编辑区或面板</td><td>Live Canvas、变体矩阵、帧时间线</td></tr>
+    <tr><td>测试控制器 API</td><td>SDK 暴露通用测试资源管理器接口（当前 awa-csharp 自建树视图）</td><td>回放与 golden 测试</td></tr>
+    <tr><td>编辑器装饰</td><td>行内装饰与 gutter 图标（性能数字、验证结果）</td><td>组件 CodeLens 之外的行内提示</td></tr>
+    <tr><td>JSON Schema 关联</td><td>支持 <code>contributes.jsonValidation</code></td><td>回放计划、<code>awaui.json</code> 校验</td></tr>
+  </tbody>
+</table>
+<h3>7.2 AwAUI 工具链</h3>
+<table>
+  <thead><tr><th>改造</th><th>内容</th><th>阻塞</th></tr></thead>
+  <tbody>
+    <tr><td>完整计算样式与层叠来源</td><td><code>inspect</code> 支持返回全部计算样式、命中规则及其源码位置（目前为固定白名单）</td><td>样式检查器、期望断言</td></tr>
+    <tr><td>元素源码范围</td><td>Debug 构建中元素携带 <code>.awaui</code> 源码范围，snapshot / inspect 返回</td><td>双向定位</td></tr>
+    <tr><td>子树快照</td><td>snapshot 支持以某节点为根、分页，突破 256 节点上限</td><td>大型界面元素树</td></tr>
+    <tr><td><code>pick</code> 与 <code>record</code></td><td>应用内选择覆盖层；输入录制并生成稳定选择器</td><td>选择元素模式、录制生成测试</td></tr>
+    <tr><td>组件重建统计</td><td>按组件聚合重建次数与耗时，纳入 metrics</td><td>组件级 CodeLens</td></tr>
+    <tr><td>PreviewWorker 帧输出</td><td>除 PNG 外支持原始像素写入共享内存并报告脏区</td><td>画布低延迟</td></tr>
+    <tr><td>体验修复</td><td>会话清理命令、英文输出、修正 <code>--help</code> 文档链接、补回放与 <code>awaui.json</code> schema</td><td>无（建议同步做）</td></tr>
+  </tbody>
+</table>
+<div class="callout">协议演进原则与原生宿主设计一致：新能力全部以能力位或可选字段协商，老版本 AwAUI 应用照常可用，只是对应功能显示为“需要 AwAUI ≥ x.y”。</div>
+
+<!-- 8 -->
+<h2 id="manifest">8. 扩展清单与命令</h2>
+<pre><code>{
+  "name": "awaui",
+  "publisher": "awacode",
+  "displayName": "AwAUI Studio",
+  "extensionDependencies": ["awacode.csharp"],
+  "activationEvents": ["workspaceContains:**/*.awaui", "onLanguage:awaui"],
+  "awa": { "nativeMain": { "path": "dist/awa-awaui", "protocol": 2, "documentSync": "selector" } },
+  "contributes": {
+    "languages": [{ "id": "awaui", "extensions": [".awaui"] }],
+    "grammars": [{ "language": "awaui", "scopeName": "source.awaui", "path": "syntaxes/awaui.tmLanguage.json" }],
+    "awacode": {
+      "languageServers": {
+        "awaui": { "displayName": "AwAUI Language Server", "languages": ["awaui"], "command": "awaui-lsp" }
+      }
+    },
+    "viewsContainers": { "activitybar": [{ "id": "awaui", "title": "AwAUI" }] },
+    "views": { "awaui": [
+      { "id": "awaui.sessions", "name": "Sessions" },
+      { "id": "awaui.elements", "name": "Elements" },
+      { "id": "awaui.perf", "name": "Performance" },
+      { "id": "awaui.gallery", "name": "Components" }
+    ] }
+  }
+}</code></pre>
+<table>
+  <thead><tr><th>命令</th><th>标题</th><th>默认快捷键</th></tr></thead>
+  <tbody>
+    <tr><td><code>awaui.run</code></td><td>Run with Live Agent</td><td>—</td></tr>
+    <tr><td><code>awaui.openCanvas</code></td><td>Open Live Canvas to the Side</td><td><code>⌘K V</code></td></tr>
+    <tr><td><code>awaui.pickElement</code></td><td>Pick Element in Running App</td><td><code>⌘⇧C</code>（AwAUI 文件内）</td></tr>
+    <tr><td><code>awaui.verifyNow</code></td><td>Verify Last Change</td><td>—</td></tr>
+    <tr><td><code>awaui.toggleVariants</code></td><td>Show Preview Variants</td><td>—</td></tr>
+    <tr><td><code>awaui.trace.start</code> / <code>stop</code></td><td>Record Frame Trace</td><td>—</td></tr>
+    <tr><td><code>awaui.memory.snapshot</code> / <code>diff</code></td><td>Take / Compare Memory Snapshots</td><td>—</td></tr>
+    <tr><td><code>awaui.record.start</code> / <code>stop</code></td><td>Record Replay Test</td><td>—</td></tr>
+    <tr><td><code>awaui.newProject</code> / <code>newComponent</code></td><td>New AwAUI Project / Component</td><td>—</td></tr>
+    <tr><td><code>awaui.insertIcon</code></td><td>Insert Icon…</td><td>—</td></tr>
+    <tr><td><code>awaui.package</code></td><td>Package App…</td><td>—</td></tr>
+    <tr><td><code>awaui.doctor</code></td><td>Run AwAUI Doctor</td><td>—</td></tr>
+    <tr><td><code>awaui.sessions.clean</code></td><td>Clean Stale Debug Sessions</td><td>—</td></tr>
+  </tbody>
+</table>
+<p>设置项（节选）：<code>awaui.verify.onSave</code>（默认开）、<code>awaui.verify.styles</code>（默认关）、<code>awaui.canvas.variants</code>、<code>awaui.perf.hud</code>（默认开，仅会话存在时显示）、<code>awaui.tools.resolution</code>（<code>project</code> | <code>global</code>）、<code>awaui.sessions.autoClean</code>（默认开）。</p>
+
+<!-- 9 -->
+<h2 id="security">9. 安全、隐私与性能预算</h2>
+<ul>
+  <li><strong>信任：</strong>扩展本身走原生扩展信任流程（启动前校验可执行文件摘要）。运行用户项目、启动 PreviewWorker 编译用户代码都要求工作区受信任；受限模式下只保留语法高亮与只读浏览。</li>
+  <li><strong>输入控制：</strong>向运行中的应用注入输入只在用户用 <code>--allow-input</code> 启动的会话上可用，且每次录制或回放前在状态栏明确提示。</li>
+  <li><strong>隐私：</strong>截图、快照与日志只保存在本地，绝不上传；输入框与文本域的值本来就不会被序列化，扩展同样不记录。截图默认存放在会话目录，随会话清理。</li>
+  <li><strong>进程卫生：</strong>扩展启动的 worker 与 <code>dev</code> 进程登记在案，扩展停用、窗口关闭或崩溃重启时全部结束，测试中断言零残留。</li>
+  <li><strong>性能预算：</strong></li>
+</ul>
+<table>
+  <thead><tr><th>指标</th><th>预算</th></tr></thead>
+  <tbody>
+    <tr><td>扩展进程冷启动到激活完成</td><td>&lt; 150 ms</td></tr>
+    <tr><td>扩展常驻内存（无画布）</td><td>&lt; 40 MB</td></tr>
+    <tr><td>保存到状态栏给出验证结论（样式改动）</td><td>p50 &lt; 300 ms，p95 &lt; 1 s</td></tr>
+    <tr><td>样式改动到画布更新</td><td>p50 &lt; 100 ms</td></tr>
+    <tr><td>画布点击到源码定位</td><td>&lt; 100 ms</td></tr>
+    <tr><td>指标轮询开销</td><td>仅在 HUD 可见时 1 Hz，应用侧 &lt; 0.5 ms / 次</td></tr>
+  </tbody>
+</table>
+
+<!-- 10 -->
+<h2 id="quality">10. 质量与测试</h2>
+<ul>
+  <li><strong>单元测试：</strong>会话解析与选择策略、管道协议编解码、错误码映射、回放计划生成、预算推导、源码映射表。</li>
+  <li><strong>与 Node 实现无关：</strong>本扩展只有原生实现，不需要 TS 对等测试；但 VS Code 用户继续使用 vscode-awaui，两者共用 awaui-lsp 与语法文件，语法测试复用 <code>test/grammar.test.mjs</code> 的用例。</li>
+  <li><strong>端到端：</strong>在 AwA.Code 测试中安装平台 VSIX，打开 AwAUI 示例项目（如 <code>samples/TodoApp</code>），断言：LSP 补全可用、会话视图出现、保存 CSS 后状态栏验证通过、元素树包含预期组件、回放测试通过；Node 扩展宿主不启动。</li>
+  <li><strong>自举：</strong>在 AwA.Code 仓库自身启用扩展，作为日常开发的强制路径；回放测试覆盖 AwA.Code 的关键交互（打开文件、切换标签、搜索）。</li>
+  <li><strong>门禁：</strong>NativeAOT 0 警告；测试结束无残留进程；所有用户可见文本中英双语。</li>
+</ul>
+
+<!-- 11 -->
+<h2 id="plan">11. 分阶段计划</h2>
+<figure>
+<svg viewBox="0 0 900 340" role="img" aria-label="分阶段计划">
+  <rect x="20" y="20" width="860" height="56" rx="8" class="box-hot"/>
+  <text x="36" y="44" font-weight="600" class="t-hot">M0 闭环起步</text>
+  <text x="200" y="44" font-size="12.5" class="t-ink">语言接入、会话管理、一键运行、保存即验证、AW 诊断百科、新建向导、Doctor</text>
+  <text x="200" y="64" font-size="12" class="t-quiet">平台：保存与文件事件；AwAUI：会话清理、英文输出</text>
+  <rect x="20" y="92" width="860" height="56" rx="8" class="box"/>
+  <text x="36" y="116" font-weight="600" class="t-ink">M1 看得见</text>
+  <text x="200" y="116" font-size="12.5" class="t-ink">元素树、截图对比、性能 HUD、截图式预览、LSP 客户端补齐、F5 热重载、CSS 支持度、图标、schema</text>
+  <text x="200" y="136" font-size="12" class="t-quiet">平台：LSP 补齐、服务器请求、jsonValidation；AwAUI：子树快照</text>
+  <rect x="20" y="164" width="860" height="56" rx="8" class="box"/>
+  <text x="36" y="188" font-weight="600" class="t-ink">M2 画布</text>
+  <text x="200" y="188" font-size="12.5" class="t-ink">Live Canvas、双向定位、变体矩阵、样式检查器、选择元素、golden 审阅、令牌面板</text>
+  <text x="200" y="208" font-size="12" class="t-quiet">平台：Surface 能力、测试控制器；AwAUI：源码范围、计算样式与层叠来源、pick、帧输出</text>
+  <rect x="20" y="236" width="860" height="56" rx="8" class="box"/>
+  <text x="36" y="260" font-weight="600" class="t-ink">M3 守住质量</text>
+  <text x="200" y="260" font-size="12.5" class="t-ink">帧时间线、内存对比、组件 CodeLens、录制回放测试、CI、画廊、属性调节、本地化、打包</text>
+  <text x="200" y="280" font-size="12" class="t-quiet">AwAUI：record、组件重建统计</text>
+  <text x="20" y="320" font-size="12" class="t-quiet">每个阶段的闸口：该阶段旗舰功能在 AwA.Code 仓库自身上可日常使用；端到端测试全绿；其他官方原生插件（awa-csharp 等）无回归。</text>
+</svg>
+<figcaption>M0 先交付“保存即验证”这个不依赖画布的爆点；画布在平台能力就绪后的 M2 交付</figcaption>
+</figure>
+<p>排期待定。M0 只依赖少量 SDK 补充，可以与平台改造并行；M2 的 Surface 能力是关键路径，建议尽早在 AwA.Code 中开始原型。</p>
+
+<!-- 12 -->
+<h2 id="metrics">12. 成功指标</h2>
+<table>
+  <thead><tr><th>维度</th><th>指标</th><th>目标</th></tr></thead>
+  <tbody>
+    <tr><td>价值</td><td>保存到“已验证”的端到端时间</td><td>样式 p50 &lt; 300 ms</td></tr>
+    <tr><td>价值</td><td>热重载失败后用户手动重启的比例</td><td>持续下降（以 M0 为基线）</td></tr>
+    <tr><td>采用</td><td>AwAUI 工作区中启用扩展的比例</td><td>AwA.Code 官方扩展中最高之一</td></tr>
+    <tr><td>采用</td><td>每周使用画布 / 元素树 / 回放测试的活跃会话数</td><td>逐阶段增长</td></tr>
+    <tr><td>质量</td><td>由回放预算或 golden 拦截的回归数</td><td>CI 中可见且可追溯</td></tr>
+    <tr><td>体验</td><td>扩展冷启动、常驻内存</td><td>满足第 9 节预算</td></tr>
+  </tbody>
+</table>
+<p>统计只在本地计算并展示给用户本人（例如“本周节省的重启次数”），不做遥测上报，除非将来另行设计并征得同意。</p>
+
+<!-- 13 -->
+<h2 id="open">13. 待决问题</h2>
+<ul class="tasks">
+  <li><strong>已定（M0）</strong>awaui-lsp 随平台包分发：<code>tools/stage-awaui-lsp.mjs</code> 从 AwAUI 源码发布框架依赖的 <code>net10.0</code> 版本（<code>RollForward=LatestMajor</code>）到 <code>server/</code>，约 12 MB；通用包不带。解析顺序：<code>awaui.lsp.path</code> → 内置 <code>server/</code> → AwAUI 源码目录中的开发构建。“从项目引用的 AwAUI 版本解析”要等 awaui-lsp 发布到 NuGet（目前 <code>IsPackable=false</code>）。</li>
+  <li><strong>已定（M0）</strong>本扩展接管 <code>awaui</code> 语言：awa-csharp 删除了 <code>awaui</code> 语言、语法与 <code>onLanguage:awaui</code>；语法与语言配置复用 vscode-awaui（MIT，见 THIRD-PARTY-NOTICES）。</li>
+  <li><strong>已定（M0）</strong>名称为 “AwAUI Studio”，扩展 id <code>awacode.awaui</code>。</li>
+  <li><code>.awaui</code> 的默认语言 ID 与高亮：在 AwA.Arc 增加 <code>awaui</code> Monarch 语言并发版，还是让 AwA.Code 支持扩展的 <code>contributes.languages</code> 映射（高亮仍需 AwA.Arc）？见 7.1。</li>
+  <li>awaui-lsp 是否做 NativeAOT（启动更快、免 dotnet 运行时，但需按平台构建）？</li>
+  <li>Surface 能力的帧传输：跨平台共享内存（macOS / Linux / Windows）还是先用临时文件 + 脏区？是否同时开放给其他原生扩展？</li>
+  <li>录制生成的选择器在没有 <code>id</code> / <code>data-slot</code> 时的稳定性策略，是否应提示开发者补充 <code>data-slot</code>？</li>
+  <li>AwA.Code 若引入 AI 代理功能，是否把同一套“编辑 → 验证”接口作为代理工具开放（与 <code>awaui-debug</code> 技能对齐）？</li>
+</ul>
+</main>
+</div>
+</body>
+</html>

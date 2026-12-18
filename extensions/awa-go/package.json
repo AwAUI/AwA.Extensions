@@ -1,8 +1,8 @@
 {
   "name": "go",
   "displayName": "AwA Go (gopls & Delve)",
-  "description": "100% open-source MIT Go, gopls, Delve (dlv) & Go Modules companion extension for AwA.Code and VS Code: gopls serve LSP preset, go.mod/go.work parser, Go AST-lite Add Struct Tags (json snake_case) & cursor Test/Benchmark/Fuzz runner, go test/build/run/vet/mod tidy/gofmt commands, awa-delve debugger schema & launch.json generator, Go & go.mod TextMate grammars, 30 idiomatic Go snippets, and read-only Go Doctor.",
-  "version": "0.1.0",
+  "description": "100% open-source MIT Go, gopls, Delve (dlv) & Go Modules companion extension for AwA.Code (native C# NativeAOT host): gopls serve LSP preset, go.mod/go.work parser, Go AST-lite Add Struct Tags (json snake_case) & cursor Test/Benchmark/Fuzz runner, go test/build/run/vet/mod tidy/gofmt commands, awa-delve debugger schema & launch.json generator, Go & go.mod TextMate grammars, 30 idiomatic Go snippets, and read-only Go Doctor.",
+  "version": "0.2.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -44,7 +44,22 @@
   "extensionKind": [
     "workspace"
   ],
-  "main": "./dist/extension.js",
+  "awa": {
+    "nativeMain": {
+      "path": "dist/awa-go",
+      "protocol": 2,
+      "documentSync": "selector",
+      "dev": {
+        "command": "dotnet",
+        "args": [
+          "run",
+          "--project",
+          "native/AwaGo.Native.csproj",
+          "--no-launch-profile"
+        ]
+      }
+    }
+  },
   "activationEvents": [
     "onLanguage:go",
     "onLanguage:gomod",

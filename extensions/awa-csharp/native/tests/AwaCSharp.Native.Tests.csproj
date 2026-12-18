@@ -7,6 +7,8 @@
     <IsPackable>false</IsPackable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>AwaCSharp.Tests</RootNamespace>
+    <!-- Same globalization mode as the NativeAOT host (casing tables, culture compares). -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

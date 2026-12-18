@@ -55,8 +55,6 @@ public static partial class ProjectWizardCommands
 {
     private const string JsWs = @"[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]";
     // JS (non-unicode) \b tests the raw character, never case-folded, hence (?-i:...).
-    private const string NotWordAfter = "(?!(?-i:[A-Za-z0-9_]))";
-    private const string JsMultilineStart = @"(?:^|(?<=[\n\r\u2028\u2029]))";
     private const RegexOptions Ci = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     public static readonly IReadOnlyList<DotnetTemplateDescriptor> BuiltinDotnetTemplates =
@@ -135,7 +133,7 @@ public static partial class ProjectWizardCommands
 
             // Keep C#-compatible templates (or language-agnostic templates like sln/editorconfig excluded if not project)
             var langs = langCol.Length > 0
-                ? langCol.Split(',').Select(l => Js.Trim(LanguageBracketRegex().Replace(l, ""))).Where(l => l.Length > 0).ToList()
+                ? langCol.Split(',').Select(l => Js.Trim(LanguageBracketRegex().ReplaceLiteral(l, ""))).Where(l => l.Length > 0).ToList()
                 : [];
             if (langs.Count > 0 && !langs.Any(l => l.ToLowerInvariant() == "c#"))
                 continue;
@@ -192,7 +190,7 @@ public static partial class ProjectWizardCommands
     }
 
     private static string NormalizeSlnxRelativePath(string rel) =>
-        LeadingDotSlashRegex().Replace(rel.Replace('\\', '/'), "", 1);
+        LeadingDotSlashRegex().ReplaceLiteral(rel.Replace('\\', '/'), "", 1);
 
     public static string BuildEmptySlnxXml(IReadOnlyList<string>? projectRelativePaths = null)
     {
@@ -227,33 +225,30 @@ public static partial class ProjectWizardCommands
     public static SlnxProjectAddResult AddProjectToSlnxXml(string xml, string relativeProjectPath, string? folderName = null)
     {
         string normalized = NormalizeSlnxRelativePath(relativeProjectPath);
-        string escapedCheck = Js.EscapeRegex(normalized);
-        if (new Regex("<Project" + NotWordAfter + "[^>]*?Path" + JsWs + "*=" + JsWs + "*\"" + escapedCheck + "\"", Ci).IsMatch(xml))
+        if (SlnxContainsProjectPath(xml, normalized))
             return new SlnxProjectAddResult(false, xml, true);
 
         string eol = xml.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         if (!string.IsNullOrEmpty(folderName))
         {
             string cleanFolder = $"/{folderName.Trim('/')}/";
-            string escapedFolder = Js.EscapeRegex(cleanFolder);
-            var folderRe = new Regex(
-                "(<Folder" + NotWordAfter + "[^>]*?Name" + JsWs + "*=" + JsWs + "*\"" + escapedFolder + "\"[^>]*>)([\\s\\S]*?)([ \\t]*</Folder>)",
-                Ci);
-            if (folderRe.IsMatch(xml))
+            if (FindSlnxFolder(xml, cleanFolder) is { } folder)
             {
-                string next = Js.ReplaceFirst(folderRe, xml, $"$1$2    <Project Path=\"{normalized}\" />{eol}$3");
+                string next = $"{xml.AsSpan(0, folder.Index)}{folder.Groups[1]}{folder.Groups[2]}    <Project Path=\"{normalized}\" />{eol}{folder.Groups[3]}{xml.AsSpan(folder.Index + folder.Length)}";
                 return new SlnxProjectAddResult(true, next, false);
             }
-            if (CloseSolutionRegex().IsMatch(xml))
+            if (CloseSolutionRegex().Match(xml) is { Success: true } closeForFolder)
             {
                 string folderBlock = $"  <Folder Name=\"{cleanFolder}\">{eol}    <Project Path=\"{normalized}\" />{eol}  </Folder>{eol}";
-                return new SlnxProjectAddResult(true, Js.ReplaceFirst(CloseSolutionRegex(), xml, $"{folderBlock}$1"), false);
+                string next = string.Concat(xml.AsSpan(0, closeForFolder.Index), folderBlock, xml.AsSpan(closeForFolder.Index));
+                return new SlnxProjectAddResult(true, next, false);
             }
         }
 
-        if (CloseSolutionRegex().IsMatch(xml))
+        if (CloseSolutionRegex().Match(xml) is { Success: true } closeMatch)
         {
-            string next = Js.ReplaceFirst(CloseSolutionRegex(), xml, $"  <Project Path=\"{normalized}\" />{eol}$1");
+            string projectLine = $"  <Project Path=\"{normalized}\" />{eol}";
+            string next = string.Concat(xml.AsSpan(0, closeMatch.Index), projectLine, xml.AsSpan(closeMatch.Index));
             return new SlnxProjectAddResult(true, next, false);
         }
 
@@ -263,12 +258,103 @@ public static partial class ProjectWizardCommands
     public static SlnxProjectRemoveResult RemoveProjectFromSlnxXml(string xml, string relativeProjectPath)
     {
         string normalized = NormalizeSlnxRelativePath(relativeProjectPath);
-        string escaped = Js.EscapeRegex(normalized);
-        var lineRe = new Regex(
-            JsMultilineStart + "[ \\t]*<Project" + NotWordAfter + "[^>]*?Path" + JsWs + "*=" + JsWs + "*\"" + escaped + "\"[^>]*/?>[ \\t]*\\r?\\n?",
-            Ci);
-        string next = lineRe.Replace(xml, "");
+        // Regex-free equivalent of Replace(xml, "") with the formerly runtime-built pattern
+        // JsMultilineStart[ \t]*<Project(?!W)[^>]*?Path JsWs*=JsWs*"<escaped path>"[^>]*/?>[ \t]*\r?\n? (Ci).
+        StringBuilder? sb = null;
+        int copied = 0;
+        int start = 0;
+        while (start >= 0 && start <= xml.Length)
+        {
+            if (CiXmlScanner.IsJsLineStart(xml, start) && MatchSlnxProjectLine(xml, start, normalized) is var end and >= 0)
+            {
+                sb ??= new StringBuilder(xml.Length);
+                sb.Append(xml, copied, start - copied);
+                copied = start = end;
+                continue;
+            }
+            start = CiXmlScanner.NextJsLineStart(xml, start);
+        }
+        if (sb is null) return new SlnxProjectRemoveResult(false, xml);
+        sb.Append(xml, copied, xml.Length - copied);
+        string next = sb.ToString();
         return new SlnxProjectRemoveResult(!string.Equals(next, xml, StringComparison.Ordinal), next);
+    }
+
+    /// <summary><c>new Regex("&lt;Project(?!W)[^&gt;]*?Path JsWs*=JsWs*\"" + EscapeRegex(path) + "\"", Ci).IsMatch(xml)</c>.</summary>
+    internal static bool SlnxContainsProjectPath(string xml, string path)
+    {
+        for (int lt = xml.IndexOf('<'); lt >= 0; lt = xml.IndexOf('<', lt + 1))
+        {
+            int afterName = CiXmlScanner.MatchOpenTagName(xml, lt, "Project");
+            if (afterName < 0) continue;
+            int limit = CiXmlScanner.IndexOfOrEnd(xml, '>', afterName);
+            for (int q = afterName; q < limit; q++)
+            {
+                if (CiXmlScanner.MatchQuotedAttr(xml, q, "Path", path) >= 0) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The project line removed by <see cref="RemoveProjectFromSlnxXml"/> starting at line start <paramref name="start"/>:
+    /// <c>[ \t]*&lt;Project(?!W)[^&gt;]*?Path JsWs*=JsWs*"path"[^&gt;]*/?&gt;[ \t]*\r?\n?</c>. Returns the match end, or -1.
+    /// </summary>
+    private static int MatchSlnxProjectLine(string xml, int start, string path)
+    {
+        int lt = CiXmlScanner.SkipSpacesAndTabs(xml, start);
+        if (lt >= xml.Length || xml[lt] != '<') return -1;
+        int afterName = CiXmlScanner.MatchOpenTagName(xml, lt, "Project");
+        if (afterName < 0) return -1;
+        // Lazy [^>]*? before Path: try every attribute position up to the first '>' in order.
+        int limit = CiXmlScanner.IndexOfOrEnd(xml, '>', afterName);
+        for (int q = afterName; q < limit; q++)
+        {
+            int afterPath = CiXmlScanner.MatchQuotedAttr(xml, q, "Path", path);
+            if (afterPath < 0) continue;
+            // Greedy [^>]*/?> ends right after the first '>'.
+            int gt = xml.IndexOf('>', afterPath);
+            if (gt < 0) continue;
+            return CiXmlScanner.SkipTrailingLineBreak(xml, gt + 1);
+        }
+        return -1;
+    }
+
+    /// <summary>A regex-free match: index/length of the whole match plus its groups (null = group did not participate).</summary>
+    internal sealed record ScanMatch(string?[] Groups, int Index, int Length);
+
+    /// <summary>
+    /// The first match of <c>(&lt;Folder(?!W)[^&gt;]*?Name JsWs*=JsWs*"name"[^&gt;]*&gt;)([\s\S]*?)([ \t]*&lt;/Folder&gt;)</c> (Ci).
+    /// </summary>
+    internal static ScanMatch? FindSlnxFolder(string xml, string folderName)
+    {
+        for (int lt = xml.IndexOf('<'); lt >= 0; lt = xml.IndexOf('<', lt + 1))
+        {
+            int afterName = CiXmlScanner.MatchOpenTagName(xml, lt, "Folder");
+            if (afterName < 0) continue;
+            int limit = CiXmlScanner.IndexOfOrEnd(xml, '>', afterName);
+            for (int q = afterName; q < limit; q++)
+            {
+                int afterValue = CiXmlScanner.MatchQuotedAttr(xml, q, "Name", folderName);
+                if (afterValue < 0) continue;
+                // Greedy [^>]*> ends at the first '>'.
+                int gt = xml.IndexOf('>', afterValue);
+                if (gt < 0) continue;
+                int bodyStart = gt + 1;
+                // Lazy ([\s\S]*?) then greedy [ \t]*: group 3 starts at the [ \t] run directly before the first
+                // </Folder>, but never before the body.
+                int close = CiXmlScanner.IndexOfCloseTag(xml, bodyStart, "Folder");
+                if (close < 0) continue;
+                int indent = close;
+                while (indent > bodyStart && xml[indent - 1] is ' ' or '\t') indent--;
+                int end = close + "</Folder>".Length;
+                return new ScanMatch(
+                    [xml[lt..end], xml[lt..bodyStart], xml[bodyStart..indent], xml[indent..end]],
+                    lt,
+                    end - lt);
+            }
+        }
+        return null;
     }
 
     public static string BuildStandardCSharpEditorConfig(bool? useFileScopedNamespaces = null, bool? sortSystemUsingsFirst = null)
@@ -277,7 +363,7 @@ public static partial class ProjectWizardCommands
         string sortSys = (sortSystemUsingsFirst ?? true) ? "true" : "false";
 
         return $"""
-            # Standard C# / .NET Roslyn .editorconfig (generated by AwA C# v0.3.1)
+            # Standard C# / .NET Roslyn .editorconfig (generated by AwA C# v{CSharpExtension.Version})
             root = true
 
             [*]
@@ -653,7 +739,7 @@ public static partial class ProjectWizardCommands
                 if (err is not null) return new JsonObject { ["ok"] = false, ["error"] = err };
             }
 
-            string cleanName = SolutionExtensionRegex().Replace(Js.Trim(rawName), "", 1);
+            string cleanName = SolutionExtensionRegex().ReplaceLiteral(Js.Trim(rawName), "", 1);
             string filePath = SolutionNodeCompat.Join(targetDir, $"{cleanName}.{format}");
             if (Js.Exists(filePath) && !Js.Truthy(args, "overwrite"))
             {
@@ -952,28 +1038,31 @@ public static partial class ProjectWizardCommands
             return $"Command failed: {string.Join(' ', [file, .. args])}\n{result.Stderr}";
         }
 
-        /// <summary>The JS escape <c>s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&amp;')</c>.</summary>
-        public static string EscapeRegex(string str)
-        {
-            var sb = new StringBuilder(str.Length + 8);
-            foreach (char ch in str)
-            {
-                if (".*+?^${}()|[]\\".Contains(ch)) sb.Append('\\');
-                sb.Append(ch);
-            }
-            return sb.ToString();
-        }
-
         /// <summary><c>String.prototype.replace(regex, template)</c> for a non-global regex (JS GetSubstitution rules).</summary>
         public static string ReplaceFirst(Regex regex, string input, string template)
         {
             int captureCount = regex.GetGroupNumbers().Length - 1;
-            return regex.Replace(input, m => GetSubstitution(m, input, template, captureCount), 1);
+            return regex.Replace(input, m =>
+            {
+                var groups = new string?[captureCount + 1];
+                for (int n = 0; n <= captureCount; n++)
+                    groups[n] = m.Groups[n].Success ? m.Groups[n].Value : null;
+                return GetSubstitution(input, m.Index, m.Length, groups, template);
+            }, 1);
         }
 
-        private static string GetSubstitution(Match m, string input, string template, int captureCount)
+        /// <summary><see cref="ReplaceFirst(Regex, string, string)"/> for a match found without a regex.</summary>
+        public static string ReplaceFirst(string input, ScanMatch match, string template) =>
+            string.Concat(
+                input.AsSpan(0, match.Index),
+                GetSubstitution(input, match.Index, match.Length, match.Groups, template),
+                input.AsSpan(match.Index + match.Length));
+
+        /// <param name="groups">groups[0] is the whole match; null marks a group that did not participate.</param>
+        private static string GetSubstitution(string input, int index, int length, string?[] groups, string template)
         {
-            var sb = new StringBuilder(template.Length + m.Length);
+            int captureCount = groups.Length - 1;
+            var sb = new StringBuilder(template.Length + length);
             int i = 0;
             while (i < template.Length)
             {
@@ -992,15 +1081,15 @@ public static partial class ProjectWizardCommands
                         i += 2;
                         continue;
                     case '&':
-                        sb.Append(m.Value);
+                        sb.Append(groups[0]);
                         i += 2;
                         continue;
                     case '`':
-                        sb.Append(input, 0, m.Index);
+                        sb.Append(input, 0, index);
                         i += 2;
                         continue;
                     case '\'':
-                        sb.Append(input, m.Index + m.Length, input.Length - (m.Index + m.Length));
+                        sb.Append(input, index + length, input.Length - (index + length));
                         i += 2;
                         continue;
                 }
@@ -1012,14 +1101,14 @@ public static partial class ProjectWizardCommands
                         int two = one * 10 + (template[i + 2] - '0');
                         if (two >= 1 && two <= captureCount)
                         {
-                            AppendGroup(sb, m, two);
+                            sb.Append(groups[two]);
                             i += 3;
                             continue;
                         }
                     }
                     if (one >= 1 && one <= captureCount)
                     {
-                        AppendGroup(sb, m, one);
+                        sb.Append(groups[one]);
                         i += 2;
                         continue;
                     }
@@ -1028,12 +1117,6 @@ public static partial class ProjectWizardCommands
                 i++;
             }
             return sb.ToString();
-        }
-
-        private static void AppendGroup(StringBuilder sb, Match m, int n)
-        {
-            var g = m.Groups[n];
-            if (g.Success) sb.Append(g.Value);
         }
     }
 }

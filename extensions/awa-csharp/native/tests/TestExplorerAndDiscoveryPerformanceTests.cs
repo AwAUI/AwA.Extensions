@@ -203,6 +203,86 @@ public sealed class TestExplorerAndDiscoveryPerformanceTests
         Assert.Equal(1, Volatile.Read(ref refreshCount));
     }
 
+    /// <summary>
+    /// Test "12." of test/csharp-extension.test.mjs: discovery of 5,000 tests plus 40 rapid state updates coalesce
+    /// into one debounced refresh, then the default-collapsed tree is fully traversed off a single index build.
+    /// </summary>
+    [Fact]
+    public async Task Test12_DiscoveryAndStateBurstCoalesce_ThenCollapsedIndexedTraversal()
+    {
+        var model = new CSharpWorkspaceModel();
+        using var manager = new CSharpTestManager(model);
+        using var provider = new TestExplorerProvider(manager); // default 75 ms debounce
+
+        int refreshEvents = 0;
+        provider.RefreshDispatched += () => Interlocked.Increment(ref refreshEvents);
+
+        var synthetic = GenerateSyntheticTests(projectCount: 2, namespacesPerProject: 10, classesPerNamespace: 10, methodsPerClass: 25);
+        Assert.Equal(5000, synthetic.Count);
+        manager.SetDiscoveredTests(synthetic);
+        for (int i = 0; i < 40; i++)
+        {
+            manager.SetTestState(new TestCaseRunState
+            {
+                Fqn = synthetic[i].Fqn,
+                Outcome = i % 5 == 0 ? TestOutcomeState.Failed : TestOutcomeState.Passed,
+                DurationMs = 3,
+                LastRunAt = 1,
+            });
+        }
+        await Task.Delay(300);
+        Assert.Equal(1, Volatile.Read(ref refreshEvents)); // rapid discovery + 40 state updates -> 1 debounced refresh
+
+        long buildCountBefore = provider.IndexBuildCount;
+        var sw = Stopwatch.StartNew();
+        var projNodes = provider.GetChildren(null);
+        Assert.Equal(2, projNodes.Count);
+        Assert.All(projNodes, static p => Assert.Equal(TreeItemCollapsibleState.Collapsed, p.Collapsible));
+        Assert.Contains("✓32", projNodes[0].Description, StringComparison.Ordinal);
+        Assert.Contains("✗8", projNodes[0].Description, StringComparison.Ordinal);
+
+        int visitedMethods = 0;
+        foreach (var p in projNodes)
+        {
+            var nsNodes = provider.GetChildren(p);
+            Assert.Equal(10, nsNodes.Count);
+            Assert.All(nsNodes, static ns => Assert.Equal(TreeItemCollapsibleState.Collapsed, ns.Collapsible));
+            foreach (var ns in nsNodes)
+            {
+                var clsNodes = provider.GetChildren(ns);
+                Assert.Equal(10, clsNodes.Count);
+                Assert.All(clsNodes, static c => Assert.Equal(TreeItemCollapsibleState.Collapsed, c.Collapsible));
+                foreach (var cls in clsNodes)
+                {
+                    var methods = provider.GetChildren(cls);
+                    Assert.Equal(25, methods.Count);
+                    visitedMethods += methods.Count;
+                }
+            }
+        }
+        sw.Stop();
+        Assert.Equal(5000, visitedMethods);
+        Assert.Equal(1, provider.IndexBuildCount - buildCountBefore); // hierarchy index built once across the traversal
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Full 5,000-test tree traversal took {sw.ElapsedMilliseconds}ms");
+    }
+
+    /// <summary>Test "12.": after activation, a workspace holding only a production project discovers no tests.</summary>
+    [Fact]
+    public async Task Test12_ActivationSkipsNonTestProjectDuringBackgroundDiscovery()
+    {
+        using var temp = new SolutionTempDir("awa-perf-");
+        temp.Write(Path.Combine("src", "HugeLib", "HugeLib.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>");
+        temp.Write(Path.Combine("src", "HugeLib", "NotTests.cs"),
+            "using Xunit;\nnamespace HugeLib;\npublic class NotTests { [Fact] public void ShouldBeSkipped() {} }\n");
+
+        await using var host = await NativeHostHarness.StartAsync(temp.PathName);
+        Assert.Single(host.Extension.WorkspaceModel!.GetSnapshot()!.Projects);
+        Assert.Empty(host.Extension.TestManager!.GetDiscoveredTests());
+        var info = Assert.Single(host.Extension.TestExplorer!.GetChildren(null));
+        Assert.Equal(TestTreeNodeKind.Info, info.Kind);
+    }
+
     [Fact]
     public void TestDiscovery_SkipsNonTestProjects_AndHasSafeFallbackWithoutCsproj()
     {

@@ -1,0 +1,959 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "AwAUI",
+  "scopeName": "source.awaui",
+  "fileTypes": [
+    "awaui"
+  ],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#escaped-at" },
+    { "include": "#directives" },
+    { "include": "#code-block" },
+    { "include": "#statement-block" },
+    { "include": "#control-flow" },
+    { "include": "#line-text" },
+    { "include": "#explicit-expression" },
+    { "include": "#implicit-expression" },
+    { "include": "#style-block" },
+    { "include": "#tags" },
+    { "include": "#entities" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.awaui",
+          "begin": "@\\*",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.comment.begin.awaui" }
+          },
+          "end": "\\*@",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.comment.end.awaui" }
+          }
+        },
+        {
+          "name": "comment.block.html.awaui",
+          "begin": "<!--",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.comment.begin.html" }
+          },
+          "end": "--!?>",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.comment.end.html" }
+          }
+        }
+      ]
+    },
+    "escaped-at": {
+      "name": "constant.character.escape.at.awaui",
+      "match": "@@"
+    },
+    "directives": {
+      "patterns": [
+        {
+          "name": "meta.directive.awaui",
+          "begin": "^\\s*(@(?:using|namespace|inherits|implements|typeparam))\\b",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.directive.awaui" }
+          },
+          "end": "$",
+          "patterns": [
+            { "include": "#csharp-inline" },
+            { "include": "source.cs" }
+          ]
+        },
+        {
+          "name": "meta.directive.attribute.awaui",
+          "begin": "^\\s*(@attribute)\\s*(\\[)",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.directive.awaui" },
+            "2": { "name": "punctuation.section.brackets.begin.cs" }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.brackets.end.cs" }
+          },
+          "patterns": [
+            { "include": "#csharp-strings-and-comments" },
+            { "include": "#nested-brackets" },
+            { "include": "#csharp-inline" },
+            { "include": "source.cs" }
+          ]
+        }
+      ]
+    },
+    "code-block": {
+      "name": "meta.embedded.block.csharp.awaui",
+      "begin": "^\\s*(@code)\\b",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.directive.code.awaui" }
+      },
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": { "name": "punctuation.curlybrace.open.cs punctuation.section.braces.begin.awaui" }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": { "name": "punctuation.curlybrace.close.cs punctuation.section.braces.end.awaui" }
+          },
+          "contentName": "source.cs",
+          "patterns": [
+            { "include": "#csharp-strings-and-comments" },
+            { "include": "#csharp-nested-braces" },
+            { "include": "source.cs" },
+            { "include": "#csharp-inline" }
+          ]
+        }
+      ]
+    },
+    "statement-block": {
+      "name": "meta.embedded.block.statement.csharp.awaui",
+      "begin": "(@)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.transition.awaui" },
+        "2": { "name": "punctuation.curlybrace.open.cs punctuation.section.braces.begin.awaui" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.curlybrace.close.cs punctuation.section.braces.end.awaui" }
+      },
+      "patterns": [
+        { "include": "#code-body-contents" }
+      ]
+    },
+    "control-flow": {
+      "patterns": [
+        {
+          "name": "meta.control-flow.awaui",
+          "begin": "(@(?:if|foreach|for|while|switch))\\s*(\\()",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.conditional.awaui keyword.control.awaui" },
+            "2": { "name": "punctuation.parenthesis.open.cs punctuation.section.parens.begin.awaui" }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": { "name": "punctuation.parenthesis.close.cs punctuation.section.parens.end.awaui" }
+          },
+          "contentName": "source.cs",
+          "patterns": [
+            { "include": "#csharp-strings-and-comments" },
+            { "include": "#csharp-nested-parens" },
+            { "include": "#csharp-inline" },
+            { "include": "source.cs" }
+          ]
+        },
+        {
+          "name": "keyword.control.conditional.else.awaui",
+          "match": "(?<=\\}|^)\\s*\\b(else(?:\\s+if)?)\\b"
+        },
+        {
+          "name": "meta.control-flow.body.awaui",
+          "begin": "(?<=\\)|\\belse)\\s*(\\{)",
+          "beginCaptures": {
+            "1": { "name": "punctuation.curlybrace.open.cs punctuation.section.braces.begin.awaui" }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": { "name": "punctuation.curlybrace.close.cs punctuation.section.braces.end.awaui" }
+          },
+          "patterns": [
+            { "include": "#code-body-contents" }
+          ]
+        }
+      ]
+    },
+    "code-body-contents": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#csharp-strings-and-comments" },
+        { "include": "#line-text" },
+        { "include": "#control-flow" },
+        { "include": "#statement-block" },
+        { "include": "#explicit-expression" },
+        { "include": "#tags-at-line-start" },
+        { "include": "#csharp-nested-braces" },
+        { "include": "source.cs" },
+        { "include": "#csharp-inline" }
+      ]
+    },
+    "line-text": {
+      "name": "meta.line-text.awaui",
+      "begin": "(@:)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.transition.linetext.awaui" }
+      },
+      "end": "$",
+      "patterns": [
+        { "include": "#escaped-at" },
+        { "include": "#explicit-expression" },
+        { "include": "#implicit-expression" },
+        { "include": "#tags" },
+        { "include": "#entities" }
+      ]
+    },
+    "explicit-expression": {
+      "name": "meta.embedded.expression.csharp.awaui",
+      "begin": "(@)(\\()",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.transition.awaui" },
+        "2": { "name": "punctuation.parenthesis.open.cs punctuation.section.parens.begin.awaui" }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.parenthesis.close.cs punctuation.section.parens.end.awaui" }
+      },
+      "contentName": "source.cs",
+      "patterns": [
+        { "include": "#csharp-strings-and-comments" },
+        { "include": "#csharp-nested-parens" },
+        { "include": "#csharp-inline" },
+        { "include": "source.cs" }
+      ]
+    },
+    "implicit-expression": {
+      "name": "meta.embedded.expression.implicit.csharp.awaui",
+      "match": "(?<![A-Za-z0-9_@])(@)([A-Za-z_][A-Za-z0-9_]*(?:(?:\\?|!)?\\.[A-Za-z_][A-Za-z0-9_]*|(?:!)?\\([^()]*\\)|(?:\\?|!)?\\[[^\\[\\]]*\\])*)",
+      "captures": {
+        "1": { "name": "keyword.control.transition.awaui" },
+        "2": {
+          "patterns": [
+            { "include": "#csharp-inline" },
+            { "include": "source.cs" }
+          ]
+        }
+      }
+    },
+    "style-block": {
+      "name": "meta.embedded.block.css.awaui",
+      "begin": "(<)(style)(?:\\s+(global))?\\s*(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+        "2": { "name": "entity.name.tag.style.html entity.name.tag.style.awaui" },
+        "3": { "name": "entity.other.attribute-name.html entity.other.attribute-name.awaui" },
+        "4": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+      },
+      "end": "(</)(style)\\s*(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+        "2": { "name": "entity.name.tag.style.html entity.name.tag.style.awaui" },
+        "3": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+      },
+      "contentName": "source.css",
+      "patterns": [
+        { "include": "#css-stylesheet" }
+      ]
+    },
+    "css-stylesheet": {
+      "patterns": [
+        {
+          "name": "comment.block.css",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "meta.at-rule.header.css",
+          "match": "(@(?:media|container|layer|keyframes|supports|property|import|font-face|theme|apply|scope|starting-style|charset|namespace))\\b",
+          "captures": {
+            "1": { "name": "keyword.control.at-rule.css" }
+          }
+        },
+        {
+          "name": "meta.property-list.css",
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": { "name": "punctuation.section.property-list.begin.bracket.curly.css" }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.property-list.end.bracket.curly.css" }
+          },
+          "patterns": [
+            { "include": "#css-declarations" },
+            { "include": "#css-stylesheet" }
+          ]
+        },
+        {
+          "name": "keyword.operator.deep.css.awaui",
+          "match": "::deep\\b"
+        },
+        {
+          "name": "entity.other.attribute-name.pseudo-element.css",
+          "match": "::[a-zA-Z_-][a-zA-Z0-9_-]*"
+        },
+        {
+          "name": "entity.other.attribute-name.pseudo-class.css",
+          "match": ":[a-zA-Z_-][a-zA-Z0-9_-]*"
+        },
+        {
+          "name": "entity.other.attribute-name.class.css meta.selector.css",
+          "match": "\\.[a-zA-Z_-][a-zA-Z0-9_-]*"
+        },
+        {
+          "name": "entity.other.attribute-name.id.css meta.selector.css",
+          "match": "#[a-zA-Z_-][a-zA-Z0-9_-]*"
+        },
+        {
+          "name": "meta.attribute-selector.css",
+          "begin": "\\[",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.entity.begin.bracket.square.css" }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.entity.end.bracket.square.css" }
+          },
+          "patterns": [
+            {
+              "name": "entity.other.attribute-name.attribute.css",
+              "match": "[a-zA-Z_-][a-zA-Z0-9_-]*"
+            },
+            {
+              "name": "string.quoted.double.css",
+              "begin": "\"",
+              "end": "\""
+            },
+            {
+              "name": "string.quoted.single.css",
+              "begin": "'",
+              "end": "'"
+            },
+            {
+              "name": "keyword.operator.pattern.css",
+              "match": "[~|^$*]?="
+            }
+          ]
+        },
+        {
+          "name": "keyword.operator.combinator.css",
+          "match": "[&>+~]"
+        },
+        {
+          "name": "entity.name.tag.css meta.selector.css",
+          "match": "\\b[a-zA-Z][a-zA-Z0-9-]*\\b"
+        },
+        {
+          "include": "#css-values"
+        },
+        {
+          "include": "source.css"
+        }
+      ]
+    },
+    "css-declarations": {
+      "patterns": [
+        {
+          "name": "comment.block.css",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "meta.property-name.css",
+          "begin": "(--[a-zA-Z0-9_-]+)\\s*(:)",
+          "beginCaptures": {
+            "1": { "name": "variable.other.css support.type.property-name.css" },
+            "2": { "name": "punctuation.separator.key-value.css" }
+          },
+          "end": "(;)|(?=\\})",
+          "endCaptures": {
+            "1": { "name": "punctuation.terminator.rule.css" }
+          },
+          "contentName": "meta.property-value.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-values" }
+          ]
+        },
+        {
+          "name": "meta.property-name.css",
+          "begin": "(?<![.#&])\\b([a-z][a-z0-9-]*)\\s*(:)(?!:)",
+          "beginCaptures": {
+            "1": { "name": "support.type.property-name.css" },
+            "2": { "name": "punctuation.separator.key-value.css" }
+          },
+          "end": "(;)|(?=\\})",
+          "endCaptures": {
+            "1": { "name": "punctuation.terminator.rule.css" }
+          },
+          "contentName": "meta.property-value.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-values" }
+          ]
+        }
+      ]
+    },
+    "css-declarations-inline-double": {
+      "patterns": [
+        {
+          "name": "comment.block.css",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "meta.property-name.css",
+          "begin": "(--[a-zA-Z0-9_-]+)\\s*(:)",
+          "beginCaptures": {
+            "1": { "name": "variable.other.css support.type.property-name.css" },
+            "2": { "name": "punctuation.separator.key-value.css" }
+          },
+          "end": "(;)|(?=\\}|\")",
+          "endCaptures": {
+            "1": { "name": "punctuation.terminator.rule.css" }
+          },
+          "contentName": "meta.property-value.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-values" }
+          ]
+        },
+        {
+          "name": "meta.property-name.css",
+          "begin": "(?<![.#&])\\b([a-z][a-z0-9-]*)\\s*(:)(?!:)",
+          "beginCaptures": {
+            "1": { "name": "support.type.property-name.css" },
+            "2": { "name": "punctuation.separator.key-value.css" }
+          },
+          "end": "(;)|(?=\\}|\")",
+          "endCaptures": {
+            "1": { "name": "punctuation.terminator.rule.css" }
+          },
+          "contentName": "meta.property-value.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-values" }
+          ]
+        }
+      ]
+    },
+    "css-declarations-inline-single": {
+      "patterns": [
+        {
+          "name": "comment.block.css",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "meta.property-name.css",
+          "begin": "(--[a-zA-Z0-9_-]+)\\s*(:)",
+          "beginCaptures": {
+            "1": { "name": "variable.other.css support.type.property-name.css" },
+            "2": { "name": "punctuation.separator.key-value.css" }
+          },
+          "end": "(;)|(?=\\}|')",
+          "endCaptures": {
+            "1": { "name": "punctuation.terminator.rule.css" }
+          },
+          "contentName": "meta.property-value.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-values" }
+          ]
+        },
+        {
+          "name": "meta.property-name.css",
+          "begin": "(?<![.#&])\\b([a-z][a-z0-9-]*)\\s*(:)(?!:)",
+          "beginCaptures": {
+            "1": { "name": "support.type.property-name.css" },
+            "2": { "name": "punctuation.separator.key-value.css" }
+          },
+          "end": "(;)|(?=\\}|')",
+          "endCaptures": {
+            "1": { "name": "punctuation.terminator.rule.css" }
+          },
+          "contentName": "meta.property-value.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-values" }
+          ]
+        }
+      ]
+    },
+    "css-values": {
+      "patterns": [
+        {
+          "name": "keyword.other.important.css",
+          "match": "!important\\b"
+        },
+        {
+          "name": "constant.other.color.rgb-value.css",
+          "match": "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\\b"
+        },
+        {
+          "name": "meta.function.css",
+          "begin": "\\b([a-zA-Z_-][a-zA-Z0-9_-]*)(\\()",
+          "beginCaptures": {
+            "1": { "name": "support.function.misc.css" },
+            "2": { "name": "punctuation.section.function.begin.bracket.round.css" }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.function.end.bracket.round.css" }
+          },
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            {
+              "name": "variable.other.css",
+              "match": "--[a-zA-Z0-9_-]+"
+            },
+            { "include": "#css-values" }
+          ]
+        },
+        {
+          "name": "variable.other.css",
+          "match": "--[a-zA-Z0-9_-]+"
+        },
+        {
+          "match": "(-?(?:\\d+\\.\\d+|\\d+|\\.\\d+))(px|rem|em|vh|vw|vmin|vmax|dvh|dvw|ch|ex|cm|mm|in|pt|pc|fr|deg|rad|grad|turn|ms|s|%)?",
+          "captures": {
+            "1": { "name": "constant.numeric.css" },
+            "2": { "name": "keyword.other.unit.css" }
+          }
+        },
+        {
+          "name": "string.quoted.double.css",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.css", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.css",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.css", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "support.constant.property-value.css",
+          "match": "\\b[a-zA-Z_-][a-zA-Z0-9_-]*\\b"
+        }
+      ]
+    },
+    "tags-at-line-start": {
+      "patterns": [
+        {
+          "begin": "(?:^\\s*|(?<=[{;]))(?=<(?:[A-Za-z_][A-Za-z0-9_.-]*|/))",
+          "end": "(?<=/>|>)",
+          "patterns": [
+            { "include": "#tags" }
+          ]
+        }
+      ]
+    },
+    "tags": {
+      "patterns": [
+        {
+          "name": "meta.tag.fragment.awaui",
+          "match": "(</?)(>)",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+            "2": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+          }
+        },
+        {
+          "name": "meta.tag.component.open.awaui",
+          "begin": "(<)([A-Z][A-Za-z0-9_.]*)(<[^\\r\\n]+?>)?(?=[\\s/>]|$)",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+            "2": { "name": "support.class.component.awaui" },
+            "3": {
+              "name": "meta.type.parameters.awaui",
+              "patterns": [
+                { "include": "#csharp-inline" },
+                { "include": "source.cs" }
+              ]
+            }
+          },
+          "end": "(/?>)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+          },
+          "patterns": [
+            { "include": "#tag-attributes" }
+          ]
+        },
+        {
+          "name": "meta.tag.component.close.awaui",
+          "match": "(</)([A-Z][A-Za-z0-9_.]*)(<[^\\r\\n]+?>)?\\s*(>)",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+            "2": { "name": "support.class.component.awaui" },
+            "3": {
+              "name": "meta.type.parameters.awaui",
+              "patterns": [
+                { "include": "#csharp-inline" },
+                { "include": "source.cs" }
+              ]
+            },
+            "4": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+          }
+        },
+        {
+          "name": "meta.tag.intrinsic.open.awaui",
+          "begin": "(<)([a-z][a-z0-9-]*)(?=[\\s/>]|$)",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+            "2": { "name": "entity.name.tag.html entity.name.tag.awaui" }
+          },
+          "end": "(/?>)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+          },
+          "patterns": [
+            { "include": "#tag-attributes" }
+          ]
+        },
+        {
+          "name": "meta.tag.intrinsic.close.awaui",
+          "match": "(</)([a-z][a-z0-9-]*)\\s*(>)",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.begin.html punctuation.definition.tag.begin.awaui" },
+            "2": { "name": "entity.name.tag.html entity.name.tag.awaui" },
+            "3": { "name": "punctuation.definition.tag.end.html punctuation.definition.tag.end.awaui" }
+          }
+        }
+      ]
+    },
+    "tag-attributes": {
+      "patterns": [
+        {
+          "name": "meta.attribute.directive.event.awaui",
+          "begin": "(@)(on[a-z]+|bind(?:-[A-Za-z_][A-Za-z0-9_]*)?(?::[a-z]+)?|ref|key|attributes)\\s*(=)\\s*([\"'])",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.directive.awaui keyword.control.transition.awaui" },
+            "2": { "name": "entity.other.attribute-name.directive.awaui" },
+            "3": { "name": "punctuation.separator.key-value.html punctuation.separator.key-value.awaui" },
+            "4": { "name": "punctuation.definition.string.begin.awaui" }
+          },
+          "end": "\\4",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.awaui" }
+          },
+          "contentName": "source.cs",
+          "patterns": [
+            { "include": "#csharp-inline" },
+            { "include": "source.cs" }
+          ]
+        },
+        {
+          "name": "meta.attribute.style.inline.awaui",
+          "begin": "\\b(style|Style)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.html entity.other.attribute-name.style.awaui" },
+            "2": { "name": "punctuation.separator.key-value.html punctuation.separator.key-value.awaui" },
+            "3": { "name": "punctuation.definition.string.begin.awaui" }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.awaui" }
+          },
+          "contentName": "source.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-declarations-inline-double" }
+          ]
+        },
+        {
+          "name": "meta.attribute.style.inline.awaui",
+          "begin": "\\b(style|Style)\\s*(=)\\s*(')",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.html entity.other.attribute-name.style.awaui" },
+            "2": { "name": "punctuation.separator.key-value.html punctuation.separator.key-value.awaui" },
+            "3": { "name": "punctuation.definition.string.begin.awaui" }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.awaui" }
+          },
+          "contentName": "source.css",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#css-declarations-inline-single" }
+          ]
+        },
+        {
+          "name": "meta.attribute.class.awaui",
+          "begin": "\\b(class|Class)\\s*(=)\\s*([\"'])",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.html entity.other.attribute-name.class.awaui" },
+            "2": { "name": "punctuation.separator.key-value.html punctuation.separator.key-value.awaui" },
+            "3": { "name": "punctuation.definition.string.begin.awaui" }
+          },
+          "end": "\\3",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.awaui" }
+          },
+          "patterns": [
+            { "include": "#escaped-at" },
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            {
+              "name": "keyword.other.tailwind.variant.awaui",
+              "match": "(?:[a-z0-9@/_-]+(?:\\[[^\\]]+\\])?:)+"
+            },
+            {
+              "match": "(!)?([a-zA-Z0-9_-]+-)(\\[)([^\\]]+)(\\])",
+              "captures": {
+                "1": { "name": "keyword.operator.important.tailwind.awaui" },
+                "2": { "name": "string.quoted.double.class.awaui" },
+                "3": { "name": "punctuation.section.brackets.begin.css" },
+                "4": {
+                  "patterns": [
+                    { "include": "#css-values" }
+                  ]
+                },
+                "5": { "name": "punctuation.section.brackets.end.css" }
+              }
+            },
+            {
+              "name": "string.quoted.double.class.awaui",
+              "match": "[^\\s\"'@]+"
+            }
+          ]
+        },
+        {
+          "name": "meta.attribute.standard.awaui",
+          "begin": "\\b([A-Za-z_][A-Za-z0-9_-]*)\\s*(=)\\s*([\"'])",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.html entity.other.attribute-name.awaui" },
+            "2": { "name": "punctuation.separator.key-value.html punctuation.separator.key-value.awaui" },
+            "3": { "name": "punctuation.definition.string.begin.awaui" }
+          },
+          "end": "\\3",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.awaui" }
+          },
+          "contentName": "string.quoted.awaui",
+          "patterns": [
+            { "include": "#escaped-at" },
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#entities" }
+          ]
+        },
+        {
+          "name": "meta.attribute.unquoted-expression.awaui",
+          "match": "(@?[A-Za-z_][A-Za-z0-9_:-]*)\\s*(=)\\s*(?=@)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.html entity.other.attribute-name.awaui" },
+            "2": { "name": "punctuation.separator.key-value.html punctuation.separator.key-value.awaui" }
+          }
+        },
+        {
+          "include": "#explicit-expression"
+        },
+        {
+          "include": "#implicit-expression"
+        },
+        {
+          "match": "(@)(on[a-z]+|bind(?:-[A-Za-z_][A-Za-z0-9_]*)?(?::[a-z]+)?|ref|key|attributes)\\b",
+          "captures": {
+            "1": { "name": "punctuation.definition.directive.awaui keyword.control.transition.awaui" },
+            "2": { "name": "entity.other.attribute-name.directive.awaui" }
+          }
+        },
+        {
+          "name": "entity.other.attribute-name.html entity.other.attribute-name.boolean.awaui",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_-]*\\b"
+        }
+      ]
+    },
+    "entities": {
+      "name": "constant.character.entity.html constant.character.entity.awaui",
+      "match": "&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#[xX][0-9A-Fa-f]+);"
+    },
+    "csharp-inline": {
+      "patterns": [
+        { "include": "#csharp-strings-and-comments" },
+        {
+          "name": "keyword.control.flow.cs",
+          "match": "\\b(?:if|else|for|foreach|while|do|switch|case|default|break|continue|return|yield|throw|try|catch|finally|await|when|goto)\\b"
+        },
+        {
+          "name": "storage.modifier.cs",
+          "match": "\\b(?:public|private|protected|internal|static|readonly|const|volatile|sealed|abstract|virtual|override|partial|async|extern|unsafe|ref|out|in|params|required|scoped|file|new)\\b"
+        },
+        {
+          "name": "keyword.other.cs",
+          "match": "\\b(?:class|struct|record|interface|enum|delegate|namespace|using|void|var|typeof|nameof|sizeof|is|as|with|get|set|init|where|and|or|not|from|select|orderby|group|into|join|let)\\b"
+        },
+        {
+          "name": "keyword.type.cs",
+          "match": "\\b(?:bool|byte|sbyte|short|ushort|int|uint|long|ulong|nint|nuint|float|double|decimal|char|string|object|dynamic)\\b"
+        },
+        {
+          "name": "constant.language.cs",
+          "match": "\\b(?:true|false|null)\\b"
+        },
+        {
+          "name": "variable.language.this.cs",
+          "match": "\\b(?:this|base)\\b"
+        },
+        {
+          "name": "storage.type.function.arrow.cs",
+          "match": "=>"
+        },
+        {
+          "name": "constant.numeric.cs",
+          "match": "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*(?:\\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?[fFdDmMuUlL]*)\\b"
+        },
+        {
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": { "name": "entity.name.function.cs" }
+          }
+        },
+        {
+          "match": "(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "punctuation.accessor.cs" },
+            "2": { "name": "variable.other.object.property.cs" }
+          }
+        },
+        {
+          "name": "entity.name.type.cs",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "keyword.operator.cs",
+          "match": "\\?\\?=|\\?\\?|\\?\\.|\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|&&|\\|\\||\\+\\+|--|[+\\-*/%&|^~!<>?:=]"
+        },
+        {
+          "name": "variable.other.readwrite.cs",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "csharp-nested-braces": {
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": { "name": "punctuation.curlybrace.open.cs" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.curlybrace.close.cs" }
+      },
+      "patterns": [
+        { "include": "#csharp-strings-and-comments" },
+        { "include": "#csharp-nested-braces" },
+        { "include": "source.cs" },
+        { "include": "#csharp-inline" }
+      ]
+    },
+    "csharp-nested-parens": {
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": { "name": "punctuation.parenthesis.open.cs" }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.parenthesis.close.cs" }
+      },
+      "patterns": [
+        { "include": "#csharp-strings-and-comments" },
+        { "include": "#csharp-nested-parens" },
+        { "include": "#csharp-inline" },
+        { "include": "source.cs" }
+      ]
+    },
+    "nested-brackets": {
+      "begin": "\\[",
+      "beginCaptures": {
+        "0": { "name": "punctuation.squarebracket.open.cs" }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": { "name": "punctuation.squarebracket.close.cs" }
+      },
+      "patterns": [
+        { "include": "#csharp-strings-and-comments" },
+        { "include": "#nested-brackets" },
+        { "include": "#csharp-inline" },
+        { "include": "source.cs" }
+      ]
+    },
+    "csharp-strings-and-comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.cs",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.cs",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "string.quoted.raw.cs",
+          "begin": "\\$*(\"\"{3,})",
+          "end": "\\1"
+        },
+        {
+          "name": "string.quoted.verbatim.cs",
+          "begin": "(?:\\$@|@\\$|@)\"",
+          "end": "\"(?!\")",
+          "patterns": [
+            { "name": "constant.character.escape.cs", "match": "\"\"" }
+          ]
+        },
+        {
+          "name": "string.interpolated.cs",
+          "begin": "\\$\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.cs", "match": "\\\\.|\\{\\{|\\}\\}" },
+            {
+              "name": "meta.interpolation.cs",
+              "begin": "\\{",
+              "beginCaptures": {
+                "0": { "name": "punctuation.definition.template-expression.begin.cs" }
+              },
+              "end": "\\}",
+              "endCaptures": {
+                "0": { "name": "punctuation.definition.template-expression.end.cs" }
+              },
+              "patterns": [
+                { "include": "#csharp-strings-and-comments" },
+                { "include": "#csharp-nested-braces" },
+                { "include": "#csharp-inline" },
+                { "include": "source.cs" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.cs",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.cs", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.cs",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.cs", "match": "\\\\." }
+          ]
+        }
+      ]
+    }
+  }
+}

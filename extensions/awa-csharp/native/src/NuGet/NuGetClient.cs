@@ -62,7 +62,6 @@ public static partial class NuGetClient
     private const string WordChar = "(?-i:[A-Za-z0-9_])";
     private const string NotWordAfter = "(?!" + WordChar + ")";
     private const string NotWordBefore = "(?<!" + WordChar + ")";
-    private const string JsMultilineStart = @"(?:^|(?<=[\n\r\u2028\u2029]))";
     private const RegexOptions Ci = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler
@@ -121,20 +120,9 @@ public static partial class NuGetClient
 
     // --- nuget.config ---
 
-    private static string EscapeRegex(string str)
-    {
-        var sb = new StringBuilder(str.Length + 8);
-        foreach (var ch in str)
-        {
-            if (".*+?^${}()|[]\\".Contains(ch)) sb.Append('\\');
-            sb.Append(ch);
-        }
-        return sb.ToString();
-    }
-
     public static IReadOnlyList<NuGetSourceEntry> ParseNuGetConfig(string xml)
     {
-        var clean = XmlCommentRegex().Replace(xml, "");
+        var clean = XmlCommentRegex().ReplaceLiteral(xml, "");
         var sources = new List<NuGetSourceEntry>();
         var disabled = new HashSet<string>(StringComparer.Ordinal);
 
@@ -342,7 +330,7 @@ public static partial class NuGetClient
             var description = GetJsProperty(item, "description") switch
             {
                 null => "",
-                { ValueKind: JsonValueKind.String } d => JsTrim(WhitespaceRunRegex().Replace(d.GetString()!, " ")),
+                { ValueKind: JsonValueKind.String } d => JsTrim(WhitespaceRunRegex().ReplaceLiteral(d.GetString()!, " ")),
                 _ => throw new InvalidDataException("item.description.replace is not a function"),
             };
 
@@ -433,21 +421,15 @@ public static partial class NuGetClient
     public static NuGetXmlEditResult UpsertCpmPackageVersion(string xml, string packageId, string version)
     {
         var eol = xml.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var escapedId = EscapeRegex(packageId);
-        var existingRe = new Regex(
-            "(<PackageVersion" + NotWordAfter + "[^>]*?Include" + JsWs + "*=" + JsWs + "*\"" + escapedId + "\"[^>]*?Version" + JsWs + "*=" + JsWs + "*\")([^\"]*)(\"[^>]*?/?>)",
-            Ci);
 
-        if (existingRe.IsMatch(xml))
+        if (FindCpmPackageVersionValue(xml, packageId) is (var valueStart, var valueEnd))
         {
-            var action = "unchanged";
-            var next = existingRe.Replace(xml, m =>
-            {
-                if (m.Groups[2].Value == version) return m.Value;
-                action = "updated";
-                return m.Groups[1].Value + version + m.Groups[3].Value;
-            }, 1);
-            return new NuGetXmlEditResult(next != xml, next, action);
+            // existingRe.Replace(xml, m => m[2] == version ? m[0] : m[1] + version + m[3], 1), where m[1] ends and
+            // m[3] starts around the Version attribute value.
+            if (xml.AsSpan(valueStart, valueEnd - valueStart).SequenceEqual(version))
+                return new NuGetXmlEditResult(false, xml, "unchanged");
+            var next = string.Concat(xml.AsSpan(0, valueStart), version, xml.AsSpan(valueEnd));
+            return new NuGetXmlEditResult(next != xml, next, "updated");
         }
 
         var newElem = $"    <PackageVersion Include=\"{packageId}\" Version=\"{version}\" />";
@@ -473,36 +455,32 @@ public static partial class NuGetClient
     public static NuGetXmlEditResult UpsertCsprojPackageReference(string xml, string packageId, string? version)
     {
         var eol = xml.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var escapedId = EscapeRegex(packageId);
-        var existingTagRe = new Regex(
-            "<PackageReference" + NotWordAfter + "[^>]*?Include" + JsWs + "*=" + JsWs + "*\"" + escapedId + "\"[^>]*/?>",
-            Ci);
-
-        if (existingTagRe.IsMatch(xml))
+        if (FindCsprojPackageReferenceTag(xml, packageId) is (var tagStart, var tagEnd))
         {
             var action = "unchanged";
-            var next = existingTagRe.Replace(xml, tagMatch =>
+            var tag = xml[tagStart..tagEnd];
+            string replacement;
+            if (version is null)
             {
-                var tag = tagMatch.Value;
-                if (version is null)
+                // CPM mode: strip inline Version attribute if present
+                replacement = InlineVersionAttrWithLeadingWsRegex().ReplaceLiteral(tag, "", 1);
+                if (replacement != tag) action = "updated";
+            }
+            else if (InlineVersionAttrRegex().IsMatch(tag))
+            {
+                replacement = InlineVersionValueRegex().Replace(tag, m =>
                 {
-                    // CPM mode: strip inline Version attribute if present
-                    var stripped = InlineVersionAttrWithLeadingWsRegex().Replace(tag, "", 1);
-                    if (stripped != tag) action = "updated";
-                    return stripped;
-                }
-                if (InlineVersionAttrRegex().IsMatch(tag))
-                {
-                    return InlineVersionValueRegex().Replace(tag, m =>
-                    {
-                        if (m.Groups[2].Value == version) return m.Value;
-                        action = "updated";
-                        return m.Groups[1].Value + version + m.Groups[3].Value;
-                    }, 1);
-                }
+                    if (m.Groups[2].Value == version) return m.Value;
+                    action = "updated";
+                    return m.Groups[1].Value + version + m.Groups[3].Value;
+                }, 1);
+            }
+            else
+            {
                 action = "updated";
-                return TagEndRegex().Replace(tag, m => $" Version=\"{version}\"{m.Value}", 1);
-            }, 1);
+                replacement = TagEndRegex().Replace(tag, m => $" Version=\"{version}\"{m.Value}", 1);
+            }
+            var next = string.Concat(xml.AsSpan(0, tagStart), replacement, xml.AsSpan(tagEnd));
             return new NuGetXmlEditResult(next != xml, next, action);
         }
 
@@ -536,13 +514,118 @@ public static partial class NuGetClient
 
     private static NuGetXmlRemoveResult RemoveElement(string xml, string elementName, string packageId)
     {
-        var escapedId = EscapeRegex(packageId);
-        var fullElemRe = new Regex(
-            JsMultilineStart + "[ \\t]*<" + elementName + NotWordAfter + "[^>]*?Include" + JsWs + "*=" + JsWs + "*\"" + escapedId +
-            "\"[^>]*?(?:/>|>[\\s\\S]*?</" + elementName + ">)[ \\t]*\\r?\\n?",
-            Ci);
-        var next = fullElemRe.Replace(xml, "");
+        // Regex-free equivalent of Replace(xml, "") with the formerly runtime-built pattern
+        // JsMultilineStart[ \t]*<E(?!W)[^>]*?Include JsWs*=JsWs*"<escaped id>"[^>]*?(?:/>|>[\s\S]*?</E>)[ \t]*\r?\n? (Ci):
+        // every non-overlapping match starting at a JS line start is removed.
+        StringBuilder? sb = null;
+        int copied = 0;
+        int start = 0;
+        while (start >= 0 && start <= xml.Length)
+        {
+            if (CiXmlScanner.IsJsLineStart(xml, start)
+                && MatchFullPackageElement(xml, start, elementName, packageId) is var end and >= 0)
+            {
+                sb ??= new StringBuilder(xml.Length);
+                sb.Append(xml, copied, start - copied);
+                copied = start = end;
+                continue;
+            }
+            start = CiXmlScanner.NextJsLineStart(xml, start);
+        }
+        if (sb is null) return new NuGetXmlRemoveResult(false, xml);
+        sb.Append(xml, copied, xml.Length - copied);
+        var next = sb.ToString();
         return new NuGetXmlRemoveResult(next != xml, next);
+    }
+
+    /// <summary>
+    /// The element removed by <see cref="RemoveElement"/> starting at line start <paramref name="start"/>:
+    /// <c>[ \t]*&lt;E(?!W)[^&gt;]*?Include JsWs*=JsWs*"id"[^&gt;]*?(?:/&gt;|&gt;[\s\S]*?&lt;/E&gt;)[ \t]*\r?\n?</c>.
+    /// Returns the match end, or -1.
+    /// </summary>
+    private static int MatchFullPackageElement(string xml, int start, string elementName, string packageId)
+    {
+        int lt = CiXmlScanner.SkipSpacesAndTabs(xml, start);
+        if (lt >= xml.Length || xml[lt] != '<') return -1;
+        int afterName = CiXmlScanner.MatchOpenTagName(xml, lt, elementName);
+        if (afterName < 0) return -1;
+        // Lazy [^>]*? before Include: try every attribute position up to the first '>' in order.
+        int limit = CiXmlScanner.IndexOfOrEnd(xml, '>', afterName);
+        for (int q = afterName; q < limit; q++)
+        {
+            int afterId = CiXmlScanner.MatchQuotedAttr(xml, q, "Include", packageId);
+            if (afterId < 0) continue;
+            // Lazy [^>]*? then (?:/>|>...): the only candidates are "/>" ending at, or ">" at, the first '>'.
+            int gt = xml.IndexOf('>', afterId);
+            if (gt < 0) continue;
+            int end;
+            if (gt - 1 >= afterId && xml[gt - 1] == '/')
+            {
+                end = gt + 1;
+            }
+            else
+            {
+                int close = CiXmlScanner.IndexOfCloseTag(xml, gt + 1, elementName);
+                if (close < 0) continue;
+                end = close + elementName.Length + 3;
+            }
+            return CiXmlScanner.SkipTrailingLineBreak(xml, end);
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// The first match of <c>(&lt;PackageVersion(?!W)[^&gt;]*?Include JsWs*=JsWs*"id"[^&gt;]*?Version JsWs*=JsWs*")([^"]*)("[^&gt;]*?/?&gt;)</c>
+    /// (Ci); returns the bounds of group 2 (the Version value).
+    /// </summary>
+    internal static (int ValueStart, int ValueEnd)? FindCpmPackageVersionValue(string xml, string packageId)
+    {
+        for (int lt = xml.IndexOf('<'); lt >= 0; lt = xml.IndexOf('<', lt + 1))
+        {
+            int afterName = CiXmlScanner.MatchOpenTagName(xml, lt, "PackageVersion");
+            if (afterName < 0) continue;
+            int limit = CiXmlScanner.IndexOfOrEnd(xml, '>', afterName);
+            for (int q = afterName; q < limit; q++)
+            {
+                int afterId = CiXmlScanner.MatchQuotedAttr(xml, q, "Include", packageId);
+                if (afterId < 0) continue;
+                // Second lazy [^>]*?: Version may start anywhere before the next '>' (the value itself may cross '>').
+                int limit2 = CiXmlScanner.IndexOfOrEnd(xml, '>', afterId);
+                for (int v = afterId; v < limit2; v++)
+                {
+                    int valueStart = CiXmlScanner.MatchAttrOpenQuote(xml, v, "Version");
+                    if (valueStart < 0) continue;
+                    // ([^"]*)" is deterministic; ("[^>]*?/?>) then only needs a '>' after the closing quote.
+                    int valueEnd = xml.IndexOf('"', valueStart);
+                    if (valueEnd < 0 || xml.IndexOf('>', valueEnd + 1) < 0) continue;
+                    return (valueStart, valueEnd);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The first match of <c>&lt;PackageReference(?!W)[^&gt;]*?Include JsWs*=JsWs*"id"[^&gt;]*/?&gt;</c> (Ci): the tag bounds.
+    /// </summary>
+    internal static (int Start, int End)? FindCsprojPackageReferenceTag(string xml, string packageId)
+    {
+        for (int lt = xml.IndexOf('<'); lt >= 0; lt = xml.IndexOf('<', lt + 1))
+        {
+            int afterName = CiXmlScanner.MatchOpenTagName(xml, lt, "PackageReference");
+            if (afterName < 0) continue;
+            int limit = CiXmlScanner.IndexOfOrEnd(xml, '>', afterName);
+            for (int q = afterName; q < limit; q++)
+            {
+                int afterId = CiXmlScanner.MatchQuotedAttr(xml, q, "Include", packageId);
+                if (afterId < 0) continue;
+                // Greedy [^>]*/?> ends right after the first '>'.
+                int gt = xml.IndexOf('>', afterId);
+                if (gt < 0) continue;
+                return (lt, gt + 1);
+            }
+        }
+        return null;
     }
 
     // --- JS semantics helpers ---

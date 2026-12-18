@@ -608,7 +608,7 @@ public static partial class CSharpRefactorEngine
                 if (JsTrim(line).Length == 0) return "";
                 if (line.StartsWith("    ", StringComparison.Ordinal)) return line[4..];
                 if (line.StartsWith('\t')) return line[1..];
-                return UpToFourSpacesRegex().Replace(line, "", 1);
+                return UpToFourSpacesRegex().ReplaceLiteral(line, "", 1);
             }).ToList();
 
             // Trim leading blank lines directly after `{` and trailing blank lines directly before `}`
@@ -659,7 +659,7 @@ public static partial class CSharpRefactorEngine
 
     private static string ToCamelParamName(string memberName)
     {
-        string cleaned = FieldPrefixRegex().Replace(memberName, "", 1);
+        string cleaned = FieldPrefixRegex().ReplaceLiteral(memberName, "", 1);
         if (cleaned.Length == 0) cleaned = "value";
         return char.ToLowerInvariant(cleaned[0]) + cleaned[1..];
     }
@@ -668,7 +668,7 @@ public static partial class CSharpRefactorEngine
     {
         string trimmed = JsTrim(typeName);
         if (trimmed.EndsWith('?')) return false;
-        string withoutGeneric = GenericSuffixRegex().Replace(trimmed, "", 1);
+        string withoutGeneric = GenericSuffixRegex().ReplaceLiteral(trimmed, "", 1);
         if (withoutGeneric.EndsWith("[]", StringComparison.Ordinal)) withoutGeneric = withoutGeneric[..^2];
         string baseName = LastSegment(withoutGeneric);
         if (trimmed.EndsWith("[]", StringComparison.Ordinal)) return true;
@@ -811,7 +811,7 @@ public static partial class CSharpRefactorEngine
             bool isVoidTask = target.ReturnType == "Task" || target.ReturnType == "ValueTask";
             string returns = isVoidTask
                 ? "A task representing the asynchronous operation."
-                : $"The resulting <see cref=\"{GenericArgsRegex().Replace(target.ReturnType, "", 1)}\"/> value.";
+                : $"The resulting <see cref=\"{GenericArgsRegex().ReplaceLiteral(target.ReturnType, "", 1)}\"/> value.";
             docLines.Add($"{target.Indent}/// <returns>{returns}</returns>");
         }
 
@@ -857,7 +857,7 @@ public static partial class CSharpRefactorEngine
 
         // Wire `: I<ClassName>` into the class header if not already present
         bool alreadyImplements = targetType.BaseTypes.Any(
-            b => JsTrim(GenericSuffixRegex().Replace(b, "", 1)) == interfaceName);
+            b => JsTrim(GenericSuffixRegex().ReplaceLiteral(b, "", 1)) == interfaceName);
 
         string updatedSource = source;
         if (!alreadyImplements)
@@ -932,7 +932,7 @@ public static partial class CSharpRefactorEngine
 
         foreach (string rawBase in targetType.BaseTypes)
         {
-            string simpleBase = JsTrim(LastSegment(GenericSuffixRegex().Replace(rawBase, "", 1)));
+            string simpleBase = JsTrim(LastSegment(GenericSuffixRegex().ReplaceLiteral(rawBase, "", 1)));
             if (!interfaceCatalog.TryGetValue(simpleBase, out var iface)) continue;
             implementedInterfaces.Add(iface.Name);
 
@@ -1006,7 +1006,7 @@ public static partial class CSharpRefactorEngine
         string symbol,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? workspaceSymbolToNamespaces = null)
     {
-        string cleanSymbol = JsTrim(GenericSuffixRegex().Replace(symbol, "", 1));
+        string cleanSymbol = JsTrim(GenericSuffixRegex().ReplaceLiteral(symbol, "", 1));
         var output = new List<string>();
         void AddUnique(string? ns)
         {
@@ -1133,7 +1133,7 @@ public static partial class CSharpRefactorEngine
         {
             // Async -> Sync
             direction = "async-to-sync";
-            newBeforeName = AsyncKeywordRegex().Replace(newBeforeName, "", 1);
+            newBeforeName = AsyncKeywordRegex().ReplaceLiteral(newBeforeName, "", 1);
             var genericTaskMatch = GenericTaskTypeRegex().Match(method.Type);
             int retIdx = newBeforeName.LastIndexOf(method.Type, StringComparison.Ordinal);
             if (retIdx >= 0)
