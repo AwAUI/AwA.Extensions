@@ -9,10 +9,10 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs",
-    "pack": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs && NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build",
-    "verify:vsix": "NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs verify",
-    "test": "NODE_NO_WARNINGS=1 node tools/build-extensions.mjs && NODE_NO_WARNINGS=1 node tools/pack-vsix.mjs build && NODE_NO_WARNINGS=1 node --test extensions/*/test/*.test.mjs",
-    "pack:native": "NODE_NO_WARNINGS=1 node tools/build-native.mjs"
+    "build": "node --no-warnings tools/build-extensions.mjs",
+    "pack": "node --no-warnings tools/build-extensions.mjs && node --no-warnings tools/pack-vsix.mjs build",
+    "verify:vsix": "node --no-warnings tools/pack-vsix.mjs verify",
+    "test": "node --no-warnings tools/build-extensions.mjs && node --no-warnings tools/pack-vsix.mjs build && node --no-warnings --test extensions/*/test/*.test.mjs",
+    "pack:native": "node --no-warnings tools/build-native.mjs"
   }
 }
