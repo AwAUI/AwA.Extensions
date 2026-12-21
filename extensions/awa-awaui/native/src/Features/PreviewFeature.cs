@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AwA.Code.Extensibility;
@@ -6,23 +7,25 @@ using AwaUiStudio.Preview;
 namespace AwaUiStudio.Features;
 
 /// <summary>
-/// Interactive side-by-side Live Preview panel for <c>.awaui</c> components, backed by <c>awaui-lsp</c>'s
+/// Interactive side-by-side Live Preview panel for single <c>.awaui</c> components, backed by <c>awaui-lsp</c>'s
 /// <c>PreviewOrchestrator</c> + <c>AwAUI.PreviewWorker</c>:
 /// <list type="bullet">
-///   <item>Live in-memory hot-patching as you edit or save <c>.awaui</c> and <c>.css</c> files.</item>
+///   <item>Real-time hot-reload patching as you edit or save <c>.awaui</c> and <c>.css</c> files (preserving component state).</item>
 ///   <item>Interactive pointer, wheel, keyboard and text input forwarded directly into the rendered component.</item>
-///   <item>Theme (Dark/Light), viewport presets, zoom, <c>[AwAuiPreview]</c> variants and Safe Mode toggle.</item>
+///   <item>Theme (Dark/Light), viewport presets, zoom, <c>[AwAuiPreview]</c> variants, Pin/Follow active editor and Safe Mode.</item>
 /// </list>
 /// </summary>
 public sealed class PreviewFeature : IDisposable
 {
     public const string ViewType = "awaui.livePreview";
-    private static readonly TimeSpan EditDebounce = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan EditDebounce = TimeSpan.FromMilliseconds(120);
+    private static readonly StringComparer PathComparer =
+        OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
     private readonly StudioHost host;
     private readonly IStudioLspBackend backend;
     private readonly SynchronizationContext? extensionContext;
-    private readonly Dictionary<string, PreviewSessionState> sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PreviewSessionState> sessions = new(PathComparer);
     private readonly Lock debounceLock = new();
     private volatile bool disposed;
 
@@ -33,9 +36,20 @@ public sealed class PreviewFeature : IDisposable
         this.extensionContext = extensionContext;
         host.Workspace.DidChangeTextDocument += OnDocumentChanged;
         host.Workspace.DidSaveTextDocument += OnDocumentSaved;
+        host.Window.DidChangeActiveTextEditor += OnActiveEditorChanged;
     }
 
     public int OpenSessionCount => sessions.Count;
+
+    /// <summary>Marks all open sessions for clean re-mount after the preview backend restarts.</summary>
+    public void ResetBackendState()
+    {
+        foreach (var state in sessions.Values)
+            state.IsBackendOpen = false;
+    }
+
+    private bool LiveUpdateSettingEnabled => host.Flag("awaui.preview.liveUpdate", true);
+    private bool FollowActiveEditorSettingEnabled => host.Flag("awaui.preview.followActiveEditor", true);
 
     /// <summary>Command <c>awaui.preview.open</c>: opens or reveals the live preview for a <c>.awaui</c> document.</summary>
     public async Task OpenAsync(string? pathOrUri, CancellationToken cancellation)
@@ -55,6 +69,13 @@ public sealed class PreviewFeature : IDisposable
         {
             existing.Panel.Reveal(preserveFocus: true);
             await RefreshSessionAsync(existing, ReadLatestDocumentText(normalized), cancellation);
+            return;
+        }
+
+        if (FollowActiveEditorSettingEnabled && FindUnpinnedSession() is { } reusable)
+        {
+            reusable.Panel.Reveal(preserveFocus: true);
+            await RetargetSessionAsync(reusable, normalized, ReadLatestDocumentText(normalized), cancellation);
             return;
         }
 
@@ -79,12 +100,15 @@ public sealed class PreviewFeature : IDisposable
                 RetainContextWhenHidden = true,
             });
 
-        var state = new PreviewSessionState(sessionKey, sessionId, normalized, uri, panel);
+        var state = new PreviewSessionState(sessionKey, sessionId, normalized, uri, panel)
+        {
+            LiveUpdateEnabled = LiveUpdateSettingEnabled,
+        };
         sessions[sessionKey] = state;
 
         panel.DidReceiveMessage += msg => _ = HandleWebviewMessageAsync(state, msg);
         panel.DidDispose += () => OnSessionPanelDisposed(state);
-        panel.Html = BuildPreviewHtml(fileName);
+        panel.Html = BuildPreviewHtml(fileName, state.LiveUpdateEnabled);
 
         host.Log($"Opened AwAUI live preview for {fileName} (session {sessionId}).");
         await OpenInBackendAsync(state, ReadLatestDocumentText(normalized), variantId: null, disableProjectCode: false, cancellation);
@@ -171,15 +195,78 @@ public sealed class PreviewFeature : IDisposable
         return results;
     }
 
+    internal static string ResolveProjectScopeDirectory(string filePath)
+    {
+        string normalized = Path.GetFullPath(filePath);
+        string? dir = Path.GetDirectoryName(normalized);
+        if (string.IsNullOrEmpty(dir))
+            return "";
+
+        string? cur = dir;
+        for (int depth = 0; !string.IsNullOrEmpty(cur) && depth < 10; depth++)
+        {
+            try
+            {
+                if (Directory.EnumerateFiles(cur, "*.csproj", SearchOption.TopDirectoryOnly).Any())
+                    return cur;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                break;
+            }
+            string? parent = Path.GetDirectoryName(cur);
+            if (string.Equals(parent, cur, StringComparison.Ordinal))
+                break;
+            cur = parent;
+        }
+        return dir;
+    }
+
+    internal static bool MatchesPreviewSession(PreviewSessionState state, string normalizedFilePath, bool isAwaui, bool isCss)
+    {
+        if (!isAwaui && !isCss)
+            return false;
+        if (PathComparer.Equals(state.FilePath, normalizedFilePath))
+            return true;
+        if (isCss && normalizedFilePath.StartsWith(state.FilePath + ".", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.IsNullOrEmpty(state.ProjectScopeDir) &&
+            VerifyFeature.IsUnder(normalizedFilePath, state.ProjectScopeDir))
+        {
+            return true;
+        }
+        string? sessionDir = Path.GetDirectoryName(state.FilePath);
+        string? editedDir = Path.GetDirectoryName(normalizedFilePath);
+        return !string.IsNullOrEmpty(sessionDir) &&
+               PathComparer.Equals(sessionDir, editedDir);
+    }
+
+    private PreviewSessionState? FindUnpinnedSession()
+    {
+        foreach (var state in sessions.Values)
+        {
+            if (!state.Panel.IsDisposed && !state.IsPinned)
+                return state;
+        }
+        return null;
+    }
+
     private string? ReadLatestDocumentText(string filePath)
     {
         string normalized = Path.GetFullPath(filePath);
         foreach (var doc in host.Workspace.TextDocuments)
         {
-            if (doc.Uri.IsFile && string.Equals(Path.GetFullPath(doc.FileName), normalized, StringComparison.Ordinal))
+            if (doc.Uri.IsFile && PathComparer.Equals(Path.GetFullPath(doc.FileName), normalized))
                 return doc.GetText();
         }
-        return File.Exists(normalized) ? File.ReadAllText(normalized) : null;
+        try
+        {
+            return File.Exists(normalized) ? File.ReadAllText(normalized) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private async Task OpenInBackendAsync(
@@ -192,13 +279,30 @@ public sealed class PreviewFeature : IDisposable
         await state.RequestGate.WaitAsync(cancellation);
         try
         {
+            await OpenInBackendLockedAsync(state, text, variantId, disableProjectCode, cancellation);
+        }
+        finally
+        {
+            state.RequestGate.Release();
+        }
+    }
+
+    private async Task OpenInBackendLockedAsync(
+        PreviewSessionState state,
+        string? text,
+        string? variantId,
+        bool disableProjectCode,
+        CancellationToken cancellation)
+    {
+        try
+        {
             if (disposed || state.Panel.IsDisposed)
                 return;
 
             state.VariantId = variantId;
             state.DisableProjectCode = disableProjectCode;
             long seq = state.NextRenderSequence();
-            PostStatus(state, Text.L("Rendering preview…", "正在渲染预览…"), loading: true);
+            PostStatus(state, Text.L("Compiling & rendering preview…", "正在编译并渲染预览…"), loading: true);
 
             var req = new JsonObject
             {
@@ -213,24 +317,20 @@ public sealed class PreviewFeature : IDisposable
 
             var reply = await backend.RequestAsync("awaui/preview/open", req, cancellation);
             state.IsBackendOpen = true;
-            ForwardBackendReply(state, reply, seq);
+            ForwardBackendReply(state, reply, seq, isHotReload: false, patchElapsedMs: null);
 
             // Apply current viewport/theme if WebView already reported non-default values.
             if (state.HasCustomEnv)
             {
                 long envSeq = state.NextRenderSequence();
                 var envReply = await backend.RequestAsync("awaui/preview/command", state.BuildEnvCommand(), cancellation);
-                ForwardBackendReply(state, envReply, envSeq);
+                ForwardBackendReply(state, envReply, envSeq, isHotReload: false, patchElapsedMs: null);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             host.Log($"Preview open failed ({state.FileName}): {ex.Message}");
             PostError(state, ex.Message);
-        }
-        finally
-        {
-            state.RequestGate.Release();
         }
     }
 
@@ -241,9 +341,15 @@ public sealed class PreviewFeature : IDisposable
         await state.RequestGate.WaitAsync(cancellation);
         try
         {
-            if (disposed || state.Panel.IsDisposed || !state.IsBackendOpen)
+            if (disposed || state.Panel.IsDisposed)
                 return;
+            if (!state.IsBackendOpen || !backend.IsRunning)
+            {
+                await OpenInBackendLockedAsync(state, text, state.VariantId, state.DisableProjectCode, cancellation);
+                return;
+            }
             long seq = state.NextRenderSequence();
+            var sw = Stopwatch.StartNew();
             var req = new JsonObject
             {
                 ["sessionId"] = state.SessionId,
@@ -252,7 +358,8 @@ public sealed class PreviewFeature : IDisposable
             if (text is not null)
                 req["text"] = text;
             var reply = await backend.RequestAsync("awaui/preview/update", req, cancellation);
-            ForwardBackendReply(state, reply, seq);
+            sw.Stop();
+            ForwardBackendReply(state, reply, seq, isHotReload: true, patchElapsedMs: sw.ElapsedMilliseconds);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -263,6 +370,36 @@ public sealed class PreviewFeature : IDisposable
         {
             state.RequestGate.Release();
         }
+    }
+
+    private async Task RetargetSessionAsync(
+        PreviewSessionState state,
+        string normalizedFilePath,
+        string? text,
+        CancellationToken cancellation = default)
+    {
+        if (disposed || state.Panel.IsDisposed)
+            return;
+
+        string uri = new Uri(normalizedFilePath).AbsoluteUri;
+        string oldKey = state.Key;
+        if (sessions.TryGetValue(oldKey, out var existing) && ReferenceEquals(existing, state))
+            sessions.Remove(oldKey);
+
+        state.CancelPendingDebounce(debounceLock);
+        state.ClearQueuedEdit();
+        state.UpdateTarget(normalizedFilePath, uri);
+        sessions[state.Key] = state;
+
+        state.Panel.Title = Text.L($"Preview {state.FileName}", $"预览 {state.FileName}");
+        _ = state.Panel.PostMessageAsync(new JsonObject
+        {
+            ["type"] = "targetChanged",
+            ["fileName"] = state.FileName,
+        });
+
+        host.Log($"Live preview switched to {state.FileName} (session {state.SessionId}).");
+        await OpenInBackendAsync(state, text ?? ReadLatestDocumentText(normalizedFilePath), variantId: null, state.DisableProjectCode, cancellation);
     }
 
     private async Task HandleWebviewMessageAsync(PreviewSessionState state, JsonElement msg)
@@ -307,6 +444,23 @@ public sealed class PreviewFeature : IDisposable
                     break;
                 }
 
+                case "toggleLiveUpdate":
+                {
+                    bool enabled = msg.TryGetProperty("enabled", out var e) && e.ValueKind == JsonValueKind.True;
+                    state.LiveUpdateEnabled = enabled;
+                    if (enabled && state.IsBackendOpen)
+                    {
+                        await RefreshSessionAsync(state, ReadLatestDocumentText(state.FilePath), CancellationToken.None);
+                    }
+                    break;
+                }
+
+                case "togglePin":
+                {
+                    state.IsPinned = msg.TryGetProperty("pinned", out var p) && p.ValueKind == JsonValueKind.True;
+                    break;
+                }
+
                 case "env":
                 {
                     if (TryApplyEnvFromMessage(state, msg) && state.IsBackendOpen)
@@ -332,7 +486,7 @@ public sealed class PreviewFeature : IDisposable
                         cmdObj["cmd"] = type;
                         cmdObj.Remove("type");
                         var reply = await backend.RequestAsync("awaui/preview/command", cmdObj, CancellationToken.None);
-                        ForwardBackendReply(state, reply, seq);
+                        ForwardBackendReply(state, reply, seq, isHotReload: false, patchElapsedMs: null);
                     }
                     finally
                     {
@@ -386,7 +540,7 @@ public sealed class PreviewFeature : IDisposable
                 return;
             long seq = state.NextRenderSequence();
             var reply = await backend.RequestAsync("awaui/preview/command", state.BuildEnvCommand(), CancellationToken.None);
-            ForwardBackendReply(state, reply, seq);
+            ForwardBackendReply(state, reply, seq, isHotReload: false, patchElapsedMs: null);
         }
         finally
         {
@@ -394,16 +548,36 @@ public sealed class PreviewFeature : IDisposable
         }
     }
 
+    private void OnActiveEditorChanged(TextEditor? editor)
+    {
+        if (disposed || sessions.Count == 0 || !FollowActiveEditorSettingEnabled)
+            return;
+        if (editor?.Document is not { Uri.IsFile: true } doc ||
+            !doc.FileName.EndsWith(".awaui", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        string normalized = Path.GetFullPath(doc.FileName);
+        if (sessions.ContainsKey(normalized))
+            return;
+
+        if (FindUnpinnedSession() is { } followCandidate)
+        {
+            _ = RetargetSessionAsync(followCandidate, normalized, doc.GetText());
+        }
+    }
+
     private void OnDocumentChanged(TextDocumentChangeEvent e)
     {
-        if (disposed || sessions.Count == 0 || !e.Document.Uri.IsFile)
+        if (disposed || sessions.Count == 0 || !LiveUpdateSettingEnabled || !e.Document.Uri.IsFile)
             return;
         ScheduleEditUpdate(e.Document.FileName, e.Document.GetText(), immediate: false);
     }
 
     private void OnDocumentSaved(TextDocument document)
     {
-        if (disposed || sessions.Count == 0 || !document.Uri.IsFile)
+        if (disposed || sessions.Count == 0 || !LiveUpdateSettingEnabled || !document.Uri.IsFile)
             return;
         ScheduleEditUpdate(document.FileName, document.GetText(), immediate: true);
     }
@@ -416,18 +590,12 @@ public sealed class PreviewFeature : IDisposable
         if (!isAwaui && !isCss)
             return;
 
-        // Match exact .awaui session, or any open session in the same directory when editing .css.
-        string fileDir = Path.GetDirectoryName(normalized) ?? "";
         string fileUri = new Uri(normalized).AbsoluteUri;
         foreach (var state in sessions.Values.ToArray())
         {
-            if (state.Panel.IsDisposed)
+            if (state.Panel.IsDisposed || !state.LiveUpdateEnabled)
                 continue;
-            bool matches = isAwaui
-                ? string.Equals(state.FilePath, normalized, StringComparison.Ordinal)
-                : string.Equals(Path.GetDirectoryName(state.FilePath), fileDir, StringComparison.Ordinal) ||
-                  normalized.StartsWith(state.FilePath, StringComparison.OrdinalIgnoreCase);
-            if (!matches)
+            if (!MatchesPreviewSession(state, normalized, isAwaui, isCss))
                 continue;
 
             if (immediate)
@@ -455,41 +623,103 @@ public sealed class PreviewFeature : IDisposable
 
     private async Task PushLiveEditAsync(PreviewSessionState state, string editedUri, string text)
     {
-        if (disposed || state.Panel.IsDisposed)
+        if (disposed || state.Panel.IsDisposed || !state.LiveUpdateEnabled)
             return;
-        await state.RequestGate.WaitAsync(CancellationToken.None);
+
+        long targetGen = state.TargetGeneration;
+        if (!state.TryBeginOrQueueEdit(editedUri, text, targetGen))
+            return;
+
         try
         {
-            if (disposed || state.Panel.IsDisposed || !state.IsBackendOpen)
-                return;
-            long seq = state.NextRenderSequence();
-            var req = new JsonObject
+            while (state.TryTakeNextQueuedEditOrEnd(out string? nextUri, out string? nextText, out long queuedGen))
             {
-                ["sessionId"] = state.SessionId,
-                ["uri"] = editedUri,
-                ["text"] = text,
-            };
-            var reply = await backend.RequestAsync("awaui/preview/update", req, CancellationToken.None);
-            ForwardBackendReply(state, reply, seq);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            host.Log($"Live preview patch failed: {ex.Message}");
+                if (disposed || state.Panel.IsDisposed)
+                    return;
+                if (queuedGen != state.TargetGeneration)
+                    continue;
+
+                await state.RequestGate.WaitAsync(CancellationToken.None);
+                try
+                {
+                    if (disposed || state.Panel.IsDisposed || queuedGen != state.TargetGeneration)
+                        continue;
+
+                    if (!state.IsBackendOpen || !backend.IsRunning)
+                    {
+                        await OpenInBackendLockedAsync(
+                            state,
+                            ReadLatestDocumentText(state.FilePath),
+                            state.VariantId,
+                            state.DisableProjectCode,
+                            CancellationToken.None);
+                        continue;
+                    }
+
+                    long seq = state.NextRenderSequence();
+                    var sw = Stopwatch.StartNew();
+                    var req = new JsonObject
+                    {
+                        ["sessionId"] = state.SessionId,
+                        ["uri"] = nextUri,
+                        ["text"] = nextText,
+                    };
+                    var reply = await backend.RequestAsync("awaui/preview/update", req, CancellationToken.None);
+                    sw.Stop();
+                    if (queuedGen == state.TargetGeneration)
+                        ForwardBackendReply(state, reply, seq, isHotReload: true, patchElapsedMs: sw.ElapsedMilliseconds);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    host.Log($"Live preview hot reload failed ({state.FileName}): {ex.Message}");
+                    PostError(state, ex.Message);
+                }
+                finally
+                {
+                    state.RequestGate.Release();
+                }
+            }
         }
         finally
         {
-            state.RequestGate.Release();
+            state.EnsureEditDrainEnded();
         }
     }
 
-    private void ForwardBackendReply(PreviewSessionState state, JsonElement reply, long sequence)
+    private void ForwardBackendReply(
+        PreviewSessionState state,
+        JsonElement reply,
+        long sequence,
+        bool isHotReload,
+        long? patchElapsedMs)
     {
         if (disposed || state.Panel.IsDisposed || reply.ValueKind != JsonValueKind.Object)
             return;
         if (!state.TryAcceptRenderSequence(sequence))
             return;
+
+        string? replyType = reply.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+            ? t.GetString()
+            : null;
+
+        if (replyType == "frame")
+        {
+            int revision = isHotReload ? state.IncrementHotReloadRevision() : state.HotReloadRevision;
+            if (JsonNode.Parse(reply.GetRawText()) is JsonObject obj)
+            {
+                obj["hotReload"] = isHotReload;
+                obj["revision"] = revision;
+                if (patchElapsedMs is { } ms)
+                    obj["patchMs"] = ms;
+                string enriched = obj.ToJsonString();
+                state.LastReplyJson = enriched;
+                _ = state.Panel.PostMessageJsonAsync(enriched);
+                return;
+            }
+        }
+
         string raw = reply.GetRawText();
-        if (reply.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "frame")
+        if (replyType is "frame" or "error" or "compileError")
             state.LastReplyJson = raw;
         _ = state.Panel.PostMessageJsonAsync(raw);
     }
@@ -547,7 +777,7 @@ public sealed class PreviewFeature : IDisposable
         return parsed as JsonObject ?? new JsonObject();
     }
 
-    internal static string BuildPreviewHtml(string fileName)
+    internal static string BuildPreviewHtml(string fileName, bool liveUpdateEnabled = true)
     {
         string safeTitle = System.Net.WebUtility.HtmlEncode(fileName);
         string lblViewport = System.Net.WebUtility.HtmlEncode(Text.L("Viewport", "视口"));
@@ -560,12 +790,20 @@ public sealed class PreviewFeature : IDisposable
         string lblTheme = System.Net.WebUtility.HtmlEncode(Text.L("Theme", "主题"));
         string lblDark = System.Net.WebUtility.HtmlEncode(Text.L("Dark", "深色"));
         string lblLight = System.Net.WebUtility.HtmlEncode(Text.L("Light", "浅色"));
+        string lblLive = System.Net.WebUtility.HtmlEncode(Text.L("Live", "实时热更新"));
+        string lblLiveTitle = System.Net.WebUtility.HtmlEncode(Text.L("Toggle real-time hot reload while editing", "开关编辑时的实时热更新"));
+        string lblPin = System.Net.WebUtility.HtmlEncode(Text.L("Pin", "固定"));
+        string lblPinTitle = System.Net.WebUtility.HtmlEncode(Text.L("Pin preview to this file instead of following the active editor", "固定当前文件预览，不随活动编辑器切换"));
         string lblSafe = System.Net.WebUtility.HtmlEncode(Text.L("Safe Mode", "安全模式"));
+        string lblTrySafe = System.Net.WebUtility.HtmlEncode(Text.L("Try Safe Mode (Single-File Preview)", "切换到单文件安全模式"));
         string lblRefresh = System.Net.WebUtility.HtmlEncode(Text.L("Refresh", "刷新"));
         string lblLoading = System.Net.WebUtility.HtmlEncode(Text.L("Starting AwAUI Live Preview…", "正在启动 AwAUI 实时预览…"));
+        string lblErrorHint = System.Net.WebUtility.HtmlEncode(Text.L("Fix the error to auto-reload, or click Refresh / Safe Mode above.", "修复错误后将自动热更新预览，或点击上方刷新 / 安全模式。"));
         string lblCompileError = System.Net.WebUtility.HtmlEncode(Text.L("Compile Error", "编译错误"));
         string lblError = System.Net.WebUtility.HtmlEncode(Text.L("Error", "错误"));
         string lblReady = System.Net.WebUtility.HtmlEncode(Text.L("Ready", "就绪"));
+        string liveActiveClass = liveUpdateEnabled ? "active" : "";
+        string liveInitJs = liveUpdateEnabled ? "true" : "false";
 
         return $$"""
             <!DOCTYPE html>
@@ -595,10 +833,16 @@ public sealed class PreviewFeature : IDisposable
               .spacer { flex: 1; }
               .badge {
                 font-variant-numeric: tabular-nums;
-                padding: 2px 6px; border-radius: 4px;
+                padding: 2px 7px; border-radius: 4px;
                 background: var(--vscode-badge-background, #3a3d41);
                 color: var(--vscode-badge-foreground, #ffffff);
                 font-size: 11px;
+                transition: background-color 220ms ease, box-shadow 220ms ease;
+              }
+              .badge.pulse {
+                background: #238636;
+                color: #ffffff;
+                box-shadow: 0 0 0 2px rgba(46, 160, 67, 0.35);
               }
               select, button {
                 height: 24px; padding: 0 8px; border-radius: 4px;
@@ -615,12 +859,15 @@ public sealed class PreviewFeature : IDisposable
               }
               .error-banner {
                 display: none; padding: 8px 12px; font-family: var(--vscode-editor-font-family, monospace);
-                font-size: 11px; white-space: pre-wrap; max-height: 140px; overflow: auto;
+                font-size: 11px; white-space: pre-wrap; max-height: 160px; overflow: auto;
                 background: rgba(241, 76, 76, 0.14); color: #f48771;
                 border-bottom: 1px solid rgba(241, 76, 76, 0.45);
                 user-select: text;
               }
-              .error-banner.visible { display: block; }
+              .error-banner.visible { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+              .error-text { flex: 1; min-width: 0; }
+              .error-actions { display: none; flex-shrink: 0; }
+              .error-actions.visible { display: flex; gap: 6px; }
               .stage {
                 flex: 1; min-height: 0; overflow: auto;
                 display: flex; align-items: center; justify-content: center;
@@ -647,7 +894,7 @@ public sealed class PreviewFeature : IDisposable
             </head>
             <body>
               <div class="toolbar">
-                <span class="title">{{safeTitle}}</span>
+                <span id="titleLabel" class="title">{{safeTitle}}</span>
                 <select id="viewportSelect" title="{{lblViewport}}">
                   <option value="auto" selected>{{lblAuto}}</option>
                   <option value="1024x720">{{lblDesktop}} 1024×720</option>
@@ -655,19 +902,28 @@ public sealed class PreviewFeature : IDisposable
                   <option value="390x844">{{lblMobile}} 390×844</option>
                 </select>
                 <select id="zoomSelect" title="{{lblZoom}}">
+                  <option value="0.5">50%</option>
                   <option value="0.75">75%</option>
                   <option value="1" selected>100%</option>
                   <option value="1.25">125%</option>
                   <option value="1.5">150%</option>
+                  <option value="2">200%</option>
                 </select>
                 <select id="variantSelect" title="{{lblVariant}}"></select>
                 <button id="themeBtn" title="{{lblTheme}}">{{lblDark}}</button>
+                <button id="liveBtn" class="{{liveActiveClass}}" title="{{lblLiveTitle}}">⚡ {{lblLive}}</button>
+                <button id="pinBtn" title="{{lblPinTitle}}">📌 {{lblPin}}</button>
                 <button id="safeBtn" title="{{lblSafe}}">{{lblSafe}}</button>
                 <button id="refreshBtn" title="{{lblRefresh}}">↻ {{lblRefresh}}</button>
                 <span class="spacer"></span>
                 <span id="statusBadge" class="badge">{{lblLoading}}</span>
               </div>
-              <div id="errorBanner" class="error-banner"></div>
+              <div id="errorBanner" class="error-banner">
+                <div id="errorText" class="error-text"></div>
+                <div id="errorActions" class="error-actions">
+                  <button id="trySafeBtn">{{lblTrySafe}}</button>
+                </div>
+              </div>
               <div id="stage" class="stage">
                 <div id="empty" class="empty">{{lblLoading}}</div>
                 <div id="frameWrap" class="frame-wrap" tabindex="0" style="display:none">
@@ -677,25 +933,34 @@ public sealed class PreviewFeature : IDisposable
               <script>
               (() => {
                 const vscode = acquireVsCodeApi();
+                const titleLabel = document.getElementById('titleLabel');
                 const stage = document.getElementById('stage');
                 const frameWrap = document.getElementById('frameWrap');
                 const canvas = document.getElementById('canvas');
                 const empty = document.getElementById('empty');
                 const errorBanner = document.getElementById('errorBanner');
+                const errorText = document.getElementById('errorText');
+                const errorActions = document.getElementById('errorActions');
+                const trySafeBtn = document.getElementById('trySafeBtn');
                 const statusBadge = document.getElementById('statusBadge');
                 const viewportSelect = document.getElementById('viewportSelect');
                 const zoomSelect = document.getElementById('zoomSelect');
                 const variantSelect = document.getElementById('variantSelect');
                 const themeBtn = document.getElementById('themeBtn');
+                const liveBtn = document.getElementById('liveBtn');
+                const pinBtn = document.getElementById('pinBtn');
                 const safeBtn = document.getElementById('safeBtn');
                 const refreshBtn = document.getElementById('refreshBtn');
 
                 let dark = document.body.dataset.vscodeThemeKind !== 'vscode-light';
                 let themeOverride = false;
+                let liveUpdate = {{liveInitJs}};
+                let pinned = false;
                 let safeMode = false;
                 let logicalW = 640, logicalH = 480, zoom = 1;
                 let moveTimer = null, lastMove = null;
                 let resizeTimer = null, lastSentW = 0, lastSentH = 0;
+                let pulseTimer = null;
 
                 function updateThemeBtn() {
                   themeBtn.textContent = dark ? '{{lblDark}}' : '{{lblLight}}';
@@ -723,14 +988,22 @@ public sealed class PreviewFeature : IDisposable
                   vscode.postMessage({ type: 'env', width: vp.width, height: vp.height, scale: Math.min(2, window.devicePixelRatio || 1), dark });
                 }
 
-                function showError(text) {
+                function showError(text, needsBuild) {
                   if (!text) {
-                    errorBanner.textContent = '';
+                    errorText.textContent = '';
                     errorBanner.classList.remove('visible');
+                    errorActions.classList.remove('visible');
                   } else {
-                    errorBanner.textContent = text;
+                    errorText.textContent = text;
                     errorBanner.classList.add('visible');
+                    errorActions.classList.toggle('visible', Boolean(needsBuild) && !safeMode);
                   }
+                }
+
+                function flashHotReloadBadge() {
+                  statusBadge.classList.add('pulse');
+                  clearTimeout(pulseTimer);
+                  pulseTimer = setTimeout(() => statusBadge.classList.remove('pulse'), 450);
                 }
 
                 function toLogical(e) {
@@ -786,10 +1059,25 @@ public sealed class PreviewFeature : IDisposable
                   canvas.style.height = Math.round(logicalH * zoom) + 'px';
                 });
                 themeBtn.addEventListener('click', () => { themeOverride = true; dark = !dark; updateThemeBtn(); sendEnv(); });
+                liveBtn.addEventListener('click', () => {
+                  liveUpdate = !liveUpdate;
+                  liveBtn.classList.toggle('active', liveUpdate);
+                  vscode.postMessage({ type: 'toggleLiveUpdate', enabled: liveUpdate });
+                });
+                pinBtn.addEventListener('click', () => {
+                  pinned = !pinned;
+                  pinBtn.classList.toggle('active', pinned);
+                  vscode.postMessage({ type: 'togglePin', pinned });
+                });
                 safeBtn.addEventListener('click', () => {
                   safeMode = !safeMode;
                   safeBtn.classList.toggle('active', safeMode);
                   vscode.postMessage({ type: 'toggleSafeMode', enabled: safeMode });
+                });
+                trySafeBtn.addEventListener('click', () => {
+                  safeMode = true;
+                  safeBtn.classList.add('active');
+                  vscode.postMessage({ type: 'toggleSafeMode', enabled: true });
                 });
                 refreshBtn.addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
                 variantSelect.addEventListener('change', () => vscode.postMessage({ type: 'selectVariant', variantId: variantSelect.value }));
@@ -820,17 +1108,29 @@ public sealed class PreviewFeature : IDisposable
                 window.addEventListener('message', event => {
                   const msg = event.data;
                   if (!msg || typeof msg !== 'object') return;
+                  if (msg.type === 'targetChanged') {
+                    if (msg.fileName) {
+                      titleLabel.textContent = msg.fileName;
+                      document.title = 'AwAUI Preview - ' + msg.fileName;
+                    }
+                    variantSelect.style.display = 'none';
+                    variantSelect.innerHTML = '';
+                    return;
+                  }
                   if (msg.type === 'status') {
                     statusBadge.textContent = msg.message || '';
                     return;
                   }
                   if (msg.type === 'error' || msg.type === 'compileError') {
-                    showError(msg.error || '{{lblError}}');
+                    showError(msg.error || '{{lblError}}', msg.needsBuild);
                     statusBadge.textContent = msg.type === 'compileError' ? '{{lblCompileError}}' : '{{lblError}}';
+                    if (frameWrap.style.display === 'none') {
+                      empty.textContent = '{{lblErrorHint}}';
+                    }
                     return;
                   }
                   if (msg.type === 'frame') {
-                    showError(msg.error || '');
+                    showError(msg.error || '', false);
                     if (msg.pngBase64) {
                       logicalW = msg.width || logicalW;
                       logicalH = msg.height || logicalH;
@@ -841,18 +1141,26 @@ public sealed class PreviewFeature : IDisposable
                       empty.style.display = 'none';
                       frameWrap.style.display = 'inline-flex';
                     }
-                    const ms = typeof msg.frameMs === 'number' ? msg.frameMs.toFixed(1) + ' ms' : '{{lblReady}}';
-                    statusBadge.textContent = `${logicalW}×${logicalH} · ${ms}`;
+                    const timingMs = typeof msg.patchMs === 'number'
+                      ? msg.patchMs + ' ms'
+                      : (typeof msg.frameMs === 'number' ? msg.frameMs.toFixed(1) + ' ms' : '{{lblReady}}');
+                    const revPrefix = msg.hotReload && typeof msg.revision === 'number' ? `⚡ r${msg.revision} · ` : '';
+                    statusBadge.textContent = `${revPrefix}${logicalW}×${logicalH} · ${timingMs}`;
+                    if (msg.hotReload) flashHotReloadBadge();
                     if (Array.isArray(msg.variants) && msg.variants.length > 0) {
                       const prev = variantSelect.value;
                       variantSelect.innerHTML = '';
                       for (const v of msg.variants) {
+                        const vid = v.id ?? v.Id ?? v.name ?? v.Name ?? '';
+                        const vname = v.name ?? v.Name ?? v.id ?? v.Id ?? 'Default';
                         const opt = document.createElement('option');
-                        opt.value = v.id || v.name || '';
-                        opt.textContent = v.name || v.id || 'Default';
+                        opt.value = vid;
+                        opt.textContent = vname;
                         variantSelect.appendChild(opt);
                       }
-                      if (prev) variantSelect.value = prev;
+                      if (prev && Array.from(variantSelect.options).some(o => o.value === prev)) {
+                        variantSelect.value = prev;
+                      }
                       variantSelect.style.display = msg.variants.length > 1 ? 'inline-block' : 'none';
                     }
                   }
@@ -876,6 +1184,7 @@ public sealed class PreviewFeature : IDisposable
         disposed = true;
         host.Workspace.DidChangeTextDocument -= OnDocumentChanged;
         host.Workspace.DidSaveTextDocument -= OnDocumentSaved;
+        host.Window.DidChangeActiveTextEditor -= OnActiveEditorChanged;
         foreach (var state in sessions.Values.ToArray())
         {
             state.CancelPendingDebounce(debounceLock);
@@ -886,19 +1195,27 @@ public sealed class PreviewFeature : IDisposable
 
     internal sealed class PreviewSessionState(string key, string sessionId, string filePath, string uri, WebviewPanel panel)
     {
+        private readonly Lock editQueueLock = new();
         private Timer? debounceTimer;
         private Action? pendingCallback;
         private long renderSequence;
         private long acceptedSequence;
+        private long targetGeneration;
+        private int hotReloadRevision;
+        private bool drainingEdits;
+        private (string Uri, string Text, long TargetGeneration)? queuedEdit;
 
-        public string Key { get; } = key;
+        public string Key { get; private set; } = key;
         public string SessionId { get; } = sessionId;
-        public string FilePath { get; } = filePath;
-        public string FileName { get; } = Path.GetFileName(filePath);
-        public string Uri { get; } = uri;
+        public string FilePath { get; private set; } = filePath;
+        public string FileName { get; private set; } = Path.GetFileName(filePath);
+        public string ProjectScopeDir { get; private set; } = ResolveProjectScopeDirectory(filePath);
+        public string Uri { get; private set; } = uri;
         public WebviewPanel Panel { get; } = panel;
         public SemaphoreSlim RequestGate { get; } = new(1, 1);
         public bool IsBackendOpen { get; set; }
+        public bool LiveUpdateEnabled { get; set; } = true;
+        public bool IsPinned { get; set; }
         public string? VariantId { get; set; }
         public bool DisableProjectCode { get; set; }
         public string? LastReplyJson { get; set; }
@@ -907,6 +1224,29 @@ public sealed class PreviewFeature : IDisposable
         public int? Height { get; set; }
         public double? Scale { get; set; }
         public bool? Dark { get; set; }
+        public int HotReloadRevision => Volatile.Read(ref hotReloadRevision);
+        public long TargetGeneration => Volatile.Read(ref targetGeneration);
+
+        public void UpdateTarget(string normalizedFilePath, string newUri)
+        {
+            Interlocked.Increment(ref targetGeneration);
+            Key = normalizedFilePath;
+            FilePath = normalizedFilePath;
+            FileName = Path.GetFileName(normalizedFilePath);
+            ProjectScopeDir = ResolveProjectScopeDirectory(normalizedFilePath);
+            Uri = newUri;
+            VariantId = null;
+            LastReplyJson = null;
+            Interlocked.Exchange(ref hotReloadRevision, 0);
+        }
+
+        public void ClearQueuedEdit()
+        {
+            lock (editQueueLock)
+                queuedEdit = null;
+        }
+
+        public int IncrementHotReloadRevision() => Interlocked.Increment(ref hotReloadRevision);
 
         public long NextRenderSequence() => Interlocked.Increment(ref renderSequence);
 
@@ -919,6 +1259,46 @@ public sealed class PreviewFeature : IDisposable
                     return false;
                 if (Interlocked.CompareExchange(ref acceptedSequence, sequence, current) == current)
                     return true;
+            }
+        }
+
+        public bool TryBeginOrQueueEdit(string editedUri, string text, long generation)
+        {
+            lock (editQueueLock)
+            {
+                queuedEdit = (editedUri, text, generation);
+                if (drainingEdits)
+                    return false;
+                drainingEdits = true;
+                return true;
+            }
+        }
+
+        public bool TryTakeNextQueuedEditOrEnd(out string uri, out string text, out long generation)
+        {
+            lock (editQueueLock)
+            {
+                if (queuedEdit is { } next)
+                {
+                    queuedEdit = null;
+                    uri = next.Uri;
+                    text = next.Text;
+                    generation = next.TargetGeneration;
+                    return true;
+                }
+                drainingEdits = false;
+                uri = "";
+                text = "";
+                generation = 0;
+                return false;
+            }
+        }
+
+        public void EnsureEditDrainEnded()
+        {
+            lock (editQueueLock)
+            {
+                drainingEdits = false;
             }
         }
 

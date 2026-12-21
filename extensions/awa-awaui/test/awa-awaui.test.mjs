@@ -81,7 +81,7 @@ function readZipExternalModes(zipBuf) {
 test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId menu, NLS keys and settings', () => {
 	assert.equal(pkg.publisher, 'awacode');
 	assert.equal(pkg.name, 'awaui');
-	assert.equal(pkg.version, '0.2.0');
+	assert.equal(pkg.version, '0.2.1');
 	assert.equal(pkg.license, 'MIT');
 
 	// Native-only: AwA.Code runs the NativeAOT host declared by awa.nativeMain; there is no Node entry.
@@ -92,7 +92,7 @@ test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId men
 	assert.deepEqual(pkg.awa?.nativeMain, {
 		path: 'dist/awa-awaui',
 		protocol: 2,
-		documentSync: 'selector',
+		documentSync: 'all',
 		dev: {
 			command: 'dotnet',
 			args: ['run', '--project', 'native/AwaUiStudio.Native.csproj', '--no-launch-profile'],
@@ -137,7 +137,7 @@ test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId men
 	});
 	assert.deepEqual(pkg.contributes.commands.map(c => c.command), expectedCommands);
 	assert.deepEqual(pkg.contributes.views.explorer.map(v => v.id), ['awaui.sessions']);
-	assert.ok(Object.keys(pkg.contributes.configuration.properties).length >= 10);
+	assert.ok(Object.keys(pkg.contributes.configuration.properties).length >= 12);
 
 	// editor/title must use editorLangId (NOT resourceLangId) so Preview and Run render in AwA.Code.
 	const editorTitle = pkg.contributes.menus['editor/title'];
@@ -148,6 +148,11 @@ test('1. awacode.awaui manifest: native C# AOT entry, commands, editorLangId men
 	const runTitleItem = editorTitle.find(item => item.command === 'awaui.run');
 	assert.ok(runTitleItem, 'Missing awaui.run in editor/title');
 	assert.equal(runTitleItem.when, 'editorLangId == awaui');
+	const editorContext = pkg.contributes.menus['editor/context'];
+	assert.ok(Array.isArray(editorContext) && editorContext.some(i => i.command === 'awaui.preview.open' && i.when === 'editorLangId == awaui'), 'Missing awaui.preview.open in editor/context');
+	const explorerContext = pkg.contributes.menus['explorer/context'];
+	assert.ok(Array.isArray(explorerContext) && explorerContext.some(i => i.command === 'awaui.preview.open' && i.when === 'resourceExtname == .awaui'), 'Missing awaui.preview.open in explorer/context');
+	assert.ok(Array.isArray(pkg.contributes.keybindings) && pkg.contributes.keybindings.some(k => k.command === 'awaui.preview.open' && k.when === 'editorLangId == awaui'), 'Missing awaui.preview.open keybinding');
 	assert.ok(!JSON.stringify(pkg.contributes.menus).includes('resourceLangId'), 'Menus must not use resourceLangId');
 
 	// Strict menu group and command compliance

@@ -2,7 +2,7 @@
   "name": "awaui",
   "displayName": "AwAUI Studio",
   "description": "%awaui.description%",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -25,7 +25,7 @@
     "nativeMain": {
       "path": "dist/awa-awaui",
       "protocol": 2,
-      "documentSync": "selector",
+      "documentSync": "all",
       "dev": {
         "command": "dotnet",
         "args": ["run", "--project", "native/AwaUiStudio.Native.csproj", "--no-launch-profile"]
@@ -116,8 +116,22 @@
       "editor/title": [
         { "command": "awaui.preview.open", "when": "editorLangId == awaui", "group": "navigation@1" },
         { "command": "awaui.run", "when": "editorLangId == awaui", "group": "navigation@2" }
+      ],
+      "editor/context": [
+        { "command": "awaui.preview.open", "when": "editorLangId == awaui", "group": "navigation@1" }
+      ],
+      "explorer/context": [
+        { "command": "awaui.preview.open", "when": "resourceExtname == .awaui", "group": "navigation@1" }
       ]
     },
+    "keybindings": [
+      {
+        "command": "awaui.preview.open",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorLangId == awaui"
+      }
+    ],
     "configuration": {
       "title": "AwAUI Studio",
       "properties": {
@@ -176,6 +190,16 @@
           "type": "boolean",
           "default": true,
           "description": "%awaui.config.hotReload.fastPatch%"
+        },
+        "awaui.preview.liveUpdate": {
+          "type": "boolean",
+          "default": true,
+          "description": "%awaui.config.preview.liveUpdate%"
+        },
+        "awaui.preview.followActiveEditor": {
+          "type": "boolean",
+          "default": true,
+          "description": "%awaui.config.preview.followActiveEditor%"
         }
       }
     }

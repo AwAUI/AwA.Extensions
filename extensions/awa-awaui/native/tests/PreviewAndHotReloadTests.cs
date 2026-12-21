@@ -20,12 +20,87 @@ public sealed class PreviewAndHotReloadTests : IDisposable
         Assert.Contains("viewportSelect", html);
         Assert.Contains("zoomSelect", html);
         Assert.Contains("themeBtn", html);
+        Assert.Contains("liveBtn", html);
+        Assert.Contains("pinBtn", html);
         Assert.Contains("safeBtn", html);
+        Assert.Contains("trySafeBtn", html);
         Assert.Contains("refreshBtn", html);
+        Assert.Contains("v.id ?? v.Id", html);
         Assert.Contains("pointerdown", html);
         Assert.Contains("ResizeObserver", html);
         Assert.Contains("MutationObserver", html);
         Assert.Contains("data:image/png;base64,", html);
+    }
+
+    [Fact]
+    public void MatchesPreviewSessionCoversSameFileSiblingAwauiAndProjectCss()
+    {
+        string projDir = Path.Combine(temp.FullName, "DemoApp");
+        string pagesDir = Path.Combine(projDir, "Pages");
+        string stylesDir = Path.Combine(projDir, "Styles");
+        string otherProjDir = Path.Combine(temp.FullName, "OtherApp");
+        Directory.CreateDirectory(pagesDir);
+        Directory.CreateDirectory(stylesDir);
+        Directory.CreateDirectory(otherProjDir);
+        File.WriteAllText(Path.Combine(projDir, "DemoApp.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(otherProjDir, "OtherApp.csproj"), "<Project />");
+
+        string appFile = Path.Combine(projDir, "App.awaui");
+        string childFile = Path.Combine(pagesDir, "Card.awaui");
+        string cssFile = Path.Combine(stylesDir, "theme.css");
+        string unrelatedFile = Path.Combine(otherProjDir, "Other.awaui");
+
+        var state = new PreviewFeature.PreviewSessionState(appFile, "s1", appFile, new Uri(appFile).AbsoluteUri, panel: null!);
+
+        Assert.True(PreviewFeature.MatchesPreviewSession(state, appFile, isAwaui: true, isCss: false));
+        Assert.True(PreviewFeature.MatchesPreviewSession(state, childFile, isAwaui: true, isCss: false));
+        Assert.True(PreviewFeature.MatchesPreviewSession(state, cssFile, isAwaui: false, isCss: true));
+        Assert.False(PreviewFeature.MatchesPreviewSession(state, unrelatedFile, isAwaui: true, isCss: false));
+    }
+
+    [Fact]
+    public void CoalescedEditQueueKeepsLatestEditAndEndsCleanly()
+    {
+        var state = new PreviewFeature.PreviewSessionState("k", "s", "/tmp/App.awaui", "file:///tmp/App.awaui", panel: null!);
+        long gen = state.TargetGeneration;
+
+        Assert.True(state.TryBeginOrQueueEdit("file:///tmp/App.awaui", "v1", gen));
+        Assert.False(state.TryBeginOrQueueEdit("file:///tmp/App.awaui", "v2", gen));
+        Assert.False(state.TryBeginOrQueueEdit("file:///tmp/App.awaui", "v3", gen));
+
+        Assert.True(state.TryTakeNextQueuedEditOrEnd(out string uri, out string text, out long outGen));
+        Assert.Equal("file:///tmp/App.awaui", uri);
+        Assert.Equal("v3", text);
+        Assert.Equal(gen, outGen);
+
+        Assert.False(state.TryTakeNextQueuedEditOrEnd(out _, out _, out _));
+        // Retargeting advances TargetGeneration and clears any queued edit.
+        Assert.True(state.TryBeginOrQueueEdit("file:///tmp/App.awaui", "stale", gen));
+        state.ClearQueuedEdit();
+        state.UpdateTarget("/tmp/Other.awaui", "file:///tmp/Other.awaui");
+        Assert.True(state.TargetGeneration > gen);
+        Assert.False(state.TryTakeNextQueuedEditOrEnd(out _, out _, out _));
+
+        // After draining completes, a subsequent edit starts a fresh drain cycle with the new generation.
+        long newGen = state.TargetGeneration;
+        Assert.True(state.TryBeginOrQueueEdit("file:///tmp/Other.awaui", "v4", newGen));
+        Assert.True(state.TryTakeNextQueuedEditOrEnd(out _, out string v4, out long v4Gen));
+        Assert.Equal("v4", v4);
+        Assert.Equal(newGen, v4Gen);
+        Assert.False(state.TryTakeNextQueuedEditOrEnd(out _, out _, out _));
+    }
+
+    [Fact]
+    public void MatchesPreviewSessionSidecarCssRequiresDotSeparator()
+    {
+        string dirA = Path.Combine(temp.FullName, "DirA");
+        Directory.CreateDirectory(dirA);
+        string appFile = Path.Combine(dirA, "App.awaui");
+        string sidecarCss = Path.Combine(dirA, "App.awaui.css");
+        var state = new PreviewFeature.PreviewSessionState(appFile, "s1", appFile, new Uri(appFile).AbsoluteUri, panel: null!);
+
+        Assert.True(PreviewFeature.MatchesPreviewSession(state, sidecarCss, isAwaui: false, isCss: true));
+        Assert.False(PreviewFeature.MatchesPreviewSession(state, Path.Combine(temp.FullName, "App.awaui2.awaui"), isAwaui: true, isCss: false));
     }
 
     [Fact]

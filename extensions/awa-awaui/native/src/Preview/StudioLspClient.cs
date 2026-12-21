@@ -26,6 +26,7 @@ public sealed class StudioLspClient(Func<LanguageServerLaunch?> resolveLaunch, F
     : IStudioLspBackend
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan PreviewOpenTimeout = TimeSpan.FromSeconds(60);
 
     private readonly SemaphoreSlim lifecycleGate = new(1, 1);
     private readonly SemaphoreSlim writeGate = new(1, 1);
@@ -42,7 +43,10 @@ public sealed class StudioLspClient(Func<LanguageServerLaunch?> resolveLaunch, F
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         await EnsureStartedAsync(cancellation).ConfigureAwait(false);
-        return await SendRequestCoreAsync(method, parameters, DefaultTimeout, cancellation).ConfigureAwait(false);
+        var timeout = string.Equals(method, "awaui/preview/open", StringComparison.Ordinal)
+            ? PreviewOpenTimeout
+            : DefaultTimeout;
+        return await SendRequestCoreAsync(method, parameters, timeout, cancellation).ConfigureAwait(false);
     }
 
     private async Task EnsureStartedAsync(CancellationToken cancellation)

@@ -8,7 +8,7 @@ namespace AwaUiStudio;
 /// <summary>Native entry point of awacode.awaui (AwAUI Studio).</summary>
 public sealed class AwaUiExtension : IAwaExtension
 {
-    public const string Version = "0.2.0";
+    public const string Version = "0.2.1";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -87,6 +87,7 @@ public sealed class AwaUiExtension : IAwaExtension
         context.Subscriptions.Add(commands.Register("awaui.restartLanguageServer", async ct =>
         {
             hotReload.Reset();
+            preview.ResetBackendState();
             await backend.StopAsync().ConfigureAwait(false);
             await languageServer.EnsureAsync(force: true, ct).ConfigureAwait(false);
         }));
@@ -101,7 +102,7 @@ public sealed class AwaUiExtension : IAwaExtension
         context.Subscriptions.Add(commands.Register("awaui.sessions.logs", (args, ct) => sessions.ShowLogAsync(StudioHost.SessionIdFrom(args), ct)));
 
         // Settings can point at another server or turn it off; trust allows servers to start.
-        Action onConfigChanged = () => _ = RefreshLanguageServerAndBackendAsync(languageServer, hotReload, backend, host, force: false);
+        Action onConfigChanged = () => _ = RefreshLanguageServerAndBackendAsync(languageServer, hotReload, preview, backend, host, force: false);
         Action onTrustGranted = () => _ = EnsureLanguageServerSafelyAsync(languageServer, host, force: true);
         context.Workspace.ConfigurationChanged += onConfigChanged;
         context.Workspace.TrustGranted += onTrustGranted;
@@ -125,6 +126,7 @@ public sealed class AwaUiExtension : IAwaExtension
     private static async Task RefreshLanguageServerAndBackendAsync(
         LanguageServerFeature languageServer,
         HotReloadFeature hotReload,
+        PreviewFeature preview,
         StudioLspClient backend,
         StudioHost host,
         bool force)
@@ -134,6 +136,7 @@ public sealed class AwaUiExtension : IAwaExtension
         if (!Equals(before, languageServer.Current) && backend.IsRunning)
         {
             hotReload.Reset();
+            preview.ResetBackendState();
             await backend.StopAsync();
         }
     }

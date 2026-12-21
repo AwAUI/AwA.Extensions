@@ -24,5 +24,7 @@
   "awaui.config.verify.timeoutMs": "保存即验证等待热重载新帧的时长（毫秒）。",
   "awaui.config.sessions.autoClean": "扫描会话时删除已失效（进程已退出）的调试会话标记。",
   "awaui.config.run.allowInput": "运行时加上 --allow-input，允许本地测试回放（点击/输入）。",
-  "awaui.config.hotReload.fastPatch": "运行 AwAUI 应用时自动注入 AwAUI.HotReload.Agent，保存 .awaui 或 .css 时毫秒级推送热重载补丁。"
+  "awaui.config.hotReload.fastPatch": "运行 AwAUI 应用时自动注入 AwAUI.HotReload.Agent，保存 .awaui 或 .css 时毫秒级推送热重载补丁。",
+  "awaui.config.preview.liveUpdate": "编辑或保存 .awaui 与 .css 文件时，自动热更新实时预览画面。",
+  "awaui.config.preview.followActiveEditor": "切换 .awaui 编辑器标签时，未固定的实时预览面板自动跟随当前文件。"
 }

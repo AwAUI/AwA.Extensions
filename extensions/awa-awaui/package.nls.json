@@ -24,5 +24,7 @@
   "awaui.config.verify.timeoutMs": "How long verify-on-save waits for a new hot-reloaded frame (milliseconds).",
   "awaui.config.sessions.autoClean": "Remove stale debug session markers (exited processes) when sessions are scanned.",
   "awaui.config.run.allowInput": "Start runs with --allow-input so local test replay (click/type) is allowed.",
-  "awaui.config.hotReload.fastPatch": "Inject AwAUI.HotReload.Agent when running AwAUI apps and push instant CSS/component hot-reload patches on save."
+  "awaui.config.hotReload.fastPatch": "Inject AwAUI.HotReload.Agent when running AwAUI apps and push instant CSS/component hot-reload patches on save.",
+  "awaui.config.preview.liveUpdate": "Automatically hot-reload the .awaui Live Preview while editing or saving .awaui and .css files.",
+  "awaui.config.preview.followActiveEditor": "Automatically switch an unpinned Live Preview panel to follow the active .awaui editor."
 }
