@@ -10,9 +10,9 @@ namespace AwaUiStudio.Features;
 /// Interactive side-by-side Live Preview panel for single <c>.awaui</c> components, backed by <c>awaui-lsp</c>'s
 /// <c>PreviewOrchestrator</c> + <c>AwAUI.PreviewWorker</c>:
 /// <list type="bullet">
-///   <item>Real-time hot-reload patching as you edit or save <c>.awaui</c> and <c>.css</c> files (preserving component state).</item>
-///   <item>Interactive pointer, wheel, keyboard and text input forwarded directly into the rendered component.</item>
-///   <item>Theme (Dark/Light), viewport presets, zoom, <c>[AwAuiPreview]</c> variants, Pin/Follow active editor and Safe Mode.</item>
+///   <item>Automatic real-time hot-reload patching as you edit or save <c>.awaui</c> and <c>.css</c> files (preserving component state).</item>
+///   <item>Interactive pointer, wheel, keyboard, IME and paste input forwarded directly into the rendered component in logical DIPs.</item>
+///   <item>Retina/HiDPI aware sizing, Fit/manual zoom, Dark/Light theme sync, viewport presets, <c>[AwAuiPreview]</c> variants, Pin/Follow and Safe Mode.</item>
 /// </list>
 /// </summary>
 public sealed class PreviewFeature : IDisposable
@@ -100,15 +100,12 @@ public sealed class PreviewFeature : IDisposable
                 RetainContextWhenHidden = true,
             });
 
-        var state = new PreviewSessionState(sessionKey, sessionId, normalized, uri, panel)
-        {
-            LiveUpdateEnabled = LiveUpdateSettingEnabled,
-        };
+        var state = new PreviewSessionState(sessionKey, sessionId, normalized, uri, panel);
         sessions[sessionKey] = state;
 
         panel.DidReceiveMessage += msg => _ = HandleWebviewMessageAsync(state, msg);
         panel.DidDispose += () => OnSessionPanelDisposed(state);
-        panel.Html = BuildPreviewHtml(fileName, state.LiveUpdateEnabled);
+        panel.Html = BuildPreviewHtml(fileName);
 
         host.Log($"Opened AwAUI live preview for {fileName} (session {sessionId}).");
         await OpenInBackendAsync(state, ReadLatestDocumentText(normalized), variantId: null, disableProjectCode: false, cancellation);
@@ -444,17 +441,6 @@ public sealed class PreviewFeature : IDisposable
                     break;
                 }
 
-                case "toggleLiveUpdate":
-                {
-                    bool enabled = msg.TryGetProperty("enabled", out var e) && e.ValueKind == JsonValueKind.True;
-                    state.LiveUpdateEnabled = enabled;
-                    if (enabled && state.IsBackendOpen)
-                    {
-                        await RefreshSessionAsync(state, ReadLatestDocumentText(state.FilePath), CancellationToken.None);
-                    }
-                    break;
-                }
-
                 case "togglePin":
                 {
                     state.IsPinned = msg.TryGetProperty("pinned", out var p) && p.ValueKind == JsonValueKind.True;
@@ -475,11 +461,21 @@ public sealed class PreviewFeature : IDisposable
                 {
                     if (!state.IsBackendOpen)
                         break;
+
+                    bool isPointerMove = type == "pointer" &&
+                        msg.TryGetProperty("kind", out var k) &&
+                        k.ValueKind == JsonValueKind.String &&
+                        string.Equals(k.GetString(), "move", StringComparison.Ordinal);
+                    long moveSeq = isPointerMove ? state.NextPointerMoveSequence() : 0;
+
                     await state.RequestGate.WaitAsync(CancellationToken.None);
                     try
                     {
                         if (disposed || state.Panel.IsDisposed || !state.IsBackendOpen)
                             break;
+                        if (isPointerMove && !state.IsLatestPointerMove(moveSeq))
+                            break;
+
                         long seq = state.NextRenderSequence();
                         var cmdObj = CloneAsJsonObject(msg);
                         cmdObj["sessionId"] = state.SessionId;
@@ -508,23 +504,20 @@ public sealed class PreviewFeature : IDisposable
         bool changed = false;
         if (msg.TryGetProperty("width", out var w) && w.TryGetInt32(out int width) && width > 0)
         {
-            state.Width = width;
-            changed = true;
+            if (state.Width != width) { state.Width = width; changed = true; }
         }
         if (msg.TryGetProperty("height", out var h) && h.TryGetInt32(out int height) && height > 0)
         {
-            state.Height = height;
-            changed = true;
+            if (state.Height != height) { state.Height = height; changed = true; }
         }
         if (msg.TryGetProperty("scale", out var s) && s.TryGetDouble(out double scale) && scale > 0)
         {
-            state.Scale = scale;
-            changed = true;
+            if (state.Scale is null || Math.Abs(state.Scale.Value - scale) > 0.001) { state.Scale = scale; changed = true; }
         }
         if (msg.TryGetProperty("dark", out var d) && d.ValueKind is JsonValueKind.True or JsonValueKind.False)
         {
-            state.Dark = d.GetBoolean();
-            changed = true;
+            bool dark = d.GetBoolean();
+            if (state.Dark != dark) { state.Dark = dark; changed = true; }
         }
         if (changed)
             state.HasCustomEnv = true;
@@ -593,7 +586,7 @@ public sealed class PreviewFeature : IDisposable
         string fileUri = new Uri(normalized).AbsoluteUri;
         foreach (var state in sessions.Values.ToArray())
         {
-            if (state.Panel.IsDisposed || !state.LiveUpdateEnabled)
+            if (state.Panel.IsDisposed)
                 continue;
             if (!MatchesPreviewSession(state, normalized, isAwaui, isCss))
                 continue;
@@ -623,7 +616,7 @@ public sealed class PreviewFeature : IDisposable
 
     private async Task PushLiveEditAsync(PreviewSessionState state, string editedUri, string text)
     {
-        if (disposed || state.Panel.IsDisposed || !state.LiveUpdateEnabled)
+        if (disposed || state.Panel.IsDisposed)
             return;
 
         long targetGen = state.TargetGeneration;
@@ -777,7 +770,7 @@ public sealed class PreviewFeature : IDisposable
         return parsed as JsonObject ?? new JsonObject();
     }
 
-    internal static string BuildPreviewHtml(string fileName, bool liveUpdateEnabled = true)
+    internal static string BuildPreviewHtml(string fileName)
     {
         string safeTitle = System.Net.WebUtility.HtmlEncode(fileName);
         string lblViewport = System.Net.WebUtility.HtmlEncode(Text.L("Viewport", "视口"));
@@ -786,24 +779,21 @@ public sealed class PreviewFeature : IDisposable
         string lblCompact = System.Net.WebUtility.HtmlEncode(Text.L("Compact", "紧凑"));
         string lblMobile = System.Net.WebUtility.HtmlEncode(Text.L("Mobile", "移动端"));
         string lblZoom = System.Net.WebUtility.HtmlEncode(Text.L("Zoom", "缩放"));
+        string lblFit = System.Net.WebUtility.HtmlEncode(Text.L("Fit", "适应"));
         string lblVariant = System.Net.WebUtility.HtmlEncode(Text.L("Variant", "变体"));
-        string lblTheme = System.Net.WebUtility.HtmlEncode(Text.L("Theme", "主题"));
+        string lblTheme = System.Net.WebUtility.HtmlEncode(Text.L("Toggle preview theme", "切换预览深浅色主题"));
         string lblDark = System.Net.WebUtility.HtmlEncode(Text.L("Dark", "深色"));
         string lblLight = System.Net.WebUtility.HtmlEncode(Text.L("Light", "浅色"));
-        string lblLive = System.Net.WebUtility.HtmlEncode(Text.L("Live", "实时热更新"));
-        string lblLiveTitle = System.Net.WebUtility.HtmlEncode(Text.L("Toggle real-time hot reload while editing", "开关编辑时的实时热更新"));
-        string lblPin = System.Net.WebUtility.HtmlEncode(Text.L("Pin", "固定"));
         string lblPinTitle = System.Net.WebUtility.HtmlEncode(Text.L("Pin preview to this file instead of following the active editor", "固定当前文件预览，不随活动编辑器切换"));
         string lblSafe = System.Net.WebUtility.HtmlEncode(Text.L("Safe Mode", "安全模式"));
+        string lblSafeTitle = System.Net.WebUtility.HtmlEncode(Text.L("Preview single file without executing project code", "单文件安全模式（不加载项目代码）"));
         string lblTrySafe = System.Net.WebUtility.HtmlEncode(Text.L("Try Safe Mode (Single-File Preview)", "切换到单文件安全模式"));
-        string lblRefresh = System.Net.WebUtility.HtmlEncode(Text.L("Refresh", "刷新"));
+        string lblRefreshTitle = System.Net.WebUtility.HtmlEncode(Text.L("Refresh preview", "刷新预览"));
         string lblLoading = System.Net.WebUtility.HtmlEncode(Text.L("Starting AwAUI Live Preview…", "正在启动 AwAUI 实时预览…"));
         string lblErrorHint = System.Net.WebUtility.HtmlEncode(Text.L("Fix the error to auto-reload, or click Refresh / Safe Mode above.", "修复错误后将自动热更新预览，或点击上方刷新 / 安全模式。"));
         string lblCompileError = System.Net.WebUtility.HtmlEncode(Text.L("Compile Error", "编译错误"));
         string lblError = System.Net.WebUtility.HtmlEncode(Text.L("Error", "错误"));
         string lblReady = System.Net.WebUtility.HtmlEncode(Text.L("Ready", "就绪"));
-        string liveActiveClass = liveUpdateEnabled ? "active" : "";
-        string liveInitJs = liveUpdateEnabled ? "true" : "false";
 
         return $$"""
             <!DOCTYPE html>
@@ -824,15 +814,17 @@ public sealed class PreviewFeature : IDisposable
                 user-select: none;
               }
               .toolbar {
-                display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+                display: flex; align-items: center; gap: 5px; padding: 5px 8px;
                 background: var(--vscode-editorGroupHeader-tabsBackground, #252526);
                 border-bottom: 1px solid var(--vscode-panel-border, #333333);
-                flex-shrink: 0; flex-wrap: wrap;
+                flex-shrink: 0; flex-wrap: nowrap; overflow-x: auto;
+                scrollbar-width: none;
               }
-              .title { font-weight: 600; margin-right: 4px; opacity: 0.92; }
-              .spacer { flex: 1; }
+              .toolbar::-webkit-scrollbar { display: none; }
+              .spacer { flex: 1; min-width: 6px; }
               .badge {
                 font-variant-numeric: tabular-nums;
+                white-space: nowrap; flex-shrink: 0;
                 padding: 2px 7px; border-radius: 4px;
                 background: var(--vscode-badge-background, #3a3d41);
                 color: var(--vscode-badge-foreground, #ffffff);
@@ -845,12 +837,15 @@ public sealed class PreviewFeature : IDisposable
                 box-shadow: 0 0 0 2px rgba(46, 160, 67, 0.35);
               }
               select, button {
-                height: 24px; padding: 0 8px; border-radius: 4px;
+                height: 24px; padding: 0 7px; border-radius: 4px;
                 border: 1px solid var(--vscode-dropdown-border, #3c3c3c);
                 background: var(--vscode-dropdown-background, #2d2d30);
                 color: var(--vscode-dropdown-foreground, #cccccc);
                 font-size: 11px; cursor: pointer;
+                white-space: nowrap; flex-shrink: 0;
+                display: inline-flex; align-items: center; justify-content: center; gap: 3px;
               }
+              button.icon-btn { width: 26px; padding: 0; }
               button:hover, select:hover { background: var(--vscode-toolbar-hoverBackground, #3a3d41); }
               button.active {
                 background: var(--vscode-button-background, #0e639c);
@@ -869,14 +864,13 @@ public sealed class PreviewFeature : IDisposable
               .error-actions { display: none; flex-shrink: 0; }
               .error-actions.visible { display: flex; gap: 6px; }
               .stage {
-                flex: 1; min-height: 0; overflow: auto;
-                display: flex; align-items: center; justify-content: center;
-                padding: 16px; position: relative;
+                flex: 1; min-height: 0; width: 100%; overflow: auto;
+                display: flex; padding: 12px; position: relative;
                 background-image: radial-gradient(rgba(128,128,128,0.16) 1px, transparent 1px);
                 background-size: 16px 16px;
               }
               .frame-wrap {
-                position: relative; display: inline-flex;
+                position: relative; display: inline-flex; margin: auto; flex-shrink: 0;
                 border-radius: 6px; overflow: hidden;
                 box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
                 border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.28));
@@ -885,16 +879,16 @@ public sealed class PreviewFeature : IDisposable
               }
               #canvas {
                 display: block; max-width: none; image-rendering: auto;
+                touch-action: none;
               }
               .empty {
-                padding: 24px 32px; opacity: 0.78; font-size: 12px; text-align: center;
+                margin: auto; padding: 24px 32px; opacity: 0.78; font-size: 12px; text-align: center;
               }
               #variantSelect { display: none; }
             </style>
             </head>
             <body>
               <div class="toolbar">
-                <span id="titleLabel" class="title">{{safeTitle}}</span>
                 <select id="viewportSelect" title="{{lblViewport}}">
                   <option value="auto" selected>{{lblAuto}}</option>
                   <option value="1024x720">{{lblDesktop}} 1024×720</option>
@@ -902,19 +896,19 @@ public sealed class PreviewFeature : IDisposable
                   <option value="390x844">{{lblMobile}} 390×844</option>
                 </select>
                 <select id="zoomSelect" title="{{lblZoom}}">
+                  <option value="fit" selected>{{lblFit}}</option>
                   <option value="0.5">50%</option>
                   <option value="0.75">75%</option>
-                  <option value="1" selected>100%</option>
+                  <option value="1">100%</option>
                   <option value="1.25">125%</option>
                   <option value="1.5">150%</option>
                   <option value="2">200%</option>
                 </select>
                 <select id="variantSelect" title="{{lblVariant}}"></select>
                 <button id="themeBtn" title="{{lblTheme}}">{{lblDark}}</button>
-                <button id="liveBtn" class="{{liveActiveClass}}" title="{{lblLiveTitle}}">⚡ {{lblLive}}</button>
-                <button id="pinBtn" title="{{lblPinTitle}}">📌 {{lblPin}}</button>
-                <button id="safeBtn" title="{{lblSafe}}">{{lblSafe}}</button>
-                <button id="refreshBtn" title="{{lblRefresh}}">↻ {{lblRefresh}}</button>
+                <button id="pinBtn" class="icon-btn" title="{{lblPinTitle}}">📌</button>
+                <button id="safeBtn" title="{{lblSafeTitle}}">{{lblSafe}}</button>
+                <button id="refreshBtn" class="icon-btn" title="{{lblRefreshTitle}}">↻</button>
                 <span class="spacer"></span>
                 <span id="statusBadge" class="badge">{{lblLoading}}</span>
               </div>
@@ -933,7 +927,6 @@ public sealed class PreviewFeature : IDisposable
               <script>
               (() => {
                 const vscode = acquireVsCodeApi();
-                const titleLabel = document.getElementById('titleLabel');
                 const stage = document.getElementById('stage');
                 const frameWrap = document.getElementById('frameWrap');
                 const canvas = document.getElementById('canvas');
@@ -947,18 +940,18 @@ public sealed class PreviewFeature : IDisposable
                 const zoomSelect = document.getElementById('zoomSelect');
                 const variantSelect = document.getElementById('variantSelect');
                 const themeBtn = document.getElementById('themeBtn');
-                const liveBtn = document.getElementById('liveBtn');
                 const pinBtn = document.getElementById('pinBtn');
                 const safeBtn = document.getElementById('safeBtn');
                 const refreshBtn = document.getElementById('refreshBtn');
 
                 let dark = document.body.dataset.vscodeThemeKind !== 'vscode-light';
                 let themeOverride = false;
-                let liveUpdate = {{liveInitJs}};
                 let pinned = false;
                 let safeMode = false;
-                let logicalW = 640, logicalH = 480, zoom = 1;
-                let moveTimer = null, lastMove = null;
+                let logicalW = 640, logicalH = 420, currentScale = Math.min(2, window.devicePixelRatio || 1);
+                let zoomMode = 'fit', currentZoom = 1;
+                let isPointerDown = false;
+                let moveInFlight = false, pendingMove = null;
                 let resizeTimer = null, lastSentW = 0, lastSentH = 0;
                 let pulseTimer = null;
 
@@ -971,21 +964,51 @@ public sealed class PreviewFeature : IDisposable
                 function currentViewport() {
                   const v = viewportSelect.value;
                   if (v === 'auto') {
-                    const rect = stage.getBoundingClientRect();
-                    return {
-                      width: Math.max(320, Math.min(1280, Math.floor(rect.width - 36))),
-                      height: Math.max(240, Math.min(900, Math.floor(rect.height - 36)))
-                    };
+                    const availW = Math.max(240, Math.min(1600, Math.floor(stage.clientWidth - 28)));
+                    const availH = Math.max(200, Math.min(1200, Math.floor(stage.clientHeight - 28)));
+                    return { width: availW, height: availH };
                   }
                   const [w, h] = v.split('x').map(Number);
                   return { width: w || 640, height: h || 480 };
                 }
 
+                function applyZoom() {
+                  if (zoomMode === 'fit') {
+                    const availW = Math.max(120, stage.clientWidth - 28);
+                    const availH = Math.max(120, stage.clientHeight - 28);
+                    const fit = Math.min(1.0, availW / Math.max(1, logicalW), availH / Math.max(1, logicalH));
+                    currentZoom = Math.max(0.2, Math.min(4.0, fit));
+                  }
+                  canvas.style.width = Math.round(logicalW * currentZoom) + 'px';
+                  canvas.style.height = Math.round(logicalH * currentZoom) + 'px';
+                }
+
+                function setManualZoom(z) {
+                  zoomMode = 'manual';
+                  currentZoom = Math.max(0.2, Math.min(4.0, z));
+                  const exact = Array.from(zoomSelect.options).find(o => o.value !== 'fit' && Math.abs(Number(o.value) - currentZoom) < 0.01);
+                  if (exact) {
+                    zoomSelect.value = exact.value;
+                  } else {
+                    let custom = zoomSelect.querySelector('option[data-custom="1"]');
+                    if (!custom) {
+                      custom = document.createElement('option');
+                      custom.dataset.custom = '1';
+                      zoomSelect.appendChild(custom);
+                    }
+                    custom.value = String(currentZoom);
+                    custom.textContent = Math.round(currentZoom * 100) + '%';
+                    zoomSelect.value = custom.value;
+                  }
+                  applyZoom();
+                }
+
                 function sendEnv() {
                   const vp = currentViewport();
+                  const scale = Math.min(2, window.devicePixelRatio || 1);
                   lastSentW = vp.width;
                   lastSentH = vp.height;
-                  vscode.postMessage({ type: 'env', width: vp.width, height: vp.height, scale: Math.min(2, window.devicePixelRatio || 1), dark });
+                  vscode.postMessage({ type: 'env', width: vp.width, height: vp.height, scale, dark });
                 }
 
                 function showError(text, needsBuild) {
@@ -1006,6 +1029,17 @@ public sealed class PreviewFeature : IDisposable
                   pulseTimer = setTimeout(() => statusBadge.classList.remove('pulse'), 450);
                 }
 
+                function releaseMoveInFlight() {
+                  if (!moveInFlight) return;
+                  moveInFlight = false;
+                  if (pendingMove) {
+                    const next = pendingMove;
+                    pendingMove = null;
+                    moveInFlight = true;
+                    vscode.postMessage(next);
+                  }
+                }
+
                 function toLogical(e) {
                   const rect = canvas.getBoundingClientRect();
                   const sx = rect.width > 0 ? logicalW / rect.width : 1;
@@ -1016,54 +1050,102 @@ public sealed class PreviewFeature : IDisposable
                   };
                 }
 
-                canvas.addEventListener('pointerdown', e => {
+                canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+                canvas.addEventListener('mousedown', e => {
+                  e.preventDefault();
                   frameWrap.focus();
+                  isPointerDown = true;
+                  pendingMove = null;
                   const pt = toLogical(e);
                   vscode.postMessage({ type: 'pointer', kind: 'down', x: pt.x, y: pt.y, button: e.button, buttons: e.buttons, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
                 });
-                canvas.addEventListener('pointerup', e => {
+
+                window.addEventListener('mouseup', e => {
+                  if (!isPointerDown) return;
+                  isPointerDown = false;
+                  pendingMove = null;
                   const pt = toLogical(e);
                   vscode.postMessage({ type: 'pointer', kind: 'up', x: pt.x, y: pt.y, button: e.button, buttons: e.buttons, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
                 });
-                canvas.addEventListener('pointermove', e => {
+
+                canvas.addEventListener('mousemove', e => {
                   const pt = toLogical(e);
-                  lastMove = { type: 'pointer', kind: 'move', x: pt.x, y: pt.y, button: -1, buttons: e.buttons, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
-                  if (!moveTimer) {
-                    moveTimer = setTimeout(() => {
-                      moveTimer = null;
-                      if (lastMove) { vscode.postMessage(lastMove); lastMove = null; }
-                    }, 32);
+                  const payload = { type: 'pointer', kind: 'move', x: pt.x, y: pt.y, button: -1, buttons: e.buttons, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
+                  if (moveInFlight) {
+                    pendingMove = payload;
+                    return;
+                  }
+                  moveInFlight = true;
+                  vscode.postMessage(payload);
+                });
+
+                canvas.addEventListener('mouseleave', () => {
+                  pendingMove = null;
+                  if (!isPointerDown) {
+                    vscode.postMessage({ type: 'pointer', kind: 'leave', x: 0, y: 0, button: -1, buttons: 0 });
                   }
                 });
+
+                stage.addEventListener('wheel', e => {
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    setManualZoom(currentZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+                  }
+                }, { passive: false });
+
                 canvas.addEventListener('wheel', e => {
+                  if (e.ctrlKey || e.metaKey) return;
                   e.preventDefault();
                   const pt = toLogical(e);
                   vscode.postMessage({ type: 'wheel', x: pt.x, y: pt.y, deltaX: e.deltaX, deltaY: e.deltaY, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
                 }, { passive: false });
+
                 frameWrap.addEventListener('keydown', e => {
+                  if (e.isComposing || e.key === 'Process') return;
                   e.preventDefault();
-                  vscode.postMessage({ type: 'key', kind: 'down', key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
                   if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
                     vscode.postMessage({ type: 'text', text: e.key });
+                  } else {
+                    vscode.postMessage({ type: 'key', kind: 'down', key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
                   }
                 });
+
                 frameWrap.addEventListener('keyup', e => {
-                  e.preventDefault();
-                  vscode.postMessage({ type: 'key', kind: 'up', key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
+                  if (e.isComposing || e.key === 'Process') return;
+                  if (!(e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+                    e.preventDefault();
+                    vscode.postMessage({ type: 'key', kind: 'up', key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
+                  }
                 });
 
-                viewportSelect.addEventListener('change', sendEnv);
+                frameWrap.addEventListener('compositionend', e => {
+                  if (e.data) vscode.postMessage({ type: 'text', text: e.data });
+                });
+
+                window.addEventListener('paste', e => {
+                  if (document.activeElement !== frameWrap) return;
+                  const text = e.clipboardData && e.clipboardData.getData('text/plain');
+                  if (text) {
+                    e.preventDefault();
+                    vscode.postMessage({ type: 'text', text });
+                  }
+                });
+
+                viewportSelect.addEventListener('change', () => {
+                  sendEnv();
+                  applyZoom();
+                });
                 zoomSelect.addEventListener('change', () => {
-                  zoom = Number(zoomSelect.value) || 1;
-                  canvas.style.width = Math.round(logicalW * zoom) + 'px';
-                  canvas.style.height = Math.round(logicalH * zoom) + 'px';
+                  if (zoomSelect.value === 'fit') {
+                    zoomMode = 'fit';
+                  } else {
+                    zoomMode = 'manual';
+                    currentZoom = Number(zoomSelect.value) || 1;
+                  }
+                  applyZoom();
                 });
                 themeBtn.addEventListener('click', () => { themeOverride = true; dark = !dark; updateThemeBtn(); sendEnv(); });
-                liveBtn.addEventListener('click', () => {
-                  liveUpdate = !liveUpdate;
-                  liveBtn.classList.toggle('active', liveUpdate);
-                  vscode.postMessage({ type: 'toggleLiveUpdate', enabled: liveUpdate });
-                });
                 pinBtn.addEventListener('click', () => {
                   pinned = !pinned;
                   pinBtn.classList.toggle('active', pinned);
@@ -1084,12 +1166,13 @@ public sealed class PreviewFeature : IDisposable
 
                 if (typeof ResizeObserver !== 'undefined') {
                   new ResizeObserver(() => {
+                    if (zoomMode === 'fit') applyZoom();
                     if (viewportSelect.value !== 'auto') return;
                     clearTimeout(resizeTimer);
                     resizeTimer = setTimeout(() => {
                       const vp = currentViewport();
-                      if (Math.abs(vp.width - lastSentW) >= 8 || Math.abs(vp.height - lastSentH) >= 8) sendEnv();
-                    }, 120);
+                      if (Math.abs(vp.width - lastSentW) >= 6 || Math.abs(vp.height - lastSentH) >= 6) sendEnv();
+                    }, 100);
                   }).observe(stage);
                 }
 
@@ -1108,9 +1191,11 @@ public sealed class PreviewFeature : IDisposable
                 window.addEventListener('message', event => {
                   const msg = event.data;
                   if (!msg || typeof msg !== 'object') return;
+                  if (msg.type === 'frame' || msg.type === 'error' || msg.type === 'compileError' || msg.type === 'noop') {
+                    releaseMoveInFlight();
+                  }
                   if (msg.type === 'targetChanged') {
                     if (msg.fileName) {
-                      titleLabel.textContent = msg.fileName;
                       document.title = 'AwAUI Preview - ' + msg.fileName;
                     }
                     variantSelect.style.display = 'none';
@@ -1131,15 +1216,18 @@ public sealed class PreviewFeature : IDisposable
                   }
                   if (msg.type === 'frame') {
                     showError(msg.error || '', false);
+                    const scale = Number(msg.scale) || currentScale || 1;
+                    currentScale = scale;
+                    if (msg.width) logicalW = Math.max(1, Math.round(msg.width / scale));
+                    if (msg.height) logicalH = Math.max(1, Math.round(msg.height / scale));
                     if (msg.pngBase64) {
-                      logicalW = msg.width || logicalW;
-                      logicalH = msg.height || logicalH;
                       canvas.src = 'data:image/png;base64,' + msg.pngBase64;
-                      canvas.style.width = Math.round(logicalW * zoom) + 'px';
-                      canvas.style.height = Math.round(logicalH * zoom) + 'px';
+                      applyZoom();
                       if (msg.cursor) canvas.style.cursor = msg.cursor;
                       empty.style.display = 'none';
                       frameWrap.style.display = 'inline-flex';
+                    } else {
+                      applyZoom();
                     }
                     const timingMs = typeof msg.patchMs === 'number'
                       ? msg.patchMs + ' ms'
@@ -1166,10 +1254,17 @@ public sealed class PreviewFeature : IDisposable
                   }
                 });
 
-                const initVp = currentViewport();
-                lastSentW = initVp.width;
-                lastSentH = initVp.height;
-                vscode.postMessage({ type: 'ready', width: initVp.width, height: initVp.height, scale: Math.min(2, window.devicePixelRatio || 1), dark });
+                function notifyReady() {
+                  const initVp = currentViewport();
+                  lastSentW = initVp.width;
+                  lastSentH = initVp.height;
+                  vscode.postMessage({ type: 'ready', width: initVp.width, height: initVp.height, scale: Math.min(2, window.devicePixelRatio || 1), dark });
+                }
+                if (typeof requestAnimationFrame === 'function') {
+                  requestAnimationFrame(notifyReady);
+                } else {
+                  notifyReady();
+                }
               })();
               </script>
             </body>
@@ -1201,6 +1296,7 @@ public sealed class PreviewFeature : IDisposable
         private long renderSequence;
         private long acceptedSequence;
         private long targetGeneration;
+        private long pointerMoveSequence;
         private int hotReloadRevision;
         private bool drainingEdits;
         private (string Uri, string Text, long TargetGeneration)? queuedEdit;
@@ -1214,7 +1310,6 @@ public sealed class PreviewFeature : IDisposable
         public WebviewPanel Panel { get; } = panel;
         public SemaphoreSlim RequestGate { get; } = new(1, 1);
         public bool IsBackendOpen { get; set; }
-        public bool LiveUpdateEnabled { get; set; } = true;
         public bool IsPinned { get; set; }
         public string? VariantId { get; set; }
         public bool DisableProjectCode { get; set; }
@@ -1249,6 +1344,10 @@ public sealed class PreviewFeature : IDisposable
         public int IncrementHotReloadRevision() => Interlocked.Increment(ref hotReloadRevision);
 
         public long NextRenderSequence() => Interlocked.Increment(ref renderSequence);
+
+        public long NextPointerMoveSequence() => Interlocked.Increment(ref pointerMoveSequence);
+
+        public bool IsLatestPointerMove(long seq) => Volatile.Read(ref pointerMoveSequence) == seq;
 
         public bool TryAcceptRenderSequence(long sequence)
         {
