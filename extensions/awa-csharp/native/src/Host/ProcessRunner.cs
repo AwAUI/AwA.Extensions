@@ -24,7 +24,8 @@ public static class ProcessRunner
         string? cwd = null,
         TimeSpan? timeout = null,
         IReadOnlyDictionary<string, string?>? environment = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default,
+        Action<string>? onOutput = null)
     {
         var psi = CreateStartInfo(fileName, args, cwd, environment);
         Process process;
@@ -42,8 +43,8 @@ public static class ProcessRunner
             CloseStandardInput(process);
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
-            var stdoutTask = PumpAsync(process.StandardOutput, stdout);
-            var stderrTask = PumpAsync(process.StandardError, stderr);
+            var stdoutTask = PumpAsync(process.StandardOutput, stdout, onOutput);
+            var stderrTask = PumpAsync(process.StandardError, stderr, onOutput);
 
             using var timeoutCts = timeout is { } t ? new CancellationTokenSource(t) : new CancellationTokenSource();
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, cancellation);
@@ -181,7 +182,7 @@ public static class ProcessRunner
         return psi;
     }
 
-    private static async Task PumpAsync(StreamReader reader, StringBuilder sink)
+    private static async Task PumpAsync(StreamReader reader, StringBuilder sink, Action<string>? onOutput)
     {
         var buffer = new char[8192];
         try
@@ -194,6 +195,7 @@ public static class ProcessRunner
                     if (sink.Length < DefaultMaxOutputChars)
                         sink.Append(buffer, 0, Math.Min(read, DefaultMaxOutputChars - sink.Length));
                 }
+                onOutput?.Invoke(new string(buffer, 0, read));
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)

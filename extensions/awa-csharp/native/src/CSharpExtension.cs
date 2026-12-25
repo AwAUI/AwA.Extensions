@@ -5,7 +5,7 @@ namespace AwaCSharp;
 /// <summary>Entry point of awacode.csharp: the NativeAOT host AwA.Code runs for <c>awa.nativeMain</c>.</summary>
 public sealed class CSharpExtension : IAwaExtension
 {
-    public const string Version = "0.5.0";
+    public const string Version = "0.6.0";
 
     public static readonly IReadOnlyList<string> RegisteredCommands =
     [
@@ -59,6 +59,16 @@ public sealed class CSharpExtension : IAwaExtension
         "awacode.csharp.selectLaunchProfile",
         "awacode.csharp.hotReload",
         "awacode.csharp.manageTools",
+        "awacode.csharp.solution.manage",
+        "awacode.csharp.solution.addFolder",
+        "awacode.csharp.solution.addItem",
+        "awacode.csharp.solution.migrateToSlnx",
+        "awacode.csharp.solution.createFilter",
+        "awacode.csharp.project.properties",
+        "awacode.csharp.removeProjectReference",
+        "awacode.csharp.nuget.manage",
+        "awacode.csharp.nuget.audit",
+        "awacode.csharp.nuget.upgradeFromLens",
     ];
 
     public CSharpHost? Host { get; private set; }
@@ -70,6 +80,8 @@ public sealed class CSharpExtension : IAwaExtension
     public CSharpTestManager? TestManager { get; private set; }
     public CSharpTestCodeLensProvider? TestCodeLens { get; private set; }
     public DotnetDebugManager? DebugManager { get; private set; }
+    internal WorkspaceOperations? Operations { get; private set; }
+    internal ManagerPanel? Manager { get; private set; }
     public Task InitialScanTask { get; private set; } = Task.CompletedTask;
     public Task InitialLanguageServerTask { get; private set; } = Task.CompletedTask;
     internal Func<ExtensionSettings, CSharpLanguageServerLaunch?>? LanguageServerResolverOverride { get; set; }
@@ -80,6 +92,7 @@ public sealed class CSharpExtension : IAwaExtension
         ReadOnlySpan<char> fileName = Path.GetFileName(filePath.AsSpan());
         return fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".slnf", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase)
@@ -279,6 +292,22 @@ public sealed class CSharpExtension : IAwaExtension
         });
         DotnetCliCommands.Register(host, workspaceModel, (errors, warnings) =>
             statusBar.UpdateDiagnostics((int)Math.Min(errors, int.MaxValue), (int)Math.Min(warnings, int.MaxValue)));
+
+        // Solution / NuGet manager: shared operations, webview panel, commands and package CodeLens
+        var operations = Operations = new WorkspaceOperations(host, workspaceModel, snap =>
+        {
+            statusBar.UpdateFromWorkspace(snap);
+            solutionExplorer.Provider.ApplySnapshot(snap);
+            Manager?.PublishState(snap);
+        });
+        context.Subscriptions.Add(operations);
+        var manager = Manager = new ManagerPanel(operations, solutionExplorer.Provider.GetStartupProjectPath);
+        context.Subscriptions.Add(manager);
+        solutionExplorer.Provider.SnapshotRefreshed += manager.PublishState;
+        context.Subscriptions.Add(new Disposable(() => solutionExplorer.Provider.SnapshotRefreshed -= manager.PublishState));
+        ManagerCommands.Register(host, operations, manager);
+        host.RegisterCodeLensProvider([new DocumentFilter("msbuild")], new PackageCodeLensProvider(operations).ProvideCodeLensesAsync);
+
         DoctorCommand.Register(
             host,
             workspaceModel,

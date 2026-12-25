@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AwA C#：对标 C# Dev Kit 的功能设计</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa;
+    --accent: #2f6fdb; --accent-soft: rgba(47, 111, 219, .12); --edge: #a8a29e; --grid: #e7e5e4;
+    --callout: #fff8e6; --callout-border: #e8b931; --good: #1a7f37; --warn: #9a6700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --fg: #e6edf3; --muted: #9198a1; --border: #30363d; --code-bg: #161b22;
+      --accent: #5b9cff; --accent-soft: rgba(91, 156, 255, .16); --edge: #6e7681; --grid: #30363d;
+      --callout: #2a2410; --callout-border: #9e7c1c; --good: #3fb950; --warn: #d29922;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 900px); gap: 48px; max-width: 1220px; margin: 0 auto; padding: 48px 32px 96px; }
+  nav { position: sticky; top: 32px; align-self: start; font-size: 13px; }
+  nav .nav-title { font-weight: 600; margin-bottom: 8px; color: var(--muted); }
+  nav ol { list-style: none; padding: 0; margin: 0; }
+  nav li { margin: 4px 0; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } nav { position: static; } }
+  h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; }
+  .byline { color: var(--muted); font-size: 13px; margin-bottom: 32px; }
+  h2 { font-size: 21px; margin: 48px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 16px; margin: 28px 0 8px; }
+  p { margin: 10px 0; }
+  ul, ol.body { padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; }
+  pre code { background: none; padding: 0; font-size: 12.5px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); font-weight: 600; }
+  figure { margin: 18px 0; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: 12.5px; margin-top: 6px; text-align: center; }
+  .callout { background: var(--callout); border: 1px solid var(--callout-border); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
+  .tasks { list-style: none; padding-left: 4px; }
+  .tasks li::before { content: "☐ "; color: var(--muted); }
+  .moments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+  @media (max-width: 760px) { .moments { grid-template-columns: 1fr; } }
+  .moment { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .moment .n { color: var(--accent); font-weight: 700; font-size: 13px; }
+  .moment .t { font-weight: 600; margin: 2px 0 6px; }
+  .moment p { font-size: 13.5px; margin: 0; color: var(--muted); }
+  .tag { display: inline-block; font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .tag-hot { border-color: var(--accent); color: var(--accent); }
+  .tag-dep { border-color: var(--warn); color: var(--warn); }
+
+  /* SVG */
+  .t-ink { fill: var(--fg); }
+  .t-quiet { fill: var(--muted); }
+  .t-hot { fill: var(--accent); }
+  .box { fill: none; stroke: var(--edge); stroke-width: 1.25; }
+  .box-hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .box-dash { fill: none; stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 4 4; }
+  .ln { fill: none; stroke: var(--edge); stroke-width: 1.25; }
+  .ln-hot { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .ln-dash { fill: none; stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 4 4; }
+  .mk { fill: var(--edge); }
+  .mk-hot { fill: var(--accent); }
+  .gate { fill: var(--accent); stroke: var(--accent); }
+  svg text { font-family: inherit; }
+  main a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav><div class="nav-title">目录</div><ol>
+<li><a href="#goal">目标</a></li><li><a href="#gap">差距矩阵</a></li><li><a href="#ux">入口与交互</a></li><li><a href="#arch">架构</a></li>
+<li><a href="#rules">编辑与安全规则</a></li><li><a href="#limits">已知限制</a></li><li><a href="#roadmap">路线图</a></li><li><a href="#verify">验证</a></li></ol></nav>
+<main>
+<h1>AwA C#：对标 C# Dev Kit 的功能设计</h1>
+<div class="byline">awacode.csharp 0.6.0 · 2026-12-24 · 本版重点：解决方案管理与 NuGet 管理</div>
+
+<h2 id="goal">目标</h2>
+<p>让日常的 .NET 项目维护不离开 AwA.Code，也不必手改 <code>.slnx</code>、<code>.csproj</code> 和 <code>nuget.config</code>。对标对象是 C# Dev Kit；NuGet 部分的参照是 Visual Studio 的 NuGet 包管理器，因为 <a href="https://code.visualstudio.com/docs/csharp/package-management">Dev Kit 只提供命令面板里的添加、移除和更新</a>。</p>
+
+<h2 id="gap">差距矩阵</h2>
+<table><thead><tr><th>能力</th><th>C# Dev Kit</th><th>0.5.0</th><th>0.6.0</th></tr></thead><tbody>
+<tr><td>解决方案资源管理器、测试资源管理器、F5 调试</td><td><span style="color:var(--good)">有</span></td><td><span style="color:var(--good)">有</span></td><td><span style="color:var(--good)">有</span></td></tr>
+<tr><td>解决方案文件夹：新建、嵌套、重命名、移除</td><td><span style="color:var(--good)">有</span>（右键菜单）</td><td>只读</td><td><span style="color:var(--good)">有</span>（<code>.slnx</code> 与 <code>.sln</code>）</td></tr>
+<tr><td>在文件夹间移动项目</td><td>—</td><td><span style="color:var(--warn)">无</span></td><td><span style="color:var(--good)">有</span>（拖放或下拉框）</td></tr>
+<tr><td>解决方案项、<code>.sln</code> 迁移 <code>.slnx</code>、筛选器 <code>.slnf</code></td><td>—</td><td><span style="color:var(--warn)">无</span></td><td><span style="color:var(--good)">有</span></td></tr>
+<tr><td>项目引用</td><td>添加、移除</td><td>添加</td><td>添加、移除、循环检测</td></tr>
+<tr><td>项目属性</td><td>编辑 XML，11.0 起带补全</td><td><span style="color:var(--warn)">无</span></td><td>14 个常用属性的表单，区分“本项目设置”与“继承值”</td></tr>
+<tr><td>NuGet 图形管理器</td><td><span style="color:var(--warn)">无</span></td><td><span style="color:var(--warn)">无</span></td><td>浏览、已安装、更新、合并版本、安全审计、包源</td></tr>
+<tr><td>多项目批量安装与更新</td><td><span style="color:var(--warn)">无</span></td><td>逐包</td><td>一次修改，一次还原</td></tr>
+<tr><td>中央包管理（CPM）</td><td>—</td><td><span style="color:var(--good)">有</span></td><td><span style="color:var(--good)">有</span>，并支持 <code>VersionOverride</code></td></tr>
+<tr><td>私有源、多级 <code>nuget.config</code>、源映射</td><td>—</td><td>仅工作区根目录的列表，搜索固定 nuget.org</td><td><span style="color:var(--good)">有</span></td></tr>
+<tr><td>项目文件中的新版本与漏洞 CodeLens</td><td><span style="color:var(--good)">有</span>（11.0 预发行版）</td><td><span style="color:var(--warn)">无</span></td><td><span style="color:var(--good)">有</span></td></tr>
+<tr><td>项目文件智能补全</td><td><span style="color:var(--good)">有</span>（11.0 预发行版）</td><td><span style="color:var(--warn)">无</span></td><td><span style="color:var(--warn)">无</span>，见路线图</td></tr>
+</tbody></table>
+<p>“—”表示查阅的文档没有说明，不代表没有。Dev Kit 一列依据：<a href="https://code.visualstudio.com/docs/csharp/project-management">项目管理文档</a>、<a href="https://code.visualstudio.com/docs/csharp/package-management">包管理文档</a>、<a href="https://devblogs.microsoft.com/dotnet/faster-lighter-csharp-dev-kit/">11.0 公告</a>。</p>
+
+<h2 id="ux">入口与交互</h2>
+<div class="moments">
+<div class="moment"><div class="n">入口</div><div class="t">管理解决方案… / 管理 NuGet 包…</div><p>解决方案节点末尾的两个条目；解决方案和项目文件的右键菜单；命令面板。</p></div>
+<div class="moment"><div class="n">浏览</div><div class="t">左侧列表，右侧详情</div><p>解决方案页选中什么就编辑什么；NuGet 页选包后勾选项目，再安装、更新或卸载。</p></div>
+<div class="moment"><div class="n">编辑器内</div><div class="t">版本号上方的 CodeLens</div><p>只在有新版本、已知漏洞或已弃用时出现，点击即可升级这一处声明。</p></div>
+</div>
+<p>破坏性操作需要再点一次确认。超过 1.5 秒的操作可以取消。所有失败都在面板顶部显示原因，修改成功但还原失败时会分开说明。</p>
+
+<h2 id="arch">架构</h2>
+<figure><svg viewBox="0 0 860 300" role="img" aria-label="命令、面板和 CodeLens 共用 WorkspaceOperations，再由它调用文件编辑器、NuGet 客户端和 dotnet CLI">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0L8 4L0 8z"/></marker></defs>
+<g font-size="13" text-anchor="middle">
+<rect class="box" x="20" y="20" width="230" height="52" rx="8"/><text class="t-ink" x="135" y="42">ManagerCommands</text><text class="t-quiet" x="135" y="60" font-size="11.5">命令面板、右键菜单、自动化</text>
+<rect class="box" x="315" y="20" width="230" height="52" rx="8"/><text class="t-ink" x="430" y="42">ManagerPanel + manager.html</text><text class="t-quiet" x="430" y="60" font-size="11.5">Webview，JSON 请求 / 响应</text>
+<rect class="box" x="610" y="20" width="230" height="52" rx="8"/><text class="t-ink" x="725" y="42">PackageCodeLensProvider</text><text class="t-quiet" x="725" y="60" font-size="11.5">项目文件中的提示</text>
+<rect class="box-hot" x="190" y="124" width="480" height="52" rx="8"/><text class="t-hot" x="430" y="146">WorkspaceOperations</text><text class="t-quiet" x="430" y="164" font-size="11.5">信任检查 · 串行化 · 保存脏文件 · 修改 · 刷新快照</text>
+<rect class="box" x="20" y="228" width="190" height="52" rx="8"/><text class="t-ink" x="115" y="250">SolutionFileEditor</text><text class="t-quiet" x="115" y="268" font-size="11.5">.slnx / .sln / .slnf</text>
+<rect class="box" x="230" y="228" width="190" height="52" rx="8"/><text class="t-ink" x="325" y="250">ProjectFileEditor</text><text class="t-quiet" x="325" y="268" font-size="11.5">属性、引用、包版本</text>
+<rect class="box" x="440" y="228" width="190" height="52" rx="8"/><text class="t-ink" x="535" y="250">NuGetFeedClient</text><text class="t-quiet" x="535" y="268" font-size="11.5">v3 源与本地目录源</text>
+<rect class="box" x="650" y="228" width="190" height="52" rx="8"/><text class="t-ink" x="745" y="250">dotnet CLI</text><text class="t-quiet" x="745" y="268" font-size="11.5">还原、审计、迁移</text>
+</g>
+<g class="ln" marker-end="url(#a)"><path d="M135 72L270 122"/><path d="M430 72V122"/><path d="M725 72L590 122"/><path d="M270 176L125 226"/><path d="M370 176L330 226"/><path d="M490 176L530 226"/><path d="M590 176L735 226"/></g>
+</svg><figcaption>三个入口共用同一套操作，规则只写一次。</figcaption></figure>
+<p>全部实现为 NativeAOT C#；页面作为嵌入资源随可执行文件发布，没有 Node 依赖。</p>
+
+<h2 id="rules">编辑与安全规则</h2>
+<ul>
+<li><b>只改相关的行。</b>编辑器按文本位置修改 XML，保留注释、缩进、换行符和 BOM，不重新序列化整个文件。</li>
+<li><b>不猜作者意图。</b>版本范围、通配符和 <code>$(属性)</code> 不会被自动升级；新条目不会写进带条件的 ItemGroup。</li>
+<li><b>单个包要么都改，要么都不改。</b>安装或卸载一个包时，先算出所有文件的新内容，任何一处被拒绝就一个文件也不写。批量更新按包依次执行。</li>
+<li><b>检查失败不等于没有问题。</b>源不可用时报错，而不是说“找不到包”；审计命令失败时不会显示“没有漏洞”。</li>
+<li><b>凭据只发给源自己的主机</b>，并且要求 https 或本机地址；日志中不出现。加密密码不解密，提示改用环境变量。</li>
+<li><b>未受信任的工作区只读。</b>不运行 dotnet，并忽略其自带的 <code>nuget.config</code>，防止它把环境变量或凭据引向别的服务器。</li>
+<li><b>页面不使用 innerHTML</b>，脚本受带 nonce 的 CSP 限制；包元数据里的链接只允许 https。</li>
+</ul>
+
+<h2 id="limits">已知限制</h2>
+<div class="callout"><b>AwA.Code 目前不渲染 <code>view/item/context</code> 和 <code>view/title</code> 菜单。</b>扩展已经声明了项目节点的右键操作和视图标题按钮，但要等宿主支持后才会出现。0.6.0 用树节点条目、文件右键菜单和管理面板绕开了这一点。</div>
+<ul>
+<li>NuGet v2 源可以还原，但不能在面板中浏览。</li>
+<li>属性表单只编辑本项目中无条件的声明；按配置或框架区分的值需要打开项目文件修改。</li>
+<li>面板文案目前只有中文。</li>
+</ul>
+
+<h2 id="roadmap">路线图</h2>
+<table><thead><tr><th>优先级</th><th>内容</th><th>依赖</th></tr></thead><tbody>
+<tr><td>1</td><td>视图节点右键菜单与标题按钮</td><td>AwA.Code 宿主支持 <span class="tag tag-dep">宿主</span></td></tr>
+<tr><td>2</td><td>项目文件补全：属性名、包 ID、版本号</td><td>SDK 增加 CompletionProvider <span class="tag tag-dep">宿主</span></td></tr>
+<tr><td>3</td><td>传递依赖漏洞的一键修复（提升为直接引用或 CPM 传递固定）</td><td>仅扩展</td></tr>
+<tr><td>4</td><td><code>Directory.Build.props</code> 可视化编辑、批量改目标框架</td><td>仅扩展</td></tr>
+<tr><td>5</td><td>面板英文文案</td><td>仅扩展</td></tr>
+</tbody></table>
+
+<h2 id="verify">验证</h2>
+<p>单元测试覆盖编辑器的两种格式、LF / CRLF 和 BOM；集成测试经真实扩展协议运行，并用真实 <code>dotnet</code> 检查解决方案编辑、离线还原和 <code>.slnx</code> 迁移。页面用打包后的 NativeAOT 程序在无头浏览器中走完了搜索、更新检查、合并版本、移除缺失项目和安全审计。</p>
+<pre><code>npm run test:native -- --extension awa-csharp   # xUnit
+npm test                                        # 清单与 VSIX
+npm run pack:native -- --extension awa-csharp   # NativeAOT 平台包</code></pre>
+</main>
+</div>
+</body>
+</html>

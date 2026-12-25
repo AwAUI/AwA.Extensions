@@ -45,6 +45,7 @@ internal sealed class NativeHostHarness : IAsyncDisposable
     private int nextRequestId;
     private int nextEditorId;
     private bool shutDown;
+    private bool outputClosed;
 
     private NativeHostHarness(string workspaceRoot)
     {
@@ -319,6 +320,17 @@ internal sealed class NativeHostHarness : IAsyncDisposable
         throw new InvalidOperationException("Could not locate extensions/awa-csharp from " + AppContext.BaseDirectory);
     }
 
+    /// <summary>
+    /// Closes the extension's output abruptly, without a <c>shutdown</c>: every later write of the extension throws
+    /// (<see cref="InvalidOperationException"/> here, not the <see cref="IOException"/> the SDK swallows).
+    /// </summary>
+    public async Task CloseOutputAsync()
+    {
+        outputClosed = true;
+        await fromExtension.Writer.CompleteAsync();
+        await readLoop.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (shutDown)
@@ -326,7 +338,9 @@ internal sealed class NativeHostHarness : IAsyncDisposable
         shutDown = true;
         try
         {
-            await RequestAsync("shutdown", new JsonObject()).WaitAsync(TimeSpan.FromSeconds(15));
+            // Without output there is no response to wait for: end of input stops the runtime below.
+            if (!outputClosed)
+                await RequestAsync("shutdown", new JsonObject()).WaitAsync(TimeSpan.FromSeconds(15));
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or OperationCanceledException)
         {

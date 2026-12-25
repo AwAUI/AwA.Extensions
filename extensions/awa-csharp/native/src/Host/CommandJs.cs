@@ -18,6 +18,28 @@ public static class CommandJs
     public static JsonElement? FirstArg(CommandArgs args) =>
         args.Count > 0 && args[0].ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ? args[0] : null;
 
+    /// <summary>
+    /// A path from the first argument: a plain path, a <c>file://</c> URI (what AwA.Code's explorer and editor title
+    /// menus pass), or one of <paramref name="properties"/> of an object argument.
+    /// </summary>
+    public static string? PathArg(JsonElement? arg, params ReadOnlySpan<string> properties)
+    {
+        string? raw = arg is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
+        foreach (string property in properties)
+        {
+            if (string.IsNullOrEmpty(raw)) raw = Str(arg, property);
+        }
+        if (string.IsNullOrEmpty(raw)) return null;
+        return raw.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(raw, UriKind.Absolute, out var uri) && uri.IsFile
+            ? uri.LocalPath
+            : raw;
+    }
+
+    public static bool IsProjectFile(string path) =>
+        path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
+
     public static JsonElement? Prop(JsonElement? obj, string name) =>
         obj is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Undefined ? v : null;
 

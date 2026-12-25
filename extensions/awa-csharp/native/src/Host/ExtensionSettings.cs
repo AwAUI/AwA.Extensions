@@ -20,15 +20,17 @@ public sealed record ExtensionSettings
     public bool GenerateNullChecksInConstructors { get; init; } = true;
     public bool EnableCodeLensReferences { get; init; } = true;
     public bool EnableTestCodeLens { get; init; } = true;
-    public bool EnableInlayHintsForParameters { get; init; } = true;
-    public bool EnableInlayHintsForTypes { get; init; } = true;
     public InlayHintSettings InlayHints { get; init; } = new();
+    public bool EnableInlayHintsForParameters => InlayHints.EnableInlayHintsForParameters;
+    public bool EnableInlayHintsForTypes => InlayHints.EnableInlayHintsForTypes;
     public bool EnableRoslynAnalyzers { get; init; } = true;
     public bool FormatOnSave { get; init; }
     public string DotnetPath { get; init; } = "";
     public string NetcoredbgPath { get; init; } = "";
     public string NugetSearchUrl { get; init; } = "";
     public string NugetFlatContainerUrl { get; init; } = "";
+    /// <summary>Update and vulnerability hints above package versions in project files.</summary>
+    public bool EnableNugetCodeLens { get; init; } = true;
 }
 
 public sealed record InlayHintSettings

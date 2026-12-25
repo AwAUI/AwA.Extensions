@@ -23,7 +23,7 @@ AwA.Extensions/
 │   └── stage-awaui-lsp.mjs       # Publishes awaui-lsp into extensions/awa-awaui/server/ for platform packages
 └── extensions/                   # Each: package.json (contributes) + native/*.csproj (C# host) + native/tests (xUnit)
     ├── awa-awaui/                         # AwAUI Studio (awacode.awaui v0.1.1)
-    ├── awa-csharp/                        # Flagship C# & .NET extension (awacode.csharp v0.4.0)
+    ├── awa-csharp/                        # Flagship C# & .NET extension (awacode.csharp v0.6.0)
     ├── awa-go/                            # Go, gopls, Delve & Go Modules (awacode.go v0.2.0)
     ├── awa-python/                        # Python 3.12+, Pyright, Pytest & debugpy (awacode.python v0.2.0)
     ├── awa-rust/                          # Rust 2021/2024, rust-analyzer, Cargo & LLDB (awacode.rust v0.2.0)
@@ -74,11 +74,12 @@ AwA.Extensions/
 
 ---
 
-## Flagship Extension: `awacode.csharp` v0.4.0 (Full C# Dev Kit Parity — 100% MIT)
+## Flagship Extension: `awacode.csharp` v0.6.0 (Full C# Dev Kit Parity — 100% MIT)
 
 | Capability / 能力模块 | Details / 说明 |
 | --- | --- |
 | **.NET Scaffolding Wizard & `.editorconfig`** | `dotnet new list` project wizard (`console`, `classlib`, `webapi`, `mvc`, `blazor`, `xunit`, `nunit`, `mstest`, `worker` + auto `sln add`), New Solution (`.slnx`/`.sln`), Add/Remove Project from Solution, and Roslyn-standard `.editorconfig` generator |
+| **Solution & NuGet Manager / 解决方案与 NuGet 管理器** | Webview manager for solution folders, project placement, solution items, project references (cycle check), project properties, `.slnx` migration and `.slnf` filters; NuGet Browse / Installed / Updates / Consolidate / Security audit / Sources over the full `nuget.config` hierarchy, CPM-aware, multi-project; package CodeLens in `.csproj` / `Directory.Packages.props` |
 | **Solution Explorer (`C# 项目详细信息`)** | Full `TreeDataProvider` in Explorer matching C# Dev Kit 1:1 with `awaCSharpProject` context actions (`构建此项目`, `重新生成`, `清理`, `运行此项目`, `设为启动项目`, `打开 .csproj`, `添加 NuGet 包`, `添加项目引用`, `管理启动配置文件`), `project.assets.json` dependency/analyzer graph & `launchSettings.json` |
 | **Test Explorer, TRX Runner, Stack-Frame Jump & CodeLens** | Multi-framework discovery (**xUnit**, **NUnit**, **MSTest**), Project -> Namespace -> Class -> Method -> Failed Stack Frames tree, `awacode.csharp.test.openStackFrame` (`vscode.open` direct `file:line` jump), isolated TRX runner, and inline **`▶ 运行测试` / `🐞 调试测试` CodeLens** |
 | **Roslyn Inlay Hints & Live `netcoredbg` Doctor** | Full `awacode.csharp.inlayHints.*` configuration (6 Roslyn settings) + `C# Doctor` auto-detecting `~/.awacode/tools/netcoredbg/netcoredbg` & `PATH` with live `netcoredbg --version` reporting |

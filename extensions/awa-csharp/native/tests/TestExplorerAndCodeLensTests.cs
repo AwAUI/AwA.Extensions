@@ -154,7 +154,9 @@ public sealed class TestExplorerAndCodeLensTests
         // Test CodeLens: ▶ 运行测试 / 🐞 调试测试 with live pass/fail badges
         Assert.True(ext.Host!.Capabilities.CodeLens);
         var codeLensRegistration = Assert.Single(host.EventsNamed("languageFeatureRegistered"),
-            static e => e.Params.GetProperty("kind").GetString() == "codeLens");
+            static e => e.Params.GetProperty("kind").GetString() == "codeLens" && e.Params.ToString().Contains("\"csharp\"", StringComparison.Ordinal));
+        Assert.Single(host.EventsNamed("languageFeatureRegistered"),
+            static e => e.Params.GetProperty("kind").GetString() == "codeLens" && e.Params.ToString().Contains("\"msbuild\"", StringComparison.Ordinal));
         var lenses = ext.TestCodeLens!.ProvideCodeLenses("csharp", xunitFile, XunitSource);
         // 1 class (2 lenses) + 2 methods (4 lenses) = 6 CodeLenses
         Assert.Equal(6, lenses.Count);

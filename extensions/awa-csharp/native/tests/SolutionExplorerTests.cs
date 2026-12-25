@@ -125,7 +125,11 @@ public sealed class SolutionExplorerTests
         var wireRoot = Assert.Single(await host.GetTreeChildrenAsync(SolutionExplorerProvider.ViewId));
         Assert.Equal("解决方案 'App'", wireRoot.GetProperty("label").GetString());
         Assert.Equal((int)TreeItemCollapsibleState.Expanded, wireRoot.GetProperty("collapsibleState").GetInt32());
-        var wireFolder = Assert.Single(await host.GetTreeChildrenAsync(SolutionExplorerProvider.ViewId, wireRoot.GetProperty("handle").GetString()));
+        var wireSolution = await host.GetTreeChildrenAsync(SolutionExplorerProvider.ViewId, wireRoot.GetProperty("handle").GetString());
+        // The manager entries follow the solution content.
+        Assert.Equal(["src", "管理解决方案…", "管理 NuGet 包…"], wireSolution.Select(static c => c.GetProperty("label").GetString()));
+        Assert.Equal("awacode.csharp.nuget.manage", wireSolution[2].GetProperty("commandId").GetString());
+        var wireFolder = wireSolution[0];
         Assert.Equal("src", wireFolder.GetProperty("label").GetString());
         var wireProject = Assert.Single(await host.GetTreeChildrenAsync(SolutionExplorerProvider.ViewId, wireFolder.GetProperty("handle").GetString()));
         Assert.Equal("Core", wireProject.GetProperty("label").GetString());

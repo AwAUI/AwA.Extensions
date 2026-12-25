@@ -153,9 +153,12 @@ public static partial class DotnetCliCommands
         return null;
     }
 
-    public static async Task<CliRunResult> RunDotnetAsync(string dotnetPath, IReadOnlyList<string> args, string cwd, int timeoutMs = 120_000, CancellationToken cancellation = default)
+    /// <summary>Large solutions legitimately build or test for many minutes; the user can cancel earlier.</summary>
+    public const int DefaultTimeoutMs = 30 * 60_000;
+
+    public static async Task<CliRunResult> RunDotnetAsync(string dotnetPath, IReadOnlyList<string> args, string cwd, int timeoutMs = DefaultTimeoutMs, CancellationToken cancellation = default, Action<string>? onOutput = null)
     {
-        var res = await ProcessRunner.RunAsync(dotnetPath, args, cwd, TimeSpan.FromMilliseconds(timeoutMs), cancellation: cancellation);
+        var res = await ProcessRunner.RunAsync(dotnetPath, args, cwd, TimeSpan.FromMilliseconds(timeoutMs), cancellation: cancellation, onOutput: onOutput);
         if (res.Ok)
             return new CliRunResult(true, 0, dotnetPath, args, cwd, res.Stdout, res.Stderr);
         var stderr = res.TimedOut && res.Stderr.Length == 0 ? $"Command timed out after {timeoutMs}ms" : res.Stderr;
@@ -213,7 +216,7 @@ public static partial class DotnetCliCommands
             if (!string.IsNullOrEmpty(tfm)) cliArgs.AddRange(["-f", tfm]);
 
             host.Log($"Running: dotnet {string.Join(' ', cliArgs)}");
-            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct, onOutput: host.AppendOutput);
             var parsed = ParseMsBuildOutput(res.CombinedOutput);
             onDiagnosticsUpdated?.Invoke(parsed.ErrorCount, parsed.WarningCount);
             await host.NotifyAsync(res.Ok ? NotifyLevel.Info : NotifyLevel.Error,
@@ -242,7 +245,7 @@ public static partial class DotnetCliCommands
             if (CommandJs.Str(args, "filter") is { Length: > 0 } filter) cliArgs.AddRange(["--filter", filter]);
 
             host.Log($"Running: dotnet {string.Join(' ', cliArgs)}");
-            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct, onOutput: host.AppendOutput);
             var summary = ParseDotnetTestOutput(res.CombinedOutput);
             var buildDiag = ParseMsBuildOutput(res.CombinedOutput);
             onDiagnosticsUpdated?.Invoke(buildDiag.ErrorCount + summary.Failed, buildDiag.WarningCount);
@@ -263,7 +266,7 @@ public static partial class DotnetCliCommands
             var cliArgs = new List<string> { "restore" };
             if (!string.IsNullOrEmpty(ctx.TargetPath)) cliArgs.Add(ctx.TargetPath);
             cliArgs.Add("--nologo");
-            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct, onOutput: host.AppendOutput);
             await host.NotifyAsync(res.Ok ? NotifyLevel.Info : NotifyLevel.Error, $"dotnet restore {(res.Ok ? "completed" : "failed")}.");
             return res.ToJson();
         }));
@@ -277,7 +280,7 @@ public static partial class DotnetCliCommands
             var cliArgs = new List<string> { "clean" };
             if (!string.IsNullOrEmpty(ctx.TargetPath)) cliArgs.Add(ctx.TargetPath);
             cliArgs.AddRange(["-c", CommandJs.Str(args, "configuration") ?? ctx.Snapshot.SelectedConfiguration, "--nologo"]);
-            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct, onOutput: host.AppendOutput);
             await host.NotifyAsync(res.Ok ? NotifyLevel.Info : NotifyLevel.Error, $"dotnet clean {(res.Ok ? "completed" : "failed")}.");
             return res.ToJson();
         }));
@@ -291,7 +294,7 @@ public static partial class DotnetCliCommands
             var cliArgs = new List<string> { "format" };
             if (!string.IsNullOrEmpty(ctx.TargetPath)) cliArgs.Add(ctx.TargetPath);
             if (CommandJs.Truthy(args, "verifyNoChanges")) cliArgs.Add("--verify-no-changes");
-            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, ctx.Cwd, cancellation: ct, onOutput: host.AppendOutput);
             await host.NotifyAsync(res.Ok ? NotifyLevel.Info : NotifyLevel.Error, $"dotnet format {(res.Ok ? "completed" : "failed")}.");
             return res.ToJson();
         }));
@@ -348,7 +351,7 @@ public static partial class DotnetCliCommands
             var cliArgs = new List<string> { "add", projectPath, "package", trimmedId };
             if (CommandJs.Str(args, "version") is { } version && SolutionNodeCompat.JsTrim(version).Length > 0)
                 cliArgs.AddRange(["--version", SolutionNodeCompat.JsTrim(version)]);
-            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, Path.GetDirectoryName(projectPath) ?? "", cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, cliArgs, Path.GetDirectoryName(projectPath) ?? "", cancellation: ct, onOutput: host.AppendOutput);
             await host.NotifyAsync(res.Ok ? NotifyLevel.Info : NotifyLevel.Error,
                 res.Ok ? $"Added NuGet package '{packageId}' to project." : $"Failed to add NuGet package '{packageId}'.");
             var result = res.ToJson();
@@ -400,7 +403,7 @@ public static partial class DotnetCliCommands
                 targetProject = candidates[index].FilePath;
             }
 
-            var res = await RunDotnetAsync(ctx.DotnetPath, ["add", sourceProject, "reference", targetProject], Path.GetDirectoryName(sourceProject) ?? "", cancellation: ct);
+            var res = await RunDotnetAsync(ctx.DotnetPath, ["add", sourceProject, "reference", targetProject], Path.GetDirectoryName(sourceProject) ?? "", cancellation: ct, onOutput: host.AppendOutput);
             await host.NotifyAsync(res.Ok ? NotifyLevel.Info : NotifyLevel.Error,
                 res.Ok ? "Added project reference." : "Failed to add project reference.");
             var result = res.ToJson();

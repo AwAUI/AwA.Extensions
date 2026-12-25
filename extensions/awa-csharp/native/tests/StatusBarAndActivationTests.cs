@@ -22,8 +22,8 @@ public sealed class StatusBarAndActivationTests
         await using var host = await NativeHostHarness.StartAsync(temp.PathName);
         var ext = host.Extension;
 
-        // All 50 commands are registered and match the manifest contributions.
-        Assert.Equal(50, host.RegisteredCommands.Count);
+        // All 60 commands are registered and match the manifest contributions.
+        Assert.Equal(60, host.RegisteredCommands.Count);
         using (var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(NativeHostHarness.ExtensionDirectory, "package.json"))))
         {
             var contributed = manifest.RootElement.GetProperty("contributes").GetProperty("commands").EnumerateArray()
@@ -130,6 +130,27 @@ public sealed class StatusBarAndActivationTests
         Assert.Equal("Release Any CPU", sb.ConfigurationText);
         Assert.Equal("解决方案: Demo.slnx (项目: 0)", sb.SolutionText);
         Assert.Equal("C# Doctor ⊗ 1 ⚠ 0", sb.DoctorText);
+    }
+
+    /// <summary>
+    /// The debounced view refreshes run on a timer thread, where an escaping exception ends the whole process: a refresh
+    /// that fires after AwA.Code closed the connection must be dropped instead.
+    /// </summary>
+    [Fact]
+    public async Task DebouncedRefreshesSurviveAClosedConnection()
+    {
+        using var temp = new SolutionTempDir("awa-late-refresh-");
+        await using var host = await NativeHostHarness.StartAsync(temp.PathName);
+        int dispatched = 0;
+        host.Extension.TestExplorer!.RefreshDispatched += () => Interlocked.Increment(ref dispatched);
+        await host.CloseOutputAsync();
+
+        host.Extension.TestManager!.SetDiscoveredTests([]);
+
+        await NativeHostHarness.WaitUntilAsync(
+            () => host.Extension.Host!.Logs.Count(l => l.Contains("refresh failed", StringComparison.Ordinal)) >= 2,
+            "both debounced refreshes were dropped");
+        Assert.Equal(0, dispatched);
     }
 
     private static JsonElement? LatestStatusBarEntry(NativeHostHarness host, string id) =>

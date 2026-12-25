@@ -36,7 +36,16 @@ public sealed record ParsedSolution
     public IReadOnlyList<SolutionFolderEntry> Folders { get; init; } = [];
     public IReadOnlyList<SolutionProjectEntry> Projects { get; init; } = [];
     public IReadOnlyList<string> Configurations { get; init; } = [];
+    /// <summary>Solution items (loose files shown in solution folders).</summary>
+    public IReadOnlyList<SolutionItemEntry> Items { get; init; } = [];
+    /// <summary>For a solution filter (<c>.slnf</c>): the solution it filters.</summary>
+    public string? BaseSolutionPath { get; init; }
+    /// <summary>The file structural edits apply to: the filtered solution for a <c>.slnf</c>, else <see cref="FilePath"/>.</summary>
+    public string EditPath => BaseSolutionPath ?? FilePath;
 }
+
+/// <summary>A file linked into a solution folder. <c>FolderPath</c> uses the <c>/a/b/</c> form.</summary>
+public sealed record SolutionItemEntry(string FolderPath, string RelativePath, string FullPath);
 
 /// <summary>A <c>&lt;PackageReference&gt;</c> with its resolved version.</summary>
 public sealed record PackageReferenceInfo
@@ -120,7 +129,7 @@ public static partial class SolutionParser
     [GeneratedRegex(@"([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*(?:""([^""]*)""|'([^']*)')")]
     private static partial Regex XmlAttributeRegex();
 
-    [GeneratedRegex(@"<(/?)(Folder|Project|BuildType|Platform)\b([^>]*?)(/?)>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"<(/?)(Folder|Project|File|BuildType|Platform)\b([^>]*?)(/?)>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SlnxTokenRegex();
 
     [GeneratedRegex(@"^Project\(""\{([0-9A-Fa-f-]+)\}""\)\s*=\s*""([^""]+)"",\s*""([^""]+)"",\s*""\{([0-9A-Fa-f-]+)\}""", RegexOptions.Multiline)]
@@ -172,6 +181,7 @@ public static partial class SolutionParser
         foreach (Match m in XmlAttributeRegex().Matches(attrText))
         {
             string value = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Success ? m.Groups[3].Value : "";
+            if (value.Contains('&', StringComparison.Ordinal)) value = System.Net.WebUtility.HtmlDecode(value);
             attrs[m.Groups[1].Value] = SolutionNodeCompat.JsTrim(value);
         }
         return attrs;
@@ -261,6 +271,7 @@ public static partial class SolutionParser
         var projects = new List<SolutionProjectEntry>();
         var configurations = new List<string> { "Debug", "Release" };
         var folderStack = new List<string>();
+        var items = new List<SolutionItemEntry>();
 
         foreach (Match m in SlnxTokenRegex().Matches(clean))
         {
@@ -303,6 +314,11 @@ public static partial class SolutionParser
                     FolderPath = folderStack.Count > 0 ? folderStack[^1] : null,
                 });
             }
+            else if (tag == "file" && !isClose && folderStack.Count > 0)
+            {
+                if (Attr(attrs, "Path", "path") is { Length: > 0 } file)
+                    items.Add(SolutionItem(slnDir, folderStack[^1], file));
+            }
             else if (tag == "buildtype" && !isClose)
             {
                 string? cfgName = Attr(attrs, "Name", "name");
@@ -319,7 +335,14 @@ public static partial class SolutionParser
             Folders = folders,
             Projects = projects,
             Configurations = configurations,
+            Items = items,
         };
+    }
+
+    private static SolutionItemEntry SolutionItem(string solutionDir, string folderPath, string rawPath)
+    {
+        string relative = NormalizeRelPath(rawPath);
+        return new SolutionItemEntry(folderPath, relative, SolutionNodeCompat.Resolve(solutionDir, relative));
     }
 
     public static ParsedSolution ParseSln(string content, string slnPath)
@@ -391,6 +414,22 @@ public static partial class SolutionParser
             });
         }
 
+        var items = new List<SolutionItemEntry>();
+        string? itemsFolder = null;
+        bool inItems = false;
+        foreach (string rawLine in content.ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (SlnProjectLineRegex().Match(rawLine) is { Success: true } header)
+                itemsFolder = BuildFolderPath(header.Groups[4].Value.ToUpperInvariant());
+            else if (line.StartsWith("ProjectSection(SolutionItems)", StringComparison.OrdinalIgnoreCase))
+                inItems = true;
+            else if (line.Equals("EndProjectSection", StringComparison.OrdinalIgnoreCase))
+                inItems = false;
+            else if (inItems && itemsFolder is not null && line.IndexOf('=') is > 0 and var eq)
+                items.Add(SolutionItem(slnDir, itemsFolder, line[..eq].Trim()));
+        }
+
         var projects = new List<SolutionProjectEntry>();
         foreach (var p in rawProjects)
         {
@@ -414,6 +453,7 @@ public static partial class SolutionParser
             Folders = folders,
             Projects = projects,
             Configurations = configurations,
+            Items = items,
         };
     }
 

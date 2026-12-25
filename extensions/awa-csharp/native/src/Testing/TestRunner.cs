@@ -136,6 +136,8 @@ public sealed partial class CSharpTestManager : IDisposable
         stateVersion++;
     }
 
+    internal void LogMessage(string message) => log?.Invoke(message);
+
     private void Fire()
     {
         try { DidChangeTests?.Invoke(); }

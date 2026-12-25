@@ -64,8 +64,16 @@ public sealed class CSharpTestCodeLensProvider : IDisposable
             refreshTimer?.Dispose();
             refreshTimer = null;
         }
-        if (!Volatile.Read(ref disposed))
-            Registration?.Refresh();
+        try
+        {
+            if (!Volatile.Read(ref disposed))
+                Registration?.Refresh();
+        }
+        catch (Exception ex)
+        {
+            // Timer thread: anything escaping here (e.g. AwA.Code just closed the connection) would end the process.
+            host.Log($"Test CodeLens refresh failed: {ex.Message}");
+        }
     }
 
     public void Dispose()

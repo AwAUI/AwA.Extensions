@@ -12,7 +12,7 @@ import { packAllExtensions, packExtensionInMemory } from '../../../tools/pack-vs
 const here = fileURLToPath(new URL('.', import.meta.url));
 const extDir = resolve(here, '..');
 const repoRoot = resolve(extDir, '..', '..');
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const vsixPath = join(repoRoot, 'artifacts', `awacode.csharp-${VERSION}.vsix`);
 const shaPath = `${vsixPath}.sha256`;
 const catalogPath = join(repoRoot, 'artifacts', 'catalog.json');
@@ -27,7 +27,7 @@ function zipEntries(archivePath) {
 		.filter(Boolean);
 }
 
-test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snippets, and VSIX + catalog integrity', () => {
+test('1. native-only manifest, 4 grammars, Roslyn inlayHints, views, snippets, and VSIX + catalog integrity', () => {
 	const pkg = JSON.parse(readFileSync(join(extDir, 'package.json'), 'utf8'));
 	const zhNls = JSON.parse(readFileSync(join(extDir, 'package.nls.zh.json'), 'utf8'));
 	assert.equal(pkg.publisher, 'awacode');
@@ -46,9 +46,11 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	});
 	assert.ok(existsSync(join(extDir, 'native', 'AwaCSharp.Native.csproj')));
 
-	assert.equal(pkg.contributes.commands.length, 50);
+	assert.equal(pkg.contributes.commands.length, 60);
 	const configProps = pkg.contributes.configuration.properties;
-	assert.equal(Object.keys(configProps).length, 28);
+	assert.equal(Object.keys(configProps).length, 27);
+	assert.equal(configProps['awacode.csharp.enableInlayHintsForParameters'], undefined);
+	assert.equal(configProps['awacode.csharp.enableInlayHintsForTypes'], undefined);
 	for (const inlayKey of [
 		'awacode.csharp.inlayHints.enableInlayHintsForParameters',
 		'awacode.csharp.inlayHints.enableInlayHintsForLiteralParameters',
@@ -96,6 +98,15 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	assert.equal(pkg.contributes.views['awacode-csharp-testing'][0].id, 'awacode.csharp.testExplorer');
 	assert.equal(pkg.contributes.views['awacode-csharp-testing'][0].name, '%csharp.testExplorer.name%');
 	assert.equal(zhNls['csharp.solutionExplorer.name'], 'C# 项目详细信息');
+	// Without the default bundle, non-Chinese UIs would show the raw %keys%.
+	const defaultNls = JSON.parse(readFileSync(join(extDir, 'package.nls.json'), 'utf8'));
+	assert.deepEqual(Object.keys(defaultNls).sort(), Object.keys(zhNls).sort());
+	for (const [, key] of JSON.stringify(pkg).matchAll(/"%([\w.-]+)%"/g)) assert.ok(defaultNls[key], `Missing NLS key ${key}`);
+
+	// Explorer context menu: the solution / NuGet manager is reachable from solution and project files.
+	const explorerContext = pkg.contributes.menus['explorer/context'];
+	for (const [command, extname] of [['solution.manage', '.slnx'], ['nuget.manage', '.csproj'], ['project.properties', '.csproj']])
+		assert.ok(explorerContext.some(m => m.command === `awacode.csharp.${command}` && m.when.includes(extname)), `Missing explorer action ${command}`);
 	assert.equal(zhNls['csharp.testExplorer.name'], 'C# 测试资源管理器');
 
 	// Strict VsixPackageInspector rules: no duplicate command IDs, no F9 keybinding, no submenu in commandPalette, valid group@int
@@ -204,7 +215,7 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	assert.equal(packagedPkg.awa?.nativeMain, undefined);
 
 	const vsixManifestXml = execFileSync('unzip', ['-p', vsixPath, 'extension.vsixmanifest'], { encoding: 'utf8' });
-	assert.match(vsixManifestXml, /<Identity[^>]*Id="csharp"[^>]*Version="0\.5\.0"[^>]*Publisher="awacode"/);
+	assert.match(vsixManifestXml, /<Identity[^>]*Id="csharp"[^>]*Version="0\.6\.0"[^>]*Publisher="awacode"/);
 	assert.doesNotMatch(vsixManifestXml, /TargetPlatform=/);
 
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
@@ -215,10 +226,10 @@ test('1. v0.4.0 native-only manifest, 4 grammars, Roslyn inlayHints, views, snip
 	assert.equal(catCSharp.version, VERSION);
 	assert.equal(catCSharp.assetName, `awacode.csharp-${VERSION}.vsix`);
 	assert.equal(catCSharp.vsixRelativePath, `artifacts/awacode.csharp-${VERSION}.vsix`);
-	assert.match(catCSharp.downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.csharp-0\.5\.0\.vsix$/);
+	assert.match(catCSharp.downloadUrl, /^https:\/\/github\.com\/AwAUI\/AwA\.Extensions\/releases\/.*\/awacode\.csharp-0\.6\.0\.vsix$/);
 	assert.match(catCSharp.iconUrl, /^https:\/\/raw\.githubusercontent\.com\/AwAUI\/AwA\.Extensions\/.*\/extensions\/awa-csharp\/icon\.svg$/);
-	assert.equal(catCSharp.commandCount, 50);
-	assert.equal(catCSharp.settingCount, 28);
+	assert.equal(catCSharp.commandCount, 60);
+	assert.equal(catCSharp.settingCount, 27);
 	assert.ok(catCSharp.capabilities.includes('views'));
 	assert.ok(catCSharp.capabilities.includes('viewsContainers'));
 	assert.ok(catCSharp.capabilities.includes('nativeHost'), 'Catalog must advertise the native host');

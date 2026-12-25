@@ -463,7 +463,7 @@ public static partial class ProjectWizardCommands
 
     // ------------------------------------------------------------------ solution file mutation
 
-    private sealed record SolutionEditResult(bool Ok, string Method, bool? AlreadyPresent = null, bool? Changed = null, string? Error = null)
+    internal sealed record SolutionEditResult(bool Ok, string Method, bool? AlreadyPresent = null, bool? Changed = null, string? Error = null)
     {
         public JsonObject ToJson()
         {
@@ -475,10 +475,35 @@ public static partial class ProjectWizardCommands
         }
     }
 
-    private static async Task<SolutionEditResult> AddProjectFileToSolutionFileAsync(string solutionPath, string projectPath, string? dotnetPath)
+    /// <summary>
+    /// A filter can only include projects of its solution, so adding also adds to that solution when needed; removing
+    /// only takes the project out of the filter.
+    /// </summary>
+    private static async Task<SolutionEditResult> EditFilterAsync(string filterPath, string projectPath, bool add, string? dotnetPath)
+    {
+        if (SolutionFilterFile.Parse(Js.ReadUtf8(filterPath), filterPath) is not { } filter)
+            return new SolutionEditResult(false, "slnf", Error: $"Invalid solution filter: {filterPath}");
+        string relative = SolutionNodeCompat.Relative(SolutionNodeCompat.Dirname(filter.SolutionPath), projectPath).Replace('\\', '/');
+        bool present = filter.Projects.Contains(relative, StringComparer.OrdinalIgnoreCase);
+        if (add)
+        {
+            var added = await AddProjectFileToSolutionFileAsync(filter.SolutionPath, projectPath, dotnetPath);
+            if (!added.Ok) return added;
+        }
+        if (present != add)
+        {
+            var projects = add ? filter.Projects.Append(relative) : filter.Projects.Where(p => !p.Equals(relative, StringComparison.OrdinalIgnoreCase));
+            Js.WriteUtf8(filterPath, SolutionFilterFile.Build(filterPath, filter.SolutionPath, projects));
+        }
+        return add ? new SolutionEditResult(true, "slnf", AlreadyPresent: present) : new SolutionEditResult(true, "slnf", Changed: present);
+    }
+
+    internal static async Task<SolutionEditResult> AddProjectFileToSolutionFileAsync(string solutionPath, string projectPath, string? dotnetPath)
     {
         string slnAbs = SolutionNodeCompat.Resolve(solutionPath);
         string projAbs = SolutionNodeCompat.Resolve(projectPath);
+        if (SolutionFilterFile.IsFilter(slnAbs))
+            return await EditFilterAsync(slnAbs, projAbs, add: true, dotnetPath);
         string relPath = SolutionNodeCompat.Relative(SolutionNodeCompat.Dirname(slnAbs), projAbs).Replace('\\', '/');
 
         if (slnAbs.ToLowerInvariant().EndsWith(".slnx", StringComparison.Ordinal))
@@ -502,10 +527,12 @@ public static partial class ProjectWizardCommands
             : new SolutionEditResult(false, "dotnet-sln", Error: "Error: " + Js.ExecFailureMessage(dotnetPath, cliArgs, res));
     }
 
-    private static async Task<SolutionEditResult> RemoveProjectFileFromSolutionFileAsync(string solutionPath, string projectPath, string? dotnetPath)
+    internal static async Task<SolutionEditResult> RemoveProjectFileFromSolutionFileAsync(string solutionPath, string projectPath, string? dotnetPath)
     {
         string slnAbs = SolutionNodeCompat.Resolve(solutionPath);
         string projAbs = SolutionNodeCompat.Resolve(projectPath);
+        if (SolutionFilterFile.IsFilter(slnAbs))
+            return await EditFilterAsync(slnAbs, projAbs, add: false, dotnetPath);
         string relPath = SolutionNodeCompat.Relative(SolutionNodeCompat.Dirname(slnAbs), projAbs).Replace('\\', '/');
 
         if (slnAbs.ToLowerInvariant().EndsWith(".slnx", StringComparison.Ordinal))

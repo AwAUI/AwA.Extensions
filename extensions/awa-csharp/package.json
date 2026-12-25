@@ -2,7 +2,7 @@
   "name": "csharp",
   "displayName": "AwA C# (.NET & Roslyn — Dev Kit Edition)",
   "description": "100% open-source MIT C# Dev Kit parity for AwA.Code, implemented as a NativeAOT C# extension host: .NET Project & Solution Scaffolding Wizard, standard .editorconfig generator, Solution Explorer TreeView with project.assets.json dependency/analyzer graph & per-project actions, Test Explorer & TRX runner with stack-frame jump + CodeLens (xUnit/NUnit/MSTest), NuGet v3 search & CPM manager, zero-config F5 netcoredbg & launchSettings.json, Hot Reload, full Roslyn Inlay Hints settings, 3-piece live Status Bar, C# 1..15/MSBuild/.sln/Razor grammars, 53 snippets, and 8 AST-lite refactorings.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "awacode",
   "license": "MIT",
   "repository": {
@@ -58,7 +58,12 @@
       "documentSync": "selector",
       "dev": {
         "command": "dotnet",
-        "args": ["run", "--project", "native/AwaCSharp.Native.csproj", "--no-launch-profile"]
+        "args": [
+          "run",
+          "--project",
+          "native/AwaCSharp.Native.csproj",
+          "--no-launch-profile"
+        ]
       }
     }
   },
@@ -69,6 +74,7 @@
     "onLanguage:razor",
     "workspaceContains:**/*.slnx",
     "workspaceContains:**/*.sln",
+    "workspaceContains:**/*.slnf",
     "workspaceContains:**/*.csproj",
     "onView:awacode.csharp.solutionExplorer",
     "onView:awacode.csharp.testExplorer",
@@ -123,7 +129,17 @@
     "onCommand:awacode.csharp.setStartupProject",
     "onCommand:awacode.csharp.selectLaunchProfile",
     "onCommand:awacode.csharp.hotReload",
-    "onCommand:awacode.csharp.manageTools"
+    "onCommand:awacode.csharp.manageTools",
+    "onCommand:awacode.csharp.solution.manage",
+    "onCommand:awacode.csharp.solution.addFolder",
+    "onCommand:awacode.csharp.solution.addItem",
+    "onCommand:awacode.csharp.solution.migrateToSlnx",
+    "onCommand:awacode.csharp.solution.createFilter",
+    "onCommand:awacode.csharp.project.properties",
+    "onCommand:awacode.csharp.removeProjectReference",
+    "onCommand:awacode.csharp.nuget.manage",
+    "onCommand:awacode.csharp.nuget.audit",
+    "onCommand:awacode.csharp.nuget.upgradeFromLens"
   ],
   "contributes": {
     "languages": [
@@ -354,18 +370,6 @@
           "scope": "window",
           "description": "在 xUnit/NUnit/MSTest 测试类与方法上方显示 ▶ 运行测试 / 🐞 调试测试 CodeLens / Show Run & Debug Test CodeLenses."
         },
-        "awacode.csharp.enableInlayHintsForParameters": {
-          "type": "boolean",
-          "default": true,
-          "scope": "window",
-          "description": "为方法参数显示内嵌名称提示 / Enable inlay hints for C# method parameter names."
-        },
-        "awacode.csharp.enableInlayHintsForTypes": {
-          "type": "boolean",
-          "default": true,
-          "scope": "window",
-          "description": "为 var 变量与 Lambda 表达式显示内嵌类型提示 / Enable inlay hints for inferred C# types (var, lambdas, tuples)."
-        },
         "awacode.csharp.inlayHints.enableInlayHintsForParameters": {
           "type": "boolean",
           "default": true,
@@ -437,6 +441,11 @@
           "default": "",
           "scope": "resource",
           "description": "可选自定义 NuGet v3 FlatContainer 地址（留空使用 nuget.org） / Optional custom NuGet v3 flatcontainer base URL."
+        },
+        "awacode.csharp.nuget.enableCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "在 .csproj 和 Directory.Packages.props 的包版本上方显示可升级版本、已知漏洞和弃用提示（会查询已配置的 NuGet 源；仅受信任工作区）。"
         }
       }
     },
@@ -987,6 +996,66 @@
         "title": "Manage Open-Source C# Tooling (管理 C# 工具链)",
         "shortTitle": "管理 C# 工具链",
         "category": "C#"
+      },
+      {
+        "command": "awacode.csharp.solution.manage",
+        "title": "管理解决方案… (Manage Solution)",
+        "shortTitle": "管理解决方案",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solution.addFolder",
+        "title": "新建解决方案文件夹… (New Solution Folder)",
+        "shortTitle": "新建解决方案文件夹",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solution.addItem",
+        "title": "添加解决方案项… (Add Solution Item)",
+        "shortTitle": "添加解决方案项",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solution.migrateToSlnx",
+        "title": "将 .sln 迁移到 .slnx (Migrate Solution to .slnx)",
+        "shortTitle": "迁移到 .slnx",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.solution.createFilter",
+        "title": "新建解决方案筛选器… (New Solution Filter .slnf)",
+        "shortTitle": "新建解决方案筛选器",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.project.properties",
+        "title": "项目属性… (Project Properties)",
+        "shortTitle": "项目属性",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.removeProjectReference",
+        "title": "移除项目引用… (Remove Project Reference)",
+        "shortTitle": "移除项目引用",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.nuget.manage",
+        "title": "管理 NuGet 包… (Manage NuGet Packages)",
+        "shortTitle": "管理 NuGet 包",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.nuget.audit",
+        "title": "审计 NuGet 漏洞与弃用 (Audit NuGet Packages)",
+        "shortTitle": "审计 NuGet 包",
+        "category": ".NET"
+      },
+      {
+        "command": "awacode.csharp.nuget.upgradeFromLens",
+        "title": "升级此 NuGet 包 (Upgrade Package)",
+        "shortTitle": "升级此包",
+        "category": ".NET"
       }
     ],
     "submenus": [
@@ -1055,6 +1124,16 @@
           "command": "awacode.csharp.test.runFailed",
           "when": "view == awacode.csharp.testExplorer",
           "group": "navigation@3"
+        },
+        {
+          "command": "awacode.csharp.solution.manage",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "navigation@5"
+        },
+        {
+          "command": "awacode.csharp.nuget.manage",
+          "when": "view == awacode.csharp.solutionExplorer",
+          "group": "navigation@6"
         }
       ],
       "view/item/context": [
@@ -1152,6 +1231,36 @@
           "command": "awacode.csharp.test.goToTest",
           "when": "view == awacode.csharp.testExplorer && (viewItem == csharpTestClassNode || viewItem == csharpTestMethodNode || viewItem == csharpTestFailedMethodNode)",
           "group": "2_nav@1"
+        },
+        {
+          "command": "awacode.csharp.nuget.manage",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "3_nuget@4"
+        },
+        {
+          "command": "awacode.csharp.project.properties",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "5_open@2"
+        },
+        {
+          "command": "awacode.csharp.removeProjectReference",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == awaCSharpProject",
+          "group": "3_nuget@5"
+        },
+        {
+          "command": "awacode.csharp.solution.manage",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == csharpSolution",
+          "group": "1_solution@3"
+        },
+        {
+          "command": "awacode.csharp.solution.addFolder",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == csharpSolution",
+          "group": "1_solution@4"
+        },
+        {
+          "command": "awacode.csharp.nuget.manage",
+          "when": "view == awacode.csharp.solutionExplorer && viewItem == csharpSolution",
+          "group": "1_solution@5"
         }
       ],
       "editor/title": [
@@ -1256,6 +1365,18 @@
         {
           "command": "awacode.csharp.doctor",
           "group": "5_diag@1"
+        },
+        {
+          "command": "awacode.csharp.solution.manage",
+          "group": "2_solution@3"
+        },
+        {
+          "command": "awacode.csharp.nuget.manage",
+          "group": "4_nuget@3"
+        },
+        {
+          "command": "awacode.csharp.nuget.audit",
+          "group": "4_nuget@4"
         }
       ],
       "commandPalette": [
@@ -1298,6 +1419,42 @@
         {
           "command": "awacode.csharp.test.goToTest",
           "when": "false"
+        },
+        {
+          "command": "awacode.csharp.nuget.upgradeFromLens",
+          "when": "false"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "awacode.csharp.solution.manage",
+          "when": "resourceExtname == .slnx || resourceExtname == .sln || resourceExtname == .slnf",
+          "group": "2_csharp@1"
+        },
+        {
+          "command": "awacode.csharp.nuget.manage",
+          "when": "resourceExtname == .slnx || resourceExtname == .sln || resourceExtname == .slnf",
+          "group": "2_csharp@2"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.buildProject",
+          "when": "resourceExtname == .csproj || resourceExtname == .fsproj || resourceExtname == .vbproj",
+          "group": "2_csharp@1"
+        },
+        {
+          "command": "awacode.csharp.solutionExplorer.runProject",
+          "when": "resourceExtname == .csproj || resourceExtname == .fsproj || resourceExtname == .vbproj",
+          "group": "2_csharp@2"
+        },
+        {
+          "command": "awacode.csharp.nuget.manage",
+          "when": "resourceExtname == .csproj || resourceExtname == .fsproj || resourceExtname == .vbproj",
+          "group": "2_csharp@3"
+        },
+        {
+          "command": "awacode.csharp.project.properties",
+          "when": "resourceExtname == .csproj || resourceExtname == .fsproj || resourceExtname == .vbproj",
+          "group": "2_csharp@4"
         }
       ]
     },

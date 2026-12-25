@@ -333,7 +333,8 @@ public static class NuGetCommands
                 var cpmPath = IsCpmEnabledForProject(proj, snap);
                 foreach (var pkg in proj.PackageReferences)
                 {
-                    if (string.IsNullOrEmpty(pkg.ResolvedVersion) || pkg.VersionSource == "global") continue;
+                    // Upgrading a range, wildcard or $(Property) would overwrite what the author meant.
+                    if (!ProjectFileEditor.IsPlainVersion(pkg.ResolvedVersion) || pkg.VersionSource == "global") continue;
                     var key = pkg.Id.ToLowerInvariant();
                     if (!installedMap.TryGetValue(key, out var entry))
                     {

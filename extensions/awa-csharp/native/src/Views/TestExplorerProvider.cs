@@ -135,7 +135,15 @@ public sealed class TestExplorerProvider : TreeDataProvider<TestTreeNode>, IDisp
             refreshTimer?.Dispose();
             refreshTimer = null;
         }
-        DispatchRefresh();
+        try
+        {
+            DispatchRefresh();
+        }
+        catch (Exception ex)
+        {
+            // Timer thread: anything escaping here (e.g. AwA.Code just closed the connection) would end the process.
+            testManager.LogMessage($"Test explorer refresh failed: {ex.Message}");
+        }
     }
 
     private void DispatchRefresh()

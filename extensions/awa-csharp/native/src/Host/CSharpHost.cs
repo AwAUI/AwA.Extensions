@@ -83,6 +83,19 @@ public sealed class CSharpHost : IDisposable
         }
     }
 
+    /// <summary>Streams raw child process output to the output channel. Thread-safe.</summary>
+    public void AppendOutput(string text)
+    {
+        try
+        {
+            output?.Append(text);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
+        {
+            // The caller still has the captured output.
+        }
+    }
+
     /// <summary>Logs and shows a notification. Never throws (notifications are fire-and-forget UI).</summary>
     public async Task NotifyAsync(NotifyLevel level, string message)
     {
@@ -151,14 +164,12 @@ public sealed class CSharpHost : IDisposable
             GenerateNullChecksInConstructors = ReadBool("generateNullChecksInConstructors", true),
             EnableCodeLensReferences = ReadBool("enableCodeLensReferences", true),
             EnableTestCodeLens = ReadBool("testing.enableCodeLens", true),
-            EnableInlayHintsForParameters = ReadBool("enableInlayHintsForParameters", true),
-            EnableInlayHintsForTypes = ReadBool("enableInlayHintsForTypes", true),
             InlayHints = new InlayHintSettings
             {
-                EnableInlayHintsForParameters = ReadBool("inlayHints.enableInlayHintsForParameters", true),
+                EnableInlayHintsForParameters = ReadBool("inlayHints.enableInlayHintsForParameters", ReadBool("enableInlayHintsForParameters", true)),
                 EnableInlayHintsForLiteralParameters = ReadBool("inlayHints.enableInlayHintsForLiteralParameters", true),
                 EnableInlayHintsForObjectCreationParameters = ReadBool("inlayHints.enableInlayHintsForObjectCreationParameters", true),
-                EnableInlayHintsForTypes = ReadBool("inlayHints.enableInlayHintsForTypes", true),
+                EnableInlayHintsForTypes = ReadBool("inlayHints.enableInlayHintsForTypes", ReadBool("enableInlayHintsForTypes", true)),
                 EnableInlayHintsForImplicitVariableTypes = ReadBool("inlayHints.enableInlayHintsForImplicitVariableTypes", true),
                 EnableInlayHintsForLambdaParameterTypes = ReadBool("inlayHints.enableInlayHintsForLambdaParameterTypes", true),
             },
@@ -168,6 +179,7 @@ public sealed class CSharpHost : IDisposable
             NetcoredbgPath = ReadString("netcoredbgPath", "", SettingScope.Global),
             NugetSearchUrl = ReadString("nuget.searchUrl", ""),
             NugetFlatContainerUrl = ReadString("nuget.flatContainerUrl", ""),
+            EnableNugetCodeLens = ReadBool("nuget.enableCodeLens", true),
         };
     }
 

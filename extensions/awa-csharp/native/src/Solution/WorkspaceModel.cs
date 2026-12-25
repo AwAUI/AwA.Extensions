@@ -65,6 +65,7 @@ public sealed class CSharpWorkspaceModel
     {
         if (fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".slnf", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)
             || fileName.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
@@ -295,6 +296,7 @@ public sealed class CSharpWorkspaceModel
         cancellation.ThrowIfCancellationRequested();
         var normalizedRoots = workspaceRoots.Select(r => SolutionNodeCompat.Resolve(r)).Where(Path.Exists).ToList();
         var solutionPaths = new List<string>();
+        var filterPaths = new List<string>();
         var solutionPathSet = new HashSet<string>(StringComparer.Ordinal);
         var standaloneProjectPaths = new List<string>();
         var standaloneProjectSet = new HashSet<string>(StringComparer.Ordinal);
@@ -313,6 +315,11 @@ public sealed class CSharpWorkspaceModel
                 {
                     if (solutionPathSet.Add(file))
                         solutionPaths.Add(file);
+                }
+                else if (ext == ".slnf")
+                {
+                    if (solutionPathSet.Add(file))
+                        filterPaths.Add(file);
                 }
                 else if (ext is ".csproj" or ".fsproj" or ".vbproj")
                 {
@@ -351,6 +358,22 @@ public sealed class CSharpWorkspaceModel
             solutions.Add(slnPath.ToLowerInvariant().EndsWith(".slnx", StringComparison.Ordinal)
                 ? SolutionParser.ParseSlnx(raw, slnPath)
                 : SolutionParser.ParseSln(raw, slnPath));
+        }
+
+        // Solution filters come last, so one only becomes active when the user picks it.
+        foreach (string filterPath in filterPaths.Order(SolutionNodeCompat.LocaleComparer))
+        {
+            if (TryRead(filterPath) is not { } raw || SolutionFilterFile.Parse(raw, filterPath) is not { } filter)
+                continue;
+            var baseSolution = solutions.FirstOrDefault(s => s.FilePath == filter.SolutionPath);
+            if (baseSolution is null && TryRead(filter.SolutionPath) is { } baseRaw)
+            {
+                baseSolution = SolutionFileEditor.IsSlnx(filter.SolutionPath)
+                    ? SolutionParser.ParseSlnx(baseRaw, filter.SolutionPath)
+                    : SolutionParser.ParseSln(baseRaw, filter.SolutionPath);
+            }
+            if (baseSolution is not null)
+                solutions.Add(SolutionFilterFile.Apply(filterPath, baseSolution, filter.Projects));
         }
 
         // Active solution: workspaceState -> defaultSolutionSetting -> first discovered.

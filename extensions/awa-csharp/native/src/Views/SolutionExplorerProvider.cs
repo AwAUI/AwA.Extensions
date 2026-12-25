@@ -31,6 +31,8 @@ public static class SolutionTreeNodeKind
     public const string Directory = "directory";
     public const string File = "file";
     public const string Info = "info";
+    /// <summary>Opens the solution / NuGet manager panel.</summary>
+    public const string Manager = "manager";
 }
 
 /// <summary>An element of the Solution Explorer tree (port of the TS <c>SolutionTreeNode</c> interface).</summary>
@@ -86,6 +88,8 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
     private readonly Func<IReadOnlyList<string>> getWorkspaceRoots;
     private readonly IStateStore? workspaceState;
     private readonly Dictionary<string, ProjectAssetsGraph> assetsCache = new(StringComparer.Ordinal);
+    /// <summary>Terminal of the last run per project; running again replaces it, so ports are free.</summary>
+    private readonly Dictionary<string, Terminal> runTerminals = new(StringComparer.Ordinal);
     private readonly Lock refreshStateLock = new();
     private Task<WorkspaceModelSnapshot>? inFlightRefresh;
     private long inFlightRefreshId;
@@ -288,6 +292,11 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
                 [new JsonObject { ["projectPath"] = element.ProjectPath, ["profileName"] = element.LaunchProfile.Name }]);
         }
 
+        if (element.Kind == SolutionTreeNodeKind.Manager)
+            command = new Command($"awacode.csharp.{element.FolderPath}.manage", element.Label);
+        else if (element is { Kind: SolutionTreeNodeKind.PackageItem, PackageNode: { IsDirect: true } package })
+            command = new Command("awacode.csharp.nuget.manage", "管理 NuGet 包", [new JsonObject { ["packageId"] = package.Id }]);
+
         return new TreeItem(element.Label)
         {
             Id = element.Id,
@@ -364,7 +373,12 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
 
         return element.Kind switch
         {
-            SolutionTreeNodeKind.Solution => GetSolutionFolderChildren(element.Solution!, "/"),
+            SolutionTreeNodeKind.Solution =>
+            [
+                .. GetSolutionFolderChildren(element.Solution!, "/"),
+                ManagerNode(element.Solution!, "solution", "管理解决方案…", "文件夹 / 项目 / 引用 / 属性", "settings-gear"),
+                ManagerNode(element.Solution!, "nuget", "管理 NuGet 包…", "浏览 / 更新 / 合并 / 安全审计", "package"),
+            ],
             SolutionTreeNodeKind.SolutionFolder => GetSolutionFolderChildren(element.Solution!, element.FolderPath ?? "/"),
             SolutionTreeNodeKind.Project => GetProjectChildren(element.Project!),
             SolutionTreeNodeKind.DependenciesRoot => GetDependenciesRootChildren(element.Project!, element.AssetsGraph!),
@@ -380,6 +394,18 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
             _ => [],
         };
     }
+
+    private static SolutionTreeNode ManagerNode(ParsedSolution solution, string tab, string label, string description, string icon) => new()
+    {
+        Id = $"manage:{tab}:{solution.FilePath}",
+        Kind = SolutionTreeNodeKind.Manager,
+        Label = label,
+        Description = description,
+        Collapsible = TreeItemCollapsibleState.None,
+        ContextValue = "csharpManager",
+        IconId = icon,
+        FolderPath = tab,
+    };
 
     // ------------------------------------------------------------------ solution folders
 
@@ -420,6 +446,8 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
             AddWithAncestors(f.Path);
         foreach (var p in solution.Projects)
             AddWithAncestors(p.FolderPath);
+        foreach (var i in solution.Items)
+            AddWithAncestors(i.FolderPath);
         return set;
     }
 
@@ -498,6 +526,23 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
                 });
             }
         }
+
+        nodes.AddRange(solution.Items
+            .Where(i => NormalizeFolderPath(i.FolderPath) == normalizedParent)
+            .OrderBy(static i => i.RelativePath, SolutionNodeCompat.LocaleComparer)
+            .Select(i => new SolutionTreeNode
+            {
+                Id = $"slnitem:{solution.FilePath}:{normalizedParent}:{i.RelativePath}",
+                Kind = SolutionTreeNodeKind.File,
+                Label = SolutionNodeCompat.Basename(i.RelativePath),
+                Tooltip = i.FullPath,
+                Collapsible = TreeItemCollapsibleState.None,
+                ContextValue = "csharpSolutionItem",
+                IconId = IconForFile(i.FullPath),
+                FilePath = i.FullPath,
+                SolutionPath = solution.FilePath,
+                FolderPath = normalizedParent,
+            }));
 
         return nodes;
     }
@@ -1000,9 +1045,7 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.openFile", async (args, _) =>
         {
             var arg = FirstArg(args);
-            string? filePath = arg is { ValueKind: JsonValueKind.String } s
-                ? s.GetString()
-                : StringProp(arg, "filePath") ?? StringProp(arg, "projectPath");
+            string? filePath = CommandJs.PathArg(arg, "filePath", "projectPath");
             if (string.IsNullOrEmpty(filePath))
                 return new JsonObject { ["ok"] = false, ["reason"] = "no-file-path" };
             var res = await host.OpenAndShowFileAsync(filePath);
@@ -1012,9 +1055,7 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.openProjectFile", async (args, _) =>
         {
             var arg = FirstArg(args);
-            string? projPath = arg is { ValueKind: JsonValueKind.String } s
-                ? s.GetString()
-                : StringProp(arg, "projectPath") ?? StringProp(arg, "filePath");
+            string? projPath = CommandJs.PathArg(arg, "projectPath", "filePath");
             if (string.IsNullOrEmpty(projPath))
                 return new JsonObject { ["ok"] = false, ["reason"] = "no-project-path" };
             var res = await host.OpenAndShowFileAsync(projPath);
@@ -1022,30 +1063,27 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         }));
 
         subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.buildProject", async (args, _) =>
-            await ExecuteDotnetAsync(host, "awacode.csharp.dotnetBuild", NodeProjectPath(FirstArg(args)))));
+            await ExecuteDotnetAsync(host, "awacode.csharp.dotnetBuild", provider.ProjectPathArg(FirstArg(args)))));
 
         subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.rebuildProject", async (args, _) =>
         {
-            string? projPath = NodeProjectPath(FirstArg(args));
+            string? projPath = provider.ProjectPathArg(FirstArg(args));
             await ExecuteDotnetAsync(host, "awacode.csharp.dotnetClean", projPath);
             return await ExecuteDotnetAsync(host, "awacode.csharp.dotnetBuild", projPath);
         }));
 
         subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.cleanProject", async (args, _) =>
-            await ExecuteDotnetAsync(host, "awacode.csharp.dotnetClean", NodeProjectPath(FirstArg(args)))));
+            await ExecuteDotnetAsync(host, "awacode.csharp.dotnetClean", provider.ProjectPathArg(FirstArg(args)))));
 
-        subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.runProject", async (args, ct) =>
-            await RunProjectAsync(host, provider, FirstArg(args), ct)));
+        subs.Add(host.Commands.Register("awacode.csharp.solutionExplorer.runProject", async (args, _) =>
+            await RunProjectAsync(host, provider, FirstArg(args))));
 
         return new SolutionExplorerRegistration(provider, provider.View is not null);
     }
 
-    private static async Task<JsonNode?> RunProjectAsync(CSharpHost host, SolutionExplorerProvider provider, JsonElement? arg, CancellationToken ct)
+    private static async Task<JsonNode?> RunProjectAsync(CSharpHost host, SolutionExplorerProvider provider, JsonElement? arg)
     {
-        string? argProjectPath = StringProp(arg, "projectPath");
-        string? projPath = arg is { ValueKind: JsonValueKind.String } s
-            ? SolutionNodeCompat.Resolve(s.GetString() ?? "")
-            : (!string.IsNullOrEmpty(argProjectPath) ? SolutionNodeCompat.Resolve(argProjectPath) : provider.GetStartupProjectPath());
+        string? projPath = provider.ProjectPathArg(arg) ?? provider.GetStartupProjectPath();
 
         if (string.IsNullOrEmpty(projPath))
         {
@@ -1082,38 +1120,30 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
             return new JsonObject { ["ok"] = false, ["reason"] = "dotnet-not-found" };
         }
 
-        host.Log($"Running: dotnet {string.Join(' ', cliArgs)}");
-        var result = await ProcessRunner.RunAsync(
-            tooling.Dotnet.Path,
-            cliArgs,
-            SolutionNodeCompat.Dirname(projPath),
-            TimeSpan.FromMilliseconds(120_000),
-            cancellation: ct);
-        string projName = SolutionNodeCompat.Basename(projPath);
-        if (result.Ok)
+        if (!host.Workspace.IsTrusted)
         {
-            await host.NotifyAsync(NotifyLevel.Info, $"dotnet run completed for {projName}.");
-            return new JsonObject
-            {
-                ["ok"] = true,
-                ["exitCode"] = 0,
-                ["projectPath"] = projPath,
-                ["args"] = ToJsonArray(cliArgs),
-                ["stdout"] = result.Stdout,
-                ["stderr"] = result.Stderr,
-            };
+            await host.NotifyAsync(NotifyLevel.Warning, "工作区未受信任，不能运行项目。");
+            return new JsonObject { ["ok"] = false, ["reason"] = "untrusted" };
         }
 
-        await host.NotifyAsync(NotifyLevel.Error, $"dotnet run failed for {projName}.");
+        // A terminal shows live output, accepts input and Ctrl+C, and lets servers run for as long as they need.
+        host.Log($"Running in terminal: dotnet {string.Join(' ', cliArgs)}");
+        if (provider.runTerminals.Remove(projPath, out var previous))
+            previous.Dispose();
+        var terminal = host.Window.CreateTerminal(new TerminalOptions($"▶ {SolutionNodeCompat.Basename(projPath, SolutionNodeCompat.Extname(projPath))}")
+        {
+            Cwd = SolutionNodeCompat.Dirname(projPath),
+            ShellPath = tooling.Dotnet.Path,
+            ShellArgs = cliArgs,
+        });
+        provider.runTerminals[projPath] = terminal;
+        terminal.Show();
         return new JsonObject
         {
-            ["ok"] = false,
-            // execFile reports a numeric code only for a normal non-zero exit (timeouts/spawn errors → 1).
-            ["exitCode"] = !result.TimedOut && result.ExitCode > 0 ? result.ExitCode : 1,
+            ["ok"] = true,
+            ["terminal"] = terminal.Name,
             ["projectPath"] = projPath,
             ["args"] = ToJsonArray(cliArgs),
-            ["stdout"] = result.Stdout,
-            ["stderr"] = result.Stderr,
         };
     }
 
@@ -1134,16 +1164,18 @@ public sealed class SolutionExplorerProvider : TreeDataProvider<SolutionTreeNode
         return obj;
     }
 
-    /// <summary><c>typeof node === 'string' ? node : node?.projectPath</c>.</summary>
-    private static string? NodeProjectPath(JsonElement? arg) =>
-        arg is { ValueKind: JsonValueKind.String } s ? s.GetString() : StringProp(arg, "projectPath");
+    /// <summary>The project an argument refers to; a source file or folder stands for the project that owns it.</summary>
+    private string? ProjectPathArg(JsonElement? arg)
+    {
+        if (CommandJs.PathArg(arg, "projectPath") is not { } path) return null;
+        path = SolutionNodeCompat.Resolve(path);
+        if (CommandJs.IsProjectFile(path) || SolutionFilterFile.IsFilter(path) || path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
+            return path;
+        return workspaceModel.FindOwningProject(path, EnsureSnapshot())?.FilePath ?? path;
+    }
 
     private static JsonElement? FirstArg(CommandArgs args) => args.Count > 0 ? args[0] : null;
-
-    private static string? StringProp(JsonElement? obj, string name) =>
-        obj is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
-            ? v.GetString()
-            : null;
 
     private static bool IsTruthy(JsonElement e) => e.ValueKind switch
     {
